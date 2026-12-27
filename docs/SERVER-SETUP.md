@@ -211,8 +211,9 @@ Notes:
 ## 4. Environment variables
 
 Set in Dokploy → the compose → **Environment**. Never commit real values; generate each secret
-with `openssl rand -base64 32` (or a password manager) and **keep a copy of all of them in your
-password manager**. Names and meanings come from `apps/server/.env.example` ✅.
+with `openssl rand -hex 32` (Git Bash has `openssl`) and **keep a copy of all of them in your
+password manager**. Use hex (only `0–9 a–f`), not base64: the database passwords go inside
+connection URLs (`DATABASE_URL`, `PS_SOURCE_URI`), where `/`, `+`, `@` or `=` would break them. Names and meanings come from `apps/server/.env.example` ✅.
 
 | Variable | Used by | Value | Notes |
 |---|---|---|---|
