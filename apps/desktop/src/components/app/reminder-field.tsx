@@ -5,9 +5,9 @@
  * What's a valid lead is @planner/core's to say, when it's saved.
  */
 import { useEffect, useRef, useState } from "react";
-import type { ReminderSetting } from "@planner/core";
+import type { ReminderKind, ReminderSetting } from "@planner/core";
 import { cn } from "@/lib/cn";
-import { type ReminderMoment, leadLabel } from "@/lib/reminder-view";
+import { leadLabel } from "@/lib/reminder-view";
 import { Field, Input, Select } from "@/components/ui/field";
 
 /** The offered leads, in minutes. Anything else is "Custom…". */
@@ -59,7 +59,7 @@ function LeadControl({
   /** Enter in the custom number, or leaving it. */
   onCustomDone?: () => void;
   leads: number[];
-  moment: ReminderMoment;
+  moment: ReminderKind;
   /** The default from Settings: shows Default and Off. Not given: only leads. */
   fallback?: number;
   id: string;
@@ -134,7 +134,7 @@ export function ReminderField({
   fallback,
   error,
 }: {
-  moment: ReminderMoment;
+  moment: ReminderKind;
   label?: string;
   value: ReminderDraft;
   onChange: (d: ReminderDraft) => void;
@@ -161,7 +161,7 @@ export function LeadSetting({
   value,
   onSave,
 }: {
-  moment: ReminderMoment;
+  moment: ReminderKind;
   label: string;
   value: number;
   /** False when it was refused: the control goes back to what's saved. */

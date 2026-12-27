@@ -311,7 +311,7 @@ How a task gets tags (edit dialog and task panel). Code: `components/app/tag-box
 - **Without an account** the fields and the panel lines are hidden, with one line in the form: "Reminders come with an account."
 
 ### Offline lock (routines and protocols)
-Signed in and not connected (or not caught up yet, or the session ended): every control that changes a routine, an entry or a protocol stays visible but **disabled**, with one line in an ink-well box, "Editing routines needs a connection." (`PlanLockNote`, `components/app/plan-lock.tsx`). An open form shows the same line above its buttons. Tasks, routine tasks included, are never locked.
+Signed in and not connected (or not caught up yet, or the session ended): every control that changes a routine, an entry or a protocol stays visible but **disabled**, with one line in an ink-well box, "Editing routines and protocols needs a connection." (`PlanLockNote`, `components/app/plan-lock.tsx`). An open form shows the same line above its buttons. Tasks, routine tasks included, are never locked.
 
 ### Settings → Reminders
 The defaults, the same on every device: before a task starts, before a deadline (the reminder field without Default and Off), and the morning summary (switch + time). Each saves itself; a custom number on Enter or when you leave it. Without an account: only "Reminders come with an account."
