@@ -526,6 +526,7 @@ function FirstSyncCover() {
   );
 }
 
+/** `value` null = not known: only the moving dots, no bar (an empty one reads as stuck). */
 function SyncLine({ label, value, detail }: { label: string; value: number | null; detail: string }) {
   return (
     <div className="flex flex-col gap-2">
@@ -536,7 +537,7 @@ function SyncLine({ label, value, detail }: { label: string; value: number | nul
         </span>
         <span className="text-fg-label tabular-nums">{detail}</span>
       </div>
-      <Progress value={(value ?? 0) * 100} label={label} />
+      {value !== null && <Progress value={value * 100} label={label} />}
     </div>
   );
 }
