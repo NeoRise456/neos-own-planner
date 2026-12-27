@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { isTauri } from "@tauri-apps/api/core";
-import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
+import type { ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { formatOffset, useUi } from "@/stores/ui";
 import { useNow } from "@/lib/use-now";
+import { useAccount } from "@/lib/account";
+import { startupLocked, useStartup } from "@/lib/startup";
 import { Label } from "@/components/ui/bits";
 import { Select } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
@@ -81,9 +81,7 @@ function SettingsPage() {
           </div>
         </Section>
 
-        <Section id="startup" title="Startup" description="Open the planner when you sign in to the computer. Off unless you turn it on.">
-          <StartupRow />
-        </Section>
+        <StartupSection />
 
         <Section
           id="tags"
@@ -155,37 +153,26 @@ function Row({
 }
 
 /**
- * "Open when the computer starts". Windows keeps the on/off (its startup list), so the
- * switch reads it from there instead of from our settings. Off by default.
- * A dev build would register itself (an .exe that needs the dev server), so it's locked there.
+ * "Open when the computer starts" (lib/startup.ts). Only with an account: it's there for
+ * reminders, and those need one. Without an account it shows only when it's already on
+ * (turned on before accounts existed), so it can be turned off.
  */
-function StartupRow() {
-  const available = isTauri();
-  const dev = import.meta.env.DEV;
-  const [on, setOn] = useState<boolean | null>(null);
-  const [error, setError] = useState<string | null>(null);
+function StartupSection() {
+  const state = useAccount();
+  const { on, failed, change } = useStartup();
+  const noAccount = state.status === "loading" || state.status === "guest" || state.status === "signing-in" || state.status === "confirm-upload";
+  if (noAccount && !on) return null;
 
-  useEffect(() => {
-    if (!available) return;
-    isEnabled()
-      .then(setOn)
-      .catch(() => setOn(false));
-  }, [available]);
-
-  async function change(next: boolean) {
-    setError(null);
-    try {
-      await (next ? enable() : disable());
-      setOn(await isEnabled());
-    } catch {
-      setError("Windows didn't accept the change. Try again.");
-    }
-  }
-
-  const hint = !available
-    ? "Only in the desktop app."
-    : dev
-      ? "Only in the installed app: this dev build can't start on its own."
-      : error ?? "Starts with Windows. You can also turn it off in Task Manager → Startup apps.";
-  return <Row label="Open when the computer starts" hint={hint} checked={on ?? false} disabled={!available || dev || on === null} onChange={(v) => void change(v)} />;
+  const hint =
+    startupLocked ??
+    (failed
+      ? "Windows didn't accept the change. Try again."
+      : noAccount
+        ? "Without an account there are no reminders to wait for. Once off, it comes back when you sign in."
+        : "Starts with Windows. You can also turn it off in Task Manager → Startup apps.");
+  return (
+    <Section id="startup" title="Startup" description="Open the planner when you sign in to the computer, so reminders arrive. Off unless you turn it on.">
+      <Row label="Open when the computer starts" hint={hint} checked={on ?? false} disabled={startupLocked !== null || on === null} onChange={(v) => void change(v)} />
+    </Section>
+  );
 }

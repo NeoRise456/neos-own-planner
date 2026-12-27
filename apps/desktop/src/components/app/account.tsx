@@ -9,13 +9,12 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { create } from "zustand";
-import { isTauri } from "@tauri-apps/api/core";
-import { enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { useNavigate } from "@tanstack/react-router";
 import { useData } from "@planner/data/react";
 import { clockAt, momentLocal, nowMoment, splitDateTime, todayOf } from "@planner/core";
 import { account, useAccount, type AccountState, type SignInResult, type SyncState } from "@/lib/account";
 import { cn } from "@/lib/cn";
+import { startupLocked, turnOffStartup, useStartup } from "@/lib/startup";
 import { useUi } from "@/stores/ui";
 import { Button } from "@/components/ui/button";
 import { DotLogo, Loader, Progress } from "@/components/ui/bits";
@@ -148,6 +147,16 @@ export function AccountRow() {
 export function AccountLayer() {
   const data = useData();
   useEffect(() => account.attach(data), [data]);
+
+  // Opening with the computer only exists with an account: signing out turns it off.
+  const { status } = useAccount();
+  const was = useRef(status);
+  useEffect(() => {
+    if (was.current === "signing-out" && status === "guest")
+      turnOffStartup().catch(() => toast("Windows still opens NeoPlanner at startup. Turn it off in Settings → Startup."));
+    was.current = status;
+  }, [status]);
+
   return (
     <>
       <SignInDialog />
@@ -431,7 +440,6 @@ function ConfirmUpload({ state }: { state: Extract<AccountState, { status: "conf
     [local.protocols, "Protocols"],
     [local.tags, "Tags"],
   ];
-  const empty = cells.every(([n]) => n === 0);
   return (
     <DialogContent title="Upload this PC's data?" description={`Signed in as ${user.username}.`} width={440}>
       <div className="grid grid-cols-4 gap-px overflow-hidden rounded-card bg-ink-line-soft">
@@ -443,16 +451,14 @@ function ConfirmUpload({ state }: { state: Extract<AccountState, { status: "conf
         ))}
       </div>
       <p className="mt-4 mb-0 font-ui text-[12px] leading-[18px] text-fg-secondary">
-        {empty
-          ? `This PC has nothing yet. ${user.username}'s planner will download here.`
-          : `They join what ${user.username} already has, the same as a second device. Check this is your account: once uploaded, it can't be taken back.`}
+        {`They join what ${user.username} already has, the same as a second device. Check this is your account: once uploaded, it can't be taken back.`}
       </p>
       <DialogActions>
         <Button variant="ghost" size="lg" onClick={() => void account.confirmUpload(false)}>
           Cancel
         </Button>
         <Button variant="primary" size="lg" onClick={() => void account.confirmUpload(true)}>
-          {empty ? "Continue" : `Upload to ${user.username}`}
+          {`Upload to ${user.username}`}
         </Button>
       </DialogActions>
     </DialogContent>
@@ -535,20 +541,7 @@ function SyncLine({ label, value, detail }: { label: string; value: number | nul
 
 /** Once, after the first sign-in: reminders need the app running, so offer to start it with Windows. */
 function Welcome({ username, pending, onDone }: { username: string; pending: number; onDone: () => void }) {
-  const available = isTauri() && !import.meta.env.DEV;
-  const [on, setOn] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (available) isEnabled().then(setOn).catch(() => setOn(false));
-  }, [available]);
-
-  async function turnOn() {
-    try {
-      await enable();
-      setOn(await isEnabled());
-    } catch {
-      toast("Windows didn't accept the change. Try it in Settings → Startup.");
-    }
-  }
+  const { on, failed, change } = useStartup();
 
   return (
     <>
@@ -563,17 +556,22 @@ function Welcome({ username, pending, onDone }: { username: string; pending: num
         <span className="font-ui text-[13px] text-fg">Open when the computer starts?</span>
         <span className="font-ui text-[12px] leading-[17px] text-fg-label">
           Reminders only arrive while NeoPlanner is running. It starts hidden in the tray.
-          {!available && " Only in the installed app: this dev build can't start on its own."}
+          {startupLocked && ` ${startupLocked}`}
         </span>
         {on ? (
           <span className="flex items-center gap-2 font-ui text-[12px] text-fg">
             <CheckIcon className="text-fg-white" /> On. Change it in Settings → Startup.
           </span>
         ) : (
-          <div className="flex gap-2">
-            <Button size="lg" disabled={!available || on === null} onClick={() => void turnOn()}>
+          <div className="flex items-center gap-3">
+            <Button size="lg" disabled={startupLocked !== null || on === null} onClick={() => void change(true)}>
               Turn on
             </Button>
+            {failed && (
+              <span role="alert" className="font-ui text-[12px] text-error">
+                Windows didn't accept the change. Try again.
+              </span>
+            )}
           </div>
         )}
       </div>

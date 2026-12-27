@@ -217,7 +217,7 @@ A device never chooses its own filter, so it can't receive someone else's rows.
 | Late (scheduler down, a minute skipped) | A reminder can go out from its time **until its moment** (a reminder 10 min before still goes out at minute 8); one at the moment itself gets 5 minutes. After that it's dropped. Same rule makes a task created too late for its reminder get it at once (`core`'s `dueReminders`) |
 | Devices | A `devices` table (account, kind, push token for the phone later, last seen). The desktop app keeps one WebSocket open while signed in |
 
-**The desktop app keeps running in the background** (it's the "worker"):
+**Signed in, the desktop app keeps running in the background** (it's the "worker"). **Without an account there is no tray and no opening with Windows** (decided 2026-12-26: no reminders to wait for): the ✕ closes the app, the Startup setting is hidden, and signing out turns it off.
 - **Closing the window hides it to the tray**; the app keeps running, synced and connected for reminders. **Quit** is in the tray menu.
 - **Open when the computer starts** (Settings → Startup, already there) starts it **hidden in the tray** (`--autostart`). After signing in, the app offers to turn it on, since reminders need the app running.
 - **A reminder is a Windows notification** (Tauri's notification plugin). On Windows it has no buttons ("Done" stays a phone feature); **clicking it opens the app on that task**, and the morning summary opens Todo.

@@ -304,7 +304,7 @@ How a task gets tags (edit dialog and task panel). Code: `components/app/tag-box
 - **Keys:** the first row starts highlighted, so Enter takes it; ↑ / ↓ move (and wrap); a comma works like Enter; Backspace in an empty box removes the last chip; Escape closes the list. Leaving the box adds nothing: the typed text just stays there.
 
 ### Settings → Startup
-One switch row, "Open when the computer starts", **off by default**. Its state comes from Windows (the startup list), not our settings. In a dev build it's locked (50% opacity) with the hint "Only in the installed app: this dev build can't start on its own."
+**Only with an account** (it is there for reminders, which need one; signing out turns it off). Without an account the section is hidden, unless the switch is already on from before, so it can be turned off. One switch row, "Open when the computer starts", **off by default**. Its state comes from Windows (the startup list), not our settings. In a dev build it's locked (50% opacity) with the hint "Only in the installed app: this dev build can't start on its own."
 
 ### Settings → Tags
 Each tag is a row: a 32px color swatch (opens the tone picker), the name as an input that only shows its border on hover/focus (Enter or leaving saves, Escape puts it back), "N tasks" in label grey, and a muted trash button. A name another tag has turns the field red and offers **Merge into “X”** (with a confirm) or **Keep**. Deleting asks first (danger confirm saying how many tasks lose the tag), then gives a toast with Undo.

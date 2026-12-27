@@ -13,7 +13,9 @@
  *   no reminders. Signing in is optional.
  * - Signing in uploads what the PC holds and joins it with the account's data (like a second
  *   device). Before uploading data that has no owner yet, the user confirms once
- *   ("confirm-upload"); the PC then remembers its owner and never connects another account.
+ *   ("confirm-upload"), also when the account already has data; the PC then remembers its
+ *   owner and never connects another account. An empty PC has nothing to ask about: it goes
+ *   straight to "signed-in" and the first download.
  * - Signed in, the app works fully offline. "connection" is only about the server.
  * - Signing out = upload what's pending → end the session → delete this PC's data
  *   (`disconnectAndClear`) → forget the token → "guest", empty. Offline with pending changes
@@ -265,7 +267,14 @@ function createFake() {
         // Same account again: nothing to confirm, the pending changes just upload.
         set({ status: "signed-in", user, sync: { connection: "connecting", firstDownload: "done", firstUpload: null, pending: before.pending, lastSyncedAt: null, rejected: [] } });
       } else {
-        set({ status: "confirm-upload", user, local: await localCounts() });
+        const local = await localCounts();
+        if (Object.values(local).some((n) => n > 0)) set({ status: "confirm-upload", user, local });
+        else
+          set({
+            status: "signed-in",
+            user,
+            sync: { connection: "connecting", firstDownload: { progress: 0 }, firstUpload: null, pending: 0, lastSyncedAt: null, rejected: [] },
+          });
       }
       return { ok: true };
     },

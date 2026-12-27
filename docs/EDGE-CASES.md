@@ -31,6 +31,15 @@ belongs to (PLAN.md, SYSTEMS.md, TASK.md).
   - Settings (M2, follows from "the data just uploads"; built in 7.2): only settings set by
     hand are stored, so the PC's hand-set ones are added to the account's and the rest of the
     account's stay.
+- **Decided 2026-12-26:**
+  - One confirmation before the first upload, with the counts of what the PC holds, whenever
+    its data has no owner, also if the account already has data (C1, C4, M1). An empty PC
+    isn't asked.
+  - The first download covers the app until it's done (H9, H10).
+  - Signing out offline with changes queued is blocked, with a forced way out: a red
+    confirmation that says how many changes are lost (C10, C11).
+  - Without an account there's no tray and no opening with Windows; signing out turns the
+    latter off (M14, H13 after a sign-out).
 - Facts found while collecting them:
   - The local database has queued every write since phase 2: `ps_crud` in a copy of the
     real `planner.db` holds **679 operations** (the first one is a protocol created
