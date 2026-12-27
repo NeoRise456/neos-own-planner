@@ -7,7 +7,12 @@ RUN npm install -g pnpm@10
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/server/package.json apps/server/
-RUN pnpm install --frozen-lockfile --filter server
+COPY packages/core/package.json packages/core/
+COPY packages/data/package.json packages/data/
+# "server..." = the server and the workspace packages it uses (the rules and the schema).
+RUN pnpm install --frozen-lockfile --filter server...
+COPY packages/core packages/core
+COPY packages/data packages/data
 COPY apps/server apps/server
 WORKDIR /repo/apps/server
 ENV NODE_ENV=production

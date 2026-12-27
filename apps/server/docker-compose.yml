@@ -1,9 +1,12 @@
-# Local development only: Postgres with logical replication on (PowerSync
-# needs it from step 7.5). Production is a separate Compose app in Dokploy (step 7.3).
+# Local development only: Postgres and the PowerSync Service. The API runs outside Docker
+# (`pnpm dev`). Production is docker-compose.prod.yml at the repo root.
 #
 #   docker compose up -d        # start
 #   docker compose down         # stop (data stays in the volume)
 #   docker compose down -v      # stop and wipe the data
+#
+# First time, or after `down -v`: `pnpm migrate`, then `pnpm sync:setup`. Until then the
+# powersync container restarts on its own.
 name: neoplanner-dev
 
 services:
@@ -24,6 +27,28 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  powersync:
+    image: journeyapps/powersync-service:1.32.4
+    command: ["start", "-r", "unified"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POWERSYNC_CONFIG_PATH: /config/powersync.yaml
+      PS_SOURCE_URI: postgres://powersync_role:powersync@postgres:5432/planner
+      PS_STORAGE_URI: postgres://powersync_storage_user:powersync@postgres:5432/powersync_storage
+      # The API on this machine, seen from the container.
+      PS_JWKS_URI: http://host.docker.internal:${PORT:-3000}/api/auth/jwks
+      PS_AUDIENCE: ${POWERSYNC_AUDIENCE:-powersync-dev}
+      PS_ADMIN_TOKEN: dev-admin-token
+    volumes:
+      - ./powersync/powersync.yaml:/config/powersync.yaml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${POWERSYNC_PORT:-8080}:8080"
 
 volumes:
   postgres-data:

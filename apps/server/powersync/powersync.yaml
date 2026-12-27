@@ -1,0 +1,50 @@
+# PowerSync Service config (docs/PLAN.md §7, docs/SERVER-SETUP.md §5). It only sends rows
+# down to devices; uploads go through the API (/api/upload). Everything that differs between
+# machines comes from the environment: `!env` only reads variables that start with PS_.
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_SOURCE_URI
+      sslmode: disable # only on Docker's internal network
+
+storage:
+  type: postgresql
+  uri: !env PS_STORAGE_URI
+  sslmode: disable
+
+port: 8080
+
+# A device gets its own account's rows and nothing else: auth.user_id() is the `sub` of the
+# JWT the API signed. A new synced table goes here, in the publication and in its grants.
+sync_config:
+  content: |
+    config:
+      edition: 3
+    streams:
+      my_data:
+        auto_subscribe: true
+        queries:
+          - SELECT * FROM tasks WHERE owner_id = auth.user_id()
+          - SELECT * FROM tags WHERE owner_id = auth.user_id()
+          - SELECT * FROM routines WHERE owner_id = auth.user_id()
+          - SELECT * FROM routine_entries WHERE owner_id = auth.user_id()
+          - SELECT * FROM protocols WHERE owner_id = auth.user_id()
+          - SELECT * FROM settings WHERE owner_id = auth.user_id()
+
+client_auth:
+  jwks_uri: !env PS_JWKS_URI # the API's /api/auth/jwks, over the internal network
+  audience:
+    - !env PS_AUDIENCE # exactly the API's POWERSYNC_AUDIENCE
+
+# Diagnostics API (POST /api/admin/v1/diagnostics): replication state and errors.
+api:
+  tokens:
+    - !env PS_ADMIN_TOKEN
+
+telemetry:
+  disable_telemetry_sharing: true
+
+system:
+  logging:
+    level: info
+    format: text

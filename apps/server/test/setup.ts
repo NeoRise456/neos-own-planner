@@ -2,13 +2,13 @@
  * A real server for tests, on PGlite (Postgres compiled to WASM, in memory):
  * the same SQL dialect and migrations as production, without Docker.
  */
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { createAccount, type NewAccount } from "../src/accounts";
 import { createApp } from "../src/app";
 import { createAuth } from "../src/auth";
 import { loadConfig, type Config } from "../src/config";
-import { migrateAuth } from "../src/db";
+import { type Database, type Sql, type SqlValue, migrateApp, migrateAuth } from "../src/db";
 
 export const BASE = "http://localhost:3000";
 
@@ -20,21 +20,33 @@ export const testConfig: Config = loadConfig({
   SIGN_IN_PER_MINUTE: "5",
 });
 
+function pgliteDatabase(pglite: PGlite, isUp: () => boolean): Database {
+  const on = (target: PGlite | Transaction): Sql => ({
+    async query<T>(text: string, params: SqlValue[] = []) {
+      if (!isUp()) throw new Error("down");
+      return (await target.query<T>(text, params)).rows;
+    },
+    exec: async (text) => {
+      await target.exec(text);
+    },
+  });
+  return { ...on(pglite), transaction: (fn) => pglite.transaction((tx) => fn(on(tx))) };
+}
+
 export async function startServer() {
   const pglite = new PGlite();
   const database = { dialect: new PGliteDialect(pglite), type: "postgres" as const };
   const auth = createAuth(testConfig, database);
   const scriptAuth = createAuth(testConfig, database, { allowSignUp: true });
-  await migrateAuth(auth);
-
   let databaseUp = true;
+  const db = pgliteDatabase(pglite, () => databaseUp);
+  await migrateAuth(auth);
+  await migrateApp(db);
+
   const app = createApp({
     auth,
     config: testConfig,
-    pingDatabase: async () => {
-      if (!databaseUp) throw new Error("down");
-      await pglite.query("select 1");
-    },
+    db,
     // Stands in for the socket address: tests pass it as Hono's env.
     remoteAddress: (c) => (c.env as { socketIp?: string } | undefined)?.socketIp,
   });
@@ -43,6 +55,7 @@ export async function startServer() {
   return {
     app,
     auth,
+    db,
     scriptAuth,
     setDatabaseUp: (up: boolean) => {
       databaseUp = up;

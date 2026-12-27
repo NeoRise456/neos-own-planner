@@ -3,7 +3,7 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { loadConfig } from "./config";
-import { createPool } from "./db";
+import { createPool, poolDatabase } from "./db";
 
 const config = loadConfig();
 const pool = createPool(config.databaseUrl);
@@ -11,9 +11,7 @@ const auth = createAuth(config, pool);
 const app = createApp({
   auth,
   config,
-  pingDatabase: async () => {
-    await pool.query("select 1");
-  },
+  db: poolDatabase(pool),
   remoteAddress: (c) => getConnInfo(c).remote.address,
 });
 

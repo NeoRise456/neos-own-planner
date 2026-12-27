@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./react": "./src/react.ts"
+    "./react": "./src/react.ts",
+    "./rows": "./src/rows.ts",
+    "./schema": "./src/schema.ts"
   },
   "dependencies": {
     "@planner/core": "workspace:*",
