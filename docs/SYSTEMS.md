@@ -151,6 +151,7 @@ A uni term is just a routine whose period is the term. Next term → a new routi
 | `tags` | no | Several allowed |
 | `duration` | no | Minutes |
 | `protocol` | no | One or none |
+| `remind_start` / `remind_due` | no | Reminder before each task's start / deadline: default (from Settings), off, or N minutes. Part of the version, like the rest (phase 7, TASK.md "Reminders") |
 
 **When** — the repetition rule:
 
@@ -363,6 +364,16 @@ Details this doc didn't settle, as `packages/core` implements them:
 - **Duplicating** suggests a start the day after the old one ends (or today, if later) and the same length; both can be changed.
 - **A protocol's tile** lights up in the color of the first running routine that uses it.
 - **One-off tasks can use a protocol** ("+ Add a protocol" in the task form). Opening a task shows its routine (name, purpose) and its protocol's steps.
+
+## With sync on (phase 7)
+
+**Routines and protocols are only edited online.** Tasks always work offline.
+
+- **Signed in and not connected** (or connected but not caught up with the server yet), these are locked: creating, editing, publishing, ending, duplicating, deleting or moving the dates of a routine; adding, changing or removing an entry; creating, editing or deleting a protocol. The buttons stay visible but disabled, with one line: "Editing routines needs a connection."
+- **Still free offline:** everything on tasks, routine tasks included — tick, untick, cancel, move, edit a single copy, delete. A routine task is a task, not the routine.
+- **Without an account** nothing is locked: there's no other device to collide with.
+- **Why:** an entry keeps all its versions in one value, and a protocol all its steps in one list. Two offline edits of the same one would make one of them vanish whole when they meet; with the lock, they can't happen. (Decided 2026-12-16.)
+- **What syncs:** routines, entries and saved routine tasks. Untouched routine tasks are never stored, on any device or on the server: each one produces them from the entries, with the same ids (entry + day + slot), so the same occurrence is never two rows.
 
 ## Not included (on purpose)
 - Repeating tasks outside a routine

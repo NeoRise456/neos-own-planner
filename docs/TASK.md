@@ -38,6 +38,9 @@ The **Task** is the basic unit of the whole planner. Everything the app shows �
 | `logged_at` | no | moment | When it was ticked in the app. Automatic |
 | `cancelled_at` | no | moment | When you cancelled it |
 | `let_go_at` | no | moment | When you let a missed task go (see "Missed tasks") |
+| `state_at` | no | moment | When its state last changed: tick, untick, cancel, uncancel, or a new done time. Automatic. Settles sync conflicts (see "On two devices") — phase 7 |
+| `remind_start` | no | default / off / minutes | Reminder before the start. Empty = the default from Settings (see "Reminders") — phase 7 |
+| `remind_due` | no | default / off / minutes | Reminder before the deadline. Empty = the default from Settings — phase 7 |
 
 **Only for routine copies:**
 
@@ -155,6 +158,58 @@ There are two kinds of missed, and only one of them is still something you owe:
 - **Moving** = changing a task's date/time. No new state. For a routine copy, it keeps its `occurrence_date`, so the calendar can show "moved from Mon". A moved task's time runs out by its **new** date/time.
 - **Cancelling** = setting `cancelled_at`. The task stays visible (struck through) and in history. Uncancel to undo.
 
+## Reminders (phase 7)
+
+A reminder is a notification **before a moment of a task**: its start, or its deadline. The server sends it to every device of your account that's connected at that minute (PLAN.md §7a). A device that isn't connected gets nothing, and nothing is sent later.
+
+### Which tasks remind you
+
+| The task has | Reminder | Default (Settings) |
+|---|---|---|
+| A start time (timed) | Before the start | **10 min** |
+| A deadline with a time ("by Fri 23:59", "by 12:00") | Before the deadline | **30 min** |
+| Both | Both, each at its own moment (a timed task due on a later day: the start on its first day, the deadline on its due day) | |
+| A deadline with no time, a floating task without a deadline, an anytime task, a count with no "all by" time | **No reminder** — only in the morning summary | |
+
+- **Never** for a task that's done, cancelled or missed when the moment comes. Missed is a fact; the app doesn't chase you.
+- **Every task gets the default** without doing anything. A task can change it: *default*, *off*, or *N minutes before* (0 = at the moment itself). Changing the default in Settings changes every task left on *default*; tasks you set yourself keep their value.
+- **Routine entries** have the same two settings, and their tasks inherit them ("Calculus: 30 min before" for every class). A single routine task can still be changed, like any field (that saves it).
+- **Copies of one entry at the same moment** (a count with an "all by" time: "Water ×4 by 20:00") send **one** reminder: "Water 1/4 · by 20:00".
+- **Made too late for its reminder** (a task at 16:00 created at 15:55 with a 10-minute reminder): the reminder goes out at once. A moment already past sends nothing.
+- **Moving a task** moves its reminder: the new moment gets a new reminder, even if the old one was already sent.
+- **The morning summary** (Settings: on by default, at **08:00**): one notification for the day — how many tasks, the first timed one, the deadlines due today ("Today: 6 tasks · first at 09:00 · 1 deadline"). Nothing to do that day → no summary.
+- **On the desktop**, clicking a reminder opens the app on that task; clicking the summary opens Todo.
+- Reminders use **your time zone setting** to turn "16:00" into a real moment, the same way "now" does.
+
+### Decided while building the reminder rules (phase 7.1)
+
+- **A task's own setting** is 0 to 10080 minutes (a week) before, or off. The server looks a week ahead for that reason.
+- **A reminder goes out from its time until its moment**: a task created at 15:55 for 16:00 gets its 10-minute reminder at once; a moment already past sends nothing. A reminder at the moment itself (0 min) can still go out up to 5 minutes late. Each one is sent once (a key per task, moment and kind; for copies of one entry, per entry).
+- **The text**: "Gym" · "Starts 18:00 · in 10m"; "Essay" · "Due 23:59 · in 1h 30m"; grouped copies "Water 1/3" (cancelled copies don't count, as in Todo). Another day reads "tomorrow 00:05" or "Fri 18 Dec 17:00".
+- **The summary counts** today's open tasks in Scheduled and During the day, copies of one entry once ("Water ×4" is one); anytime tasks and the Missed list aren't counted. "First at" is the first timed task still ahead. **Deadlines** are the calendar's flags: open tasks due today that started earlier or have no start ("Vitamins, by 12:00" isn't one). It goes out at its time, up to 5 minutes late; a device that isn't connected then doesn't get it.
+
+## On two devices (phase 7)
+
+With sync on, two devices can change the same task before they've seen each other's change (one of them offline). The rules:
+
+- **Different fields** (the title on the PC, the notes on the phone): both changes are kept.
+- **The same field** (the time on both): the change that reaches the server last wins.
+- **Deleted on one, edited on the other**: the delete wins.
+- **The state is one block, and the latest action wins** (decided 2026-12-16): `done_at`, `logged_at`, `cancelled_at` and `state_at` go together, and the block with the newer `state_at` wins — whichever reaches the server first.
+
+```
+09:00  phone (offline)   cancels "Gym"          state_at 09:00
+10:00  PC (online)       ticks "Gym"            state_at 10:00  → server: done
+12:00  phone reconnects, uploads its cancel     09:00 is older  → stays done;
+                                                 the phone turns to done when it syncs
+```
+
+The other way round (ticked by mistake at 09:00, cancelled at 10:00) ends cancelled: the latest decision counts. A task is never left both done and cancelled.
+
+- `state_at` is the device's clock at the moment of the action, compared as UTC. A device whose clock is badly off can win when it shouldn't; accepted for one person's own devices.
+- Editing the done time ("Pick a time…") counts as an action too, so it sets `state_at`.
+- Existing tasks get `state_at` from `logged_at` or `cancelled_at` before the first upload.
+
 ## Tags
 - A tag has a `name` and a `color`.
 - A task can have **zero, one or many** tags.
@@ -225,7 +280,7 @@ Details these docs didn't settle, as `packages/core` implements them:
 - **Durations** are typed as `20m`, `1h`, `1h 30m`, `1.5h` or a plain number of minutes, and shown the same way.
 - **A one-off task's color** is its first tag's color; with no tags it's grey (stone). New tags get the next color in turn.
 - **Deleting a one-off is real, with a short undo.** The task is removed from the database at once; the "Task deleted" toast offers Undo for 6 seconds (the timer pauses while the pointer is over the toasts). Undo puts the exact same task back: same id, fields, tags, done/cancelled state and place in the list. Once the toast is gone (or the app closes), it's gone for good: there is no trash.
-- **The time zone setting isn't saved yet**: it starts from the computer's zone at each launch (settings join the database later). The other preferences (calendar "Opens at", Done/Cancelled lists start open) are kept on this computer until then.
+- **The time zone setting isn't saved yet**: it starts from the computer's zone at each launch (settings join the database later). The other preferences (calendar "Opens at", Done/Cancelled lists start open) are kept on this computer until then. **Phase 7:** settings move to a synced `settings` table, since the server needs the time zone to time reminders (PLAN.md §7).
 
 ## Decided while building the Todo view (phase 3)
 
@@ -260,4 +315,4 @@ Details these docs didn't settle, as `packages/core` implements them:
 - Routine tasks join the calendar in phase 5.
 
 ## Not part of a task (for now)
-Priority, subtasks, reminders (planned with the phone app, PLAN.md §14), time windows for floating tasks, crossing midnight.
+Priority, subtasks, several reminders for one moment ("1 day and 10 min before"), time windows for floating tasks, crossing midnight.

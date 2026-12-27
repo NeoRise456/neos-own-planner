@@ -6,11 +6,11 @@
 
 web
 
-Desktop app for Windows built with Tauri 2: the UI is a React web app in WebView2 (Chromium), in a custom frameless window. Version 0.1 (the first working desktop version) is done. An Android app (React Native) with sync between devices comes next, a web version later; this record covers the product on every platform.
+Desktop app for Windows built with Tauri 2: the UI is a React web app in WebView2 (Chromium), in a custom frameless window. Version 0.2 (the working desktop version, with the fixes from daily use) is done. Accounts, sync between devices through our own server and reminders come next (desktop first), then an Android app (React Native) on the same sync, a web version later; this record covers the product on every platform.
 
 ## Users
 
-Built for its author first, for daily personal planning on a Windows PC, and meant to become a product other people use later (Android with sync is next, web after it). Design for a stranger opening it for the first time, not only for the author.
+Built for its author first, for daily personal planning on a Windows PC, and meant to become a product other people use later (accounts, sync and reminders are next, then Android, then web). Design for a stranger opening it for the first time, not only for the author.
 
 The example routines in the docs and mock data ("Uni — Term 1", "Exercise plan", "Morning routine", the Shower protocol) are illustrations of what the product can hold, not the author's real content.
 
@@ -27,7 +27,7 @@ An extended todo app that is easy to use and lets you set up recurring tasks for
 - Views: Todo (today by default, day by day), Calendar (week and month), Routines, Protocols, Settings.
 - Daily loop: open Todo, tick tasks, add quick one-offs, open a task to see its protocol and routine.
 - Planning loop: Calendar for the week; Routines to set up or end the repeating parts of life.
-- Desktop-first, one device for now. Phase 6 fixes what daily use of v0.1 turned up and adds tray, global quick-add shortcut and window state; phase 7 adds the Android app and sync.
+- Desktop-first, one device for now. Phase 6 (done, v0.2) fixed what daily use of v0.1 turned up. Phase 7 adds accounts, sync through a central server and reminders sent by that server, desktop first, with the app living in the tray; phase 8 adds the Android app.
 
 ## Capabilities and Constraints
 
@@ -38,9 +38,10 @@ An extended todo app that is easy to use and lets you set up recurring tasks for
 - **Protocol**: a shared, ordered list of plain-text steps; a reminder, never run, timed or checked off.
 - **Settings**: time zone (UTC offset), which moves "now", never the tasks' times.
 - Definitions live in `docs/PLAN.md`, `docs/TASK.md` and `docs/SYSTEMS.md`; they win over anything here.
-- Current state: v0.1, the desktop app on real data (tasks, tags, routines, protocols). Rules live in `packages/core`, data in SQLite on the device through PowerSync, synced later through a self-hosted server (phase 7).
+- Current state: v0.2, the desktop app on real data (tasks, tags, routines, protocols). Rules live in `packages/core`, data in SQLite on the device through PowerSync, synced through a self-hosted server in phase 7.
 - **Planned, undecided:** journaling. Its shape and how it relates to tasks are not designed yet; do not invent it.
-- Not now: reminders/notifications, backup/export, priority, subtasks.
+- **Reminders (phase 7)**: before a task's start (10 min by default) and before its deadline (30 min), changeable per task and per routine entry, plus a morning summary; sent by the server to every connected device. Offline, no reminders arrive and routines and protocols can't be edited; tasks still work.
+- Not now: backup/export, priority, subtasks, 2FA, a dashboard.
 
 ## Brand Commitments
 

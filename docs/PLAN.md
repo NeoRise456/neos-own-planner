@@ -1,4 +1,4 @@
-# Planner — Full Plan (v9)
+# Planner — Full Plan (v10)
 
 > **Definitions (what we need, no technology):**
 > - [TASK.md](TASK.md) — the Task: fields, kinds, states, time-runs-out rules, ticking, moving, cancelling
@@ -7,6 +7,8 @@
 > **v8 (2026-11-11):** the data layer is now **PowerSync** (SQLite on every device, synced later through a self-hosted server), not Rust + SeaORM. Local only first; sync is designed in but switched off (section 7).
 
 > **v9 (2026-11-17):** **v0.1 is out — the first working desktop app for Windows** (phases 0–5). The plan after it changed: first fix what daily use of v0.1 turned up on desktop (phase 6), then the **Android app together with sync** (phase 7), since a second device is what sync is for. Web moves after them.
+
+> **v10 (2026-12-16):** phase 6's fixes shipped as v0.2.x. **Phase 7 is now accounts + sync + reminders, desktop first**: a central server on our own VPS (Postgres + PowerSync + write API with Better Auth) that every device syncs through, and that **sends the reminders** to every signed-in device. The Android app becomes phase 8 and joins the same sync with no server changes. Decided: the conflict rule (**the latest action wins**, TASK.md "On two devices"), **routines and protocols can't be edited offline** (SYSTEMS.md "With sync on"), settings move to the database, reminders (TASK.md "Reminders", section 7a).
 
 ## 1. Core idea
 **One kind of thing — the Task: a single real-life action that's done, not done, missed or cancelled.**
@@ -17,13 +19,13 @@
 Views: **Todo**, **Calendar**, **Routines**, **Protocols**, **Settings** (see section 12).
 
 ## 2. Current phase
-**v0.1 is done: a working desktop app (Windows), one device, local only.** Tasks, tags, routines and protocols are all on real data (phases 0–5, section 14).
+**v0.2 is done: a working desktop app (Windows), one device, local only.** Tasks, tags, routines and protocols are all on real data (phases 0–5), with the fixes from daily use (phase 6, section 14).
 
-**Now: phase 6, desktop fixes** — the problems found using v0.1 day to day, plus the desktop extras. **Next: phase 7, the Android app and sync.**
+**Now: phase 7, accounts + sync + reminders (desktop first)** — the central server (section 7), login in the desktop app, two-way sync through PowerSync, and reminders sent by the server (section 7a). **Next: phase 8, the Android app**, on the same server and sync.
 
-The data layer is built **sync-ready** (section 7) so turning sync on later needs no data migration.
+The data layer is built **sync-ready** (section 7) so turning sync on needs no data migration.
 
-Not now: backup & export. **Notifications come with the phone app (phase 7)**, Mac and Linux after it.
+Not now: backup & export, 2FA (after sync works, before other people use the app), Mac and Linux (after the phone app), a dashboard (with the phone app).
 
 ---
 
@@ -33,9 +35,9 @@ Not now: backup & export. **Notifications come with the phone app (phase 7)**, M
 
 | When | Platform | Tech |
 |---|---|---|
-| **Now** (v0.1 ✅) | **Desktop (Windows)** | **Tauri 2** + React + TypeScript (+ a thin Rust shell) |
-| Next (phase 7) | Android | React Native (Expo), APK — same `core` and `data` packages |
-| Next (phase 7) | Sync + login | **Self-hosted PowerSync** + Postgres + own write API + Better Auth (section 7) |
+| Done (v0.2 ✅) | **Desktop (Windows)** | **Tauri 2** + React + TypeScript (+ a thin Rust shell) |
+| **Now (phase 7)** | Sync + login + reminders | **Self-hosted PowerSync** + Postgres + own write API + Better Auth, on our VPS (sections 7, 7a) |
+| Next (phase 8) | Android | React Native (Expo), APK — same `core` and `data` packages |
 | Later | Web | React — same `core` and `data` packages |
 
 ## 4. Desktop shell — Tauri 2
@@ -82,7 +84,7 @@ Not now: backup & export. **Notifications come with the phone app (phase 7)**, M
 - **Rules live only in `core`** — one copy, shared by desktop, Android and web.
 - **`data` is shared too.** Every app uses the same repositories and schema; only the PowerSync SDK package differs per platform (Tauri/web, React Native).
 - **Repositories are the only writers.** They call `core` to validate before every write.
-- **Integrity without local constraints.** PowerSync's local tables don't carry foreign keys, unique or check constraints, so: `core` validates every write, routine copies get ids that make duplicates impossible (section 6), and **Postgres enforces the constraints on the server** once sync is on.
+- **Integrity without local constraints.** PowerSync's local tables don't carry foreign keys, unique or check constraints, so: `core` validates every write, routine copies get ids that make duplicates impossible (section 6), and **Postgres enforces the one-row constraints on the server** once sync is on (no foreign keys between synced tables, section 7).
 - **No date logic outside `core`.** Dates/times are stored as text (`2026-11-09`, `18:00`) and only compared/sorted; all date math is in `core`.
 - **Repositories are use-cases**, not generic SQL: `createTask`, `tickTask`, `cancelTask`, `listTasksBetween`, `saveRoutineCopy`…
 
@@ -123,7 +125,7 @@ Not now: backup & export. **Notifications come with the phone app (phase 7)**, M
 
 **Why it changed from Rust + SeaORM:** PowerSync owns the local SQLite database, so a Rust data layer would have been rewritten when sync arrived. Doing it in TypeScript now also means Android and web reuse it instead of rewriting the queries.
 
-## 7. Sync & accounts (phase 7 — designed now, switched off)
+## 7. Sync & accounts (phase 7 — now)
 
 ```
  Device: SQLite (PowerSync client) ──── reads: streamed rows ◀── PowerSync Service ◀─ logical replication ─┐
@@ -137,9 +139,9 @@ Not now: backup & export. **Notifications come with the phone app (phase 7)**, M
 | **Postgres** | One instance, logical replication on | Source of truth; also PowerSync's own storage (a second database) |
 | **Write API** | TypeScript (e.g. Hono), `apps/server` | Receives uploads, checks ownership, applies the conflict rules, writes Postgres. Must reply only after the commit, and handle the same upload twice safely |
 | **Desktop connector** | Rust, in `src-tauri` | The Tauri plugin only allows `connect()` from Rust, so on desktop the small piece that fetches the token and uploads the queue to the write API is Rust (the plugin's `BackendConnector`). Android/web use the same API in TS |
-| **Auth** | **Better Auth** inside the write API, with its JWT plugin | Accounts and sessions in our Postgres. PowerSync verifies its tokens through the JWKS endpoint. Clerk or Supabase Auth could replace it — PowerSync only needs a JWKS |
-| **Hosting** | One VPS (2–4 GB RAM), Docker Compose | Software is free; the only cost is the VPS (~10–20/month) |
-| **Desktop login** | System browser + deep link back to the app (OAuth with PKCE) | Google blocks sign-in inside embedded webviews. Tokens in the OS credential store, never in the database |
+| **Auth** | **Better Auth** inside the write API: `username` plugin (sign in with username + password; the account also keeps an email, for recovery), `bearer` (the apps send `Authorization: Bearer …`), `jwt` (PowerSync verifies tokens through `/jwks`). **Sign-up closed** (`disableSignUp`): accounts are made on the server. Login attempts rate-limited. Built in step 7.4: the PowerSync JWT lives 10 min and carries only the standard claims; sessions last 90 days | Accounts and sessions in our Postgres (Better Auth's own tables, never in PowerSync's publication). Clerk or Supabase Auth could replace it — PowerSync only needs a JWKS. **2FA** (Better Auth's `twoFactor`, TOTP) after sync works, before other people use the app |
+| **Hosting** | **Our VPS (4 GB RAM, Linux) run through Dokploy**: one Docker Compose app (Postgres, PowerSync Service, the write API) deployed from Dokploy; its Traefik gives the hostnames automatic HTTPS (Let's Encrypt), domains set in Dokploy's UI. No Caddy. Hostnames on our domain, `neomaticlabs.com` (e.g. `api.planner.` for the API, `sync.planner.` for PowerSync). Postgres is never exposed to the internet; secrets in `.env`; a daily `pg_dump` | Software is free; the only cost is the VPS |
+| **Desktop login** | **A login form in the app** (username + password) — no browser round trip needed. Google sign-in later would need the system browser + a deep link back (Google blocks sign-in inside embedded webviews) | The session is long-lived (no daily sign-in). The token lives in the **Windows credential store**, never in the database or `localStorage` |
 
 **Read policy — Sync Streams** (config, not code; the user id comes from the token's `sub`):
 ```yaml
@@ -156,14 +158,25 @@ A device never chooses its own filter, so it can't receive someone else's rows.
 **Write policy — the write API:**
 - **`owner_id` comes from the token**, never from the device. A write to a row owned by someone else is rejected.
 - **Last write wins per field** — devices upload only the changed columns (PATCH).
+- **A task's state is one block, and the latest action wins** (decided 2026-12-16, TASK.md "On two devices"): `done_at`, `logged_at`, `cancelled_at` and `state_at` are resolved together, by `state_at` (when the tick / untick / cancel / uncancel happened). An upload whose `state_at` is older than the stored one leaves the state as it is. This is how *cancelled on the offline phone, done on the PC* is settled.
+- **The rule lives in `core`** (e.g. `resolveUpload(stored, change)`, with tests). The write API loads the row, asks `core`, writes the result. **Postgres only refuses the impossible** (constraints below): a constraint can't fix a conflict, and a refused write is dropped, which could lose a real "done".
 - **Deletes win** — an edit to a row that was deleted elsewhere is dropped.
 - Count entries ("Water, 4 times a day") already make one task per slot, so ticks on different slots never collide.
+- **Routines, entries and protocols are only edited online** (SYSTEMS.md "With sync on"), so two offline edits of the same entry's `versions` (one JSON value) can't collide. Two online edits within seconds: the last to arrive wins.
 - **Rejected writes** are dropped; once the queue is empty, the device goes back to the server's version by itself. Nothing gets stuck.
 - PowerSync never overwrites a device's changes while they're still waiting to upload.
 
-**Accounts:** one local database file per signed-in account; signing up uploads what the device already holds. The app stays fully usable without an account.
+**What syncs:** tasks (one-offs and saved routine copies), routines, routine entries, protocols, tags and **settings** (a new `settings` table: time zone and reminder settings — TASK.md "Reminders"; the server needs both to time reminders). Untouched routine tasks are still never stored: every device and the server produce the same ones from the entries, with the same derived ids.
 
-**Before switching sync on:** decide the conflict rule for *done on one device, cancelled on another* (TASK.md); let the write API accept a task coming back with the same id right after its delete (that's how Undo-delete works); mirror the constraints in Postgres (foreign keys, done/cancelled exclusive, required fields); write multi-device tests.
+**Accounts (decided 2026-12-17; the open cases are in docs/EDGE-CASES.md):**
+- **No session → the app works without an account**, no sign-in wall: data on this PC only, no reminders. Signing in is optional (a button). Signed in, the app works fully **offline** too: a session isn't a connection, and it lasts 90 days, renewed with use.
+- **Signing in uploads what the PC already holds** (the upload queue has kept every change since phase 2: 679 operations in the real database) and **joins it** with what the account already has, like a second device. The PC remembers which account its data belongs to (a local-only table) and won't connect a different one (EDGE-CASES C1–C4).
+- **Signing out deletes this PC's data, only after the upload queue is empty**; the app goes on, empty, without an account. Signing in again downloads everything.
+- **An expired session is not a sign-out:** nothing is deleted and signing in again is tied to the same account ("Continue as neo").
+
+**Connection state in the app:** signed in but not connected (or not caught up yet) → a quiet "Not connected" mark next to the account name at the foot of the sidebar; tasks work as always, routines and protocols are locked, and **no reminders arrive** (section 7a).
+
+**Before switching sync on:** add `state_at` to tasks (filled from `logged_at` / `cancelled_at` for existing rows) and the `settings` table; let the write API accept a task coming back with the same id right after its delete (that's how Undo-delete works); mirror the one-row constraints in Postgres (done/cancelled exclusive, required fields, `owner_id` required and pointing at the account), **but no foreign keys between synced tables** (decided 2026-12-17, EDGE-CASES.md): tasks, routines, entries, protocols and tags refer to each other by id without being tied, because replaying a device's whole queue can bring a task before its routine, tag or protocol; `core` checks each change first, so a bad one comes back as "rejected", never as a database error; write multi-device tests.
 
 **Considered and rejected (research, 2026-11-11):**
 - **ElectricSQL + TanStack DB** — reads only; a proxy route per table for auth; offline outbox and on-device persistence are new (data-loss bugs fixed in 2026); Electric was acquired by Databricks and Electric Cloud is winding down.
@@ -173,6 +186,39 @@ A device never chooses its own filter, so it can't receive someone else's rows.
 - **Zero** — no offline writes. **sqlite.ai** — needs their cloud. **cr-sqlite, Replicache, Triplit** — unmaintained or absorbed. **CRDTs (Automerge, Yjs, Loro)** — built for documents/text; maybe later for the journal editor.
 
 **Risks:** the Tauri plugin is alpha (fallback: the web SDK in WebView2); the free edition gets security-patched images later than the paid one; we depend on one company's service — mitigated by the Apache-2.0 licence.
+
+## 7a. Reminders — sent by the server (phase 7)
+
+**What** fires and **when** is defined in TASK.md "Reminders" and lives in `core`. **Who sends it** is the server: the central server reads the same Postgres that PowerSync syncs from, works out what's due, and sends it to **every device of the account that's connected at that moment**.
+
+```
+ Postgres (tasks, routines, entries, settings)
+      │ every minute
+      ▼
+ Reminder scheduler (in apps/server) ── @planner/core: expand routines, reminder rules,
+      │                                  the account's time zone → "due now"
+      │ one row per reminder in reminders_sent (unique: task + kind + moment)
+      ▼
+ every connected device of the account
+      desktop: an open WebSocket from the app (phase 7)
+      phone:   push (FCM) — phase 8
+```
+
+| Decision | Detail |
+|---|---|
+| Server-sent, desktop first | Phase 7 delivers to the desktop app only (no Web Push to the phone). The phone app adds FCM in phase 8, on the same scheduler |
+| Same rules everywhere | The scheduler runs `@planner/core` in Node (pure TS), so it produces exactly the routine tasks the devices show. Server and apps deploy from the same monorepo, so `core` matches |
+| Time zone | Tasks' times are local text ("16:00"); the scheduler turns them into instants with the account's time zone from `settings`. The server runs in UTC |
+| Never twice | `reminders_sent` (account, task id, kind = start / deadline / summary, moment) is unique; a moved task gets a new moment, so a new reminder |
+| Ticked in time → nothing | Before sending, the scheduler checks the task's state in Postgres; ticked or cancelled anywhere → not sent |
+| **Not connected → not delivered** | A device that isn't connected at that minute gets nothing, and **nothing is sent later**. No local backup on the device (decided 2026-12-16: keep it simple). The app shows "Not connected" (section 7) |
+| Late (scheduler down, a minute skipped) | A reminder can go out from its time **until its moment** (a reminder 10 min before still goes out at minute 8); one at the moment itself gets 5 minutes. After that it's dropped. Same rule makes a task created too late for its reminder get it at once (`core`'s `dueReminders`) |
+| Devices | A `devices` table (account, kind, push token for the phone later, last seen). The desktop app keeps one WebSocket open while signed in |
+
+**The desktop app keeps running in the background** (it's the "worker"):
+- **Closing the window hides it to the tray**; the app keeps running, synced and connected for reminders. **Quit** is in the tray menu.
+- **Open when the computer starts** (Settings → Startup, already there) starts it **hidden in the tray** (`--autostart`). After signing in, the app offers to turn it on, since reminders need the app running.
+- **A reminder is a Windows notification** (Tauri's notification plugin). On Windows it has no buttons ("Done" stays a phone feature); **clicking it opens the app on that task**, and the morning summary opens Todo.
 
 ## 8. Frontend
 
@@ -207,10 +253,10 @@ neos-own-planner/                 pnpm monorepo
         components/
       src-tauri/                  Rust shell: window, tray, shortcuts, capabilities,
                                   the PowerSync plugin (+ the sync connector in phase 7)
-    mobile/                       (phase 7) React Native (Expo), Android
-    server/                       (phase 7) write API + Better Auth
-  infra/                          (phase 7) docker-compose: postgres, powersync-service, server;
-                                  sync streams config
+    server/                       (phase 7) write API + Better Auth + reminder scheduler
+    mobile/                       (phase 8) React Native (Expo), Android
+  infra/                          (phase 7) docker-compose: postgres, powersync-service, server,
+                                  deployed through Dokploy; sync streams config
 ```
 
 ## 10. Quality & tooling
@@ -243,12 +289,12 @@ Tag >──────────────────────< Task, R
 
 | Entity | Holds |
 |---|---|
-| **Task** | title, notes, tags, duration, start date/time, due date/time, protocol, done_at, logged_at, cancelled_at · copies also: routine entry, occurrence date, occurrence slot |
+| **Task** | title, notes, tags, duration, start date/time, due date/time, protocol, done_at, logged_at, cancelled_at, let_go_at, **state_at**, **reminder before start / before deadline** (phase 7) · copies also: routine entry, occurrence date, occurrence slot |
 | **Routine** | title, purpose, start date, **end date (required)**, cloned from, lineage, published at (empty = draft) |
-| **Routine entry** | routine, title, notes, tags, duration, protocol, repetition rule (freq, interval, weekdays / month day / nth weekday / yearly date), times *or* count, the date it applies from |
+| **Routine entry** | routine, title, notes, tags, duration, protocol, repetition rule (freq, interval, weekdays / month day / nth weekday / yearly date), times *or* count, **reminders** (phase 7), the date it applies from |
 | **Protocol** | title, steps (ordered strings) |
 | **Tag** | name, color |
-| **Settings** | time zone (UTC offset), calendar "Opens at" hour, Todo lists start open, open when the computer starts (off by default) |
+| **Settings** | time zone (UTC offset), calendar "Opens at" hour, Todo lists start open, open when the computer starts (off by default) · phase 7: **in the database and synced** (a `settings` row per account), plus the reminder settings: before a start (10 min), before a deadline (30 min), morning summary on/off and its time (08:00). "Open when the computer starts" stays per computer (Windows keeps it) |
 
 **Worked out, never stored:** task kind, task state, time-runs-out moment, untouched routine tasks, routine status, consistency.
 
@@ -276,7 +322,7 @@ Tag >──────────────────────< Task, R
 
 **Protocols** — list grouped active / unused / past; edit steps; shows where each is used; search (past ones included) to reuse one; delete only unused ones
 
-**Settings** — time zone
+**Settings** — time zone, calendar, startup, tags · phase 7: account (sign in / out), reminders (before a start, before a deadline, morning summary)
 
 ## 13. Creating & editing
 - **Quick-add bar** — title + Enter → one-off task in Anytime
@@ -301,10 +347,22 @@ Tag >──────────────────────< Task, R
 
 | Phase | What | Done when |
 |---|---|---|
-| **6. Desktop fixes** ← now | The problems found using v0.1 day to day (below); then the desktop extras: tray, global quick-add shortcut, window-state, desktop-access features | v0.1's known problems are gone; feels like a real desktop app |
-| **7. Mobile + sync** | `apps/mobile` (Android, React Native / Expo) on the same `core` and `data`; `apps/server` (write API + Better Auth), `infra/` (Postgres + PowerSync Service), sync streams, login on desktop and phone | A task ticked on the phone shows on the PC and back; offline edits upload on reconnect |
+| **6. Desktop fixes** ✅ (v0.2.x) | The problems found using v0.1 day to day (below). The tray moves to phase 7 (reminders need it); global quick-add shortcut and window state wait | v0.1's known problems are gone |
+| **7. Accounts + sync + reminders** ← now | Desktop first, in this order (below) | A change on the PC is in Postgres within seconds and comes back on another signed-in device; a reminder reaches the PC with its window closed |
+| **8. Android app** | `apps/mobile` (React Native / Expo) on the same `core`, `data`, server and sync: Todo, quick-add, the task panel first (routines are mostly set up on the PC); reminders by FCM from the same scheduler | A task ticked on the phone shows on the PC and back; offline edits upload on reconnect |
 
-Later: **Mac and Linux** (after the phone app: same code, built per system, e.g. on GitHub Actions; the title bar needs the Mac window buttons), journaling, web (reuses `core` and `data`).
+**Phase 7, step by step:**
+
+| # | Step | Needs |
+|---|---|---|
+| 7.1 ✅ | **Reminder rules in `core`** (TASK.md "Reminders"): which tasks, which moments, the defaults and overrides, routine copies, the morning summary, the notification text — with tests (`reminder.ts`, `reminder-setting.ts`) | nothing |
+| 7.2 | **Model changes before any upload:** `state_at` on tasks (+ filled for existing rows) ✅ 2026-12-17 (every state action sets it; `fillStateAt` in `packages/data/src/upkeep.ts` fills old rows each time the database opens), the reminder fields on tasks and entries, the `settings` table (time zone and reminder settings move off `localStorage`), the conflict rule in `core` (`resolveUpload`), the offline lock rule for routines and protocols | nothing |
+| 7.3 | **VPS:** a Docker Compose app in Dokploy with Postgres (`wal_level=logical`), PowerSync Service and the write API; the hostnames' DNS (A records) and their domains in Dokploy | the VPS + domain |
+| 7.4 | **Accounts:** Better Auth (username + password, closed sign-up, bearer + JWT/JWKS), the login form in the app, the token in the Windows credential store. **Server side ✅ 2026-12-17** (`apps/server`, see its README; built and tested locally, live once 7.3 exists): Hono + Better Auth on Postgres; `POST /api/auth/sign-in/username` → session token in the `set-auth-token` header (session 90 days, extended on use); `GET /api/auth/token` → PowerSync JWT (EdDSA, 10 min, `sub` = user id, `aud` = `POWERSYNC_AUDIENCE`, no email or name); `GET /api/auth/jwks` = PowerSync's `jwks_uri`; sign-up closed, accounts from `pnpm --filter server user:create` (and `user:password`, which also signs out every device — the recovery path until reset by email; `user:signout`, which only signs out every device); usernames trimmed and lowercased, then 3–30 of `a–z 0–9 . -` (letter or digit at both ends, no two separators in a row), a few reserved; email sign-in and the username availability check are off; passwords 10+ characters; 5 login tries per IP per minute, counted in Postgres (behind Traefik the IP comes from `X-Forwarded-For`, so the server must have no published port); `/health` checks Postgres; `Dockerfile` (migrates on start). Tests run on PGlite, no Docker. **Still to do — desktop:** the login form; signing in goes through Rust (a Tauri command), which keeps the session token in the Windows credential store (e.g. the `keyring` crate), so the token never reaches the webview; the Rust connector asks `/api/auth/token` for each PowerSync JWT; `apps/desktop/src/lib/account.ts` (being defined by the UI work with a fake implementation: `useAccount()`, `signIn`, `signOut`) gets the real implementation, keeping its contract | 7.3 (to go live) |
+| 7.5 | **Sync:** the Postgres schema with its constraints, `/api/upload` (owner from the token, `resolveUpload`, safe to repeat), sync streams, the desktop connector in Rust, first upload of what the PC holds, "Not connected" + the offline lock in the UI | 7.4 |
+| 7.6 | **Reminders:** the scheduler in `apps/server`, `reminders_sent`, `devices`, the WebSocket; on the PC the tray (close = hide, Quit in its menu), start hidden with `--autostart`, the Windows notification that opens the task | 7.1, 7.5 |
+
+Later: **2FA** (before other people use the app), **Mac and Linux** (after the phone app: same code, built per system, e.g. on GitHub Actions; the title bar needs the Mac window buttons), a dashboard (with the phone app), journaling, web (reuses `core` and `data`), the global quick-add shortcut and window state.
 
 **Phase 6, from two weeks of daily use (2026-11-25):**
 
@@ -326,7 +384,7 @@ Later: **Mac and Linux** (after the phone app: same code, built per system, e.g.
 
 Held for later: **right-click menus** (task actions without opening the panel, "New task at …" on empty calendar space; the places are listed in the 2026-11-25 notes) — rarely used, so not now. Right-click still shows the WebView's own menu.
 
-**Notifications (phase 7, designed now):** each device sets its own alarms from the tasks it has (Android schedules them, so they fire with the app closed and the PC asleep); ticking on one device syncs and the other drops its alarm. A task made on the PC while the phone is offline reaches the phone only when it syncs: if that turns out to matter, **server push** is a small module in the same backend as login (`apps/server`), using the logged-in user only to know which phone to send to. Settings decide when they fire (at the start, at the deadline, some minutes before).
+**Reminders (redesigned 2026-12-16):** v9 had each device set its own alarms, with server push as an extra. Now **the server sends every reminder** to every connected device (section 7a), desktop first; a device that isn't connected gets none, with no local backup.
 
 ## 15. Product decisions
 - Task = single action; **never repeats**; same unit everywhere
@@ -344,7 +402,9 @@ Held for later: **right-click menus** (task actions without opening the panel, "
 - Restart = duplicate (→ a draft); delete = drafts, or published with nothing done (wipes it, with warning) — otherwise end it; consistency = done ÷ (done + missed)
 - Protocol = shared list of strings, just a reminder; status **active / past / unused** from published routines only (drafts and one-offs don't count); only unused ones can be deleted; past ones can be found and reused
 - Purpose = text only
+- **Sync conflicts:** a task's state goes to the **latest action** (`state_at`); other fields, the last write to arrive; deletes win
+- **Routines and protocols are edited online only** (when signed in); tasks work offline
+- **Reminders** come from the server to every connected device; a default lead time in Settings (10 min before a start, 30 min before a deadline), changeable per task and per routine entry; morning summary
 
 **Still open:**
-- Calendar component (decide when designing that screen)
-- Conflict rule: done on one device, cancelled on another (before phase 7)
+- The final hostnames — at step 7.3
