@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_powersync::PowerSyncExt;
+use tokio::time::Instant;
 
 use crate::account::{API_URL, Account, Session};
 
@@ -34,6 +35,10 @@ const STREAM: &str = "my_data";
 const MAX_CHANGES: usize = 500;
 /// The server takes 10 MB; a change bigger than this just travels alone.
 const MAX_BYTES: usize = 4 * 1024 * 1024;
+
+/// The sync token lasts 10 minutes: PowerSync closes the connection and opens another in a few
+/// milliseconds. That isn't being offline, and must not lock a routine someone is editing.
+const REOPENS_WITHIN: Duration = Duration::from_secs(2);
 
 const STATUS_EVENT: &str = "account:sync";
 const EXPIRED_EVENT: &str = "account:expired";
@@ -329,6 +334,13 @@ struct Status {
     last_synced_at: Option<u64>,
 }
 
+impl Status {
+    /// It was in step and is now connecting again, with nothing having failed.
+    fn reopening_after(&self, told: Option<&Status>) -> bool {
+        told.is_some_and(|t| t.caught_up) && !self.caught_up && self.connection != Connection::Offline
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Connection {
@@ -434,11 +446,13 @@ async fn watch(app: AppHandle, db: PowerSyncDatabase) {
     let mut tracker = Tracker::default();
     let mut statuses = pin!(db.watch_status());
     let mut queue = pin!(db.watch_tables(true, ["ps_crud"]));
-    let mut told = None;
+    let mut told: Option<Status> = None;
+    let mut reopening: Option<Instant> = None;
     loop {
         let more = tokio::select! {
             status = statuses.next() => status.is_some(),
             write = queue.next() => write.is_some(),
+            () = until(reopening) => true,
         };
         if !more {
             return;
@@ -451,11 +465,25 @@ async fn watch(app: AppHandle, db: PowerSyncDatabase) {
             }
         };
         let failing = app.state::<Watcher>().uploads_failing.load(Ordering::Relaxed);
-        let status = tracker.read(Seen::of(&db.status(), failing), pending);
+        let mut status = tracker.read(Seen::of(&db.status(), failing), pending);
+        if status.reopening_after(told.as_ref()) {
+            if *reopening.get_or_insert(Instant::now() + REOPENS_WITHIN) > Instant::now() {
+                (status.connection, status.caught_up) = (Connection::Online, true);
+            }
+        } else {
+            reopening = None;
+        }
         if told.as_ref() != Some(&status) {
             let _ = app.emit(STATUS_EVENT, &status);
             told = Some(status);
         }
+    }
+}
+
+async fn until(time: Option<Instant>) {
+    match time {
+        Some(time) => tokio::time::sleep_until(time).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -527,6 +555,19 @@ mod tests {
         assert_eq!((s.connection, s.caught_up), (Connection::Offline, false));
         let s = t.read(up(Some(10)), 0);
         assert_eq!((s.connection, s.caught_up), (Connection::Online, true));
+    }
+
+    #[test]
+    fn a_new_token_is_not_a_lost_connection() {
+        let mut t = Tracker::default();
+        t.read(up(None), 0);
+        let in_step = t.read(up(Some(10)), 0);
+        let down = Seen { last_synced_at: Some(10), ..DOWN };
+        assert!(t.read(down, 0).reopening_after(Some(&in_step)));
+        assert!(t.read(up(Some(10)), 0).reopening_after(Some(&in_step)));
+        assert!(!t.read(up(Some(20)), 0).reopening_after(Some(&in_step)));
+        assert!(!t.read(Seen { failed: true, ..down }, 0).reopening_after(Some(&in_step)));
+        assert!(!Tracker::default().read(DOWN, 0).reopening_after(None));
     }
 
     #[test]

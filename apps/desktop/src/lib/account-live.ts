@@ -173,6 +173,12 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
 
   // ── Signing out ──
 
+  /** Counted in the queue itself: the report may be a moment behind, and this decides a wipe. */
+  async function waiting(): Promise<number> {
+    const row = await db!.getOptional<{ n: number }>("SELECT count(*) AS n FROM ps_crud");
+    return Number(row?.n ?? 0);
+  }
+
   /** From here there's no way back: ends the session and deletes the data. */
   async function leave(user: AccountUser) {
     set({ status: "signing-out", user, step: "server", pending: 0 });
@@ -187,24 +193,26 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
 
   /** Waits until everything is on the server; says why if that can't be. */
   async function uploadAll(user: AccountUser): Promise<SignOutResult> {
-    set({ status: "signing-out", user, step: "uploading", pending: report.pending });
-    let lowest = report.pending;
+    let left = await waiting();
+    set({ status: "signing-out", user, step: "uploading", pending: left });
+    let lowest = left;
     let movedAt = Date.now();
-    while (report.pending > 0) {
+    while (left > 0) {
       await sleep(150);
+      left = await waiting();
       if (get().status === "expired") return { ok: false, reason: "failed", message: "Your session ended. Sign in again to upload your changes." };
       const stopped: SignOutResult | null =
         report.connection === "offline"
-          ? { ok: false, reason: "offline-pending", pending: report.pending }
+          ? { ok: false, reason: "offline-pending", pending: left }
           : Date.now() - movedAt > UPLOAD_STUCK_MS
             ? { ok: false, reason: "failed", message: "The server isn't taking your changes. Try again in a while." }
             : null;
-      if (stopped && report.pending > 0) {
+      if (stopped && left > 0) {
         set({ status: "signed-in", user, sync: syncState() });
         return stopped;
       }
-      if (report.pending < lowest) {
-        lowest = report.pending;
+      if (left < lowest) {
+        lowest = left;
         movedAt = Date.now();
       }
     }
@@ -215,8 +223,9 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
     const s = get();
     if (s.status !== "signed-in") return { ok: false, reason: "failed", message: "Not signed in." };
     try {
-      if (report.pending > 0 && !opts?.force) {
-        if (report.connection !== "online") return { ok: false, reason: "offline-pending", pending: report.pending };
+      const pending = await waiting();
+      if (pending > 0 && !opts?.force) {
+        if (report.connection !== "online") return { ok: false, reason: "offline-pending", pending };
         const uploaded = await uploadAll(s.user);
         if (!uploaded.ok) return uploaded;
       }
