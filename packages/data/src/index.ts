@@ -10,6 +10,7 @@ import { settingsRepository } from "./settings";
 import { tagRepository } from "./tags";
 import { type RepoDeps, taskRepository } from "./tasks";
 
+export { type DataOwner, type LocalAccount, type LocalCounts, type RefusedChange, localAccount } from "./account";
 export * from "./db";
 export * from "./errors";
 export * from "./schema";

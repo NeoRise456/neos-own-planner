@@ -6,7 +6,7 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import type { Db, Param, Row, SqlRunner } from "../src/db";
-import { TABLES } from "../src/schema";
+import { LOCAL_TABLES, TABLES } from "../src/schema";
 
 export interface TestDb extends Db {
   /** Every statement that wrote something, in order — to check what a change touched. */
@@ -15,7 +15,7 @@ export interface TestDb extends Db {
 
 export function testDb(): TestDb {
   const sqlite = new DatabaseSync(":memory:");
-  for (const [table, cols] of Object.entries(TABLES)) {
+  for (const [table, cols] of Object.entries({ ...TABLES, ...LOCAL_TABLES })) {
     const defs = Object.entries(cols).map(([name, type]) => `${name} ${type === "integer" ? "INTEGER" : "TEXT"}`);
     sqlite.exec(`CREATE TABLE ${table} (id TEXT PRIMARY KEY NOT NULL, ${defs.join(", ")})`);
   }

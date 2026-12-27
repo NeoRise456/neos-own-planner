@@ -101,11 +101,38 @@ export const TABLES = {
 
 export type TableName = keyof typeof TABLES;
 
-export const schema = new Schema(
-  Object.fromEntries(
-    Object.entries(TABLES).map(([name, cols]) => [
-      name,
-      new Table(Object.fromEntries(Object.entries(cols).map(([c, type]) => [c, column[type as ColumnType]]))),
-    ]),
-  ),
-);
+/**
+ * Tables that stay on this device: never uploaded, and the server doesn't know them. Deleted
+ * with everything else when signing out. Written by `account.ts`; the desktop's connector
+ * (`src-tauri/src/sync.rs`) reads the owner and adds the refused changes.
+ */
+export const LOCAL_TABLES = {
+  /** One row, id "owner": whose data this is. No row = nobody's (used without an account). */
+  account_owner: {
+    user_id: "text",
+    username: "text",
+    /** While the first upload runs: how many changes it started with. */
+    first_upload_total: "integer",
+    /** 1 = signing out had begun: finish deleting, whatever happened in between. */
+    signing_out: "integer",
+  },
+  /** Changes the server refused for good (EDGE-CASES.md C5). */
+  unsynced_changes: {
+    table_name: "text",
+    row_id: "text",
+    /** The row's title when it was refused; empty if it had none. */
+    title: "text",
+    /** The server's words. */
+    reason: "text",
+    /** UTC ISO instant. */
+    refused_at: "text",
+  },
+} as const satisfies Record<string, Record<string, ColumnType>>;
+
+const columnsOf = (cols: Record<string, ColumnType>) =>
+  Object.fromEntries(Object.entries(cols).map(([name, type]) => [name, column[type]]));
+
+export const schema = new Schema({
+  ...Object.fromEntries(Object.entries(TABLES).map(([name, cols]) => [name, new Table(columnsOf(cols))])),
+  ...Object.fromEntries(Object.entries(LOCAL_TABLES).map(([name, cols]) => [name, new Table(columnsOf(cols), { localOnly: true })])),
+});
