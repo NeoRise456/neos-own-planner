@@ -1,11 +1,13 @@
 # Production: Postgres + the API (+ PowerSync from step 7.5). Deployed by Dokploy as one
 # Compose app; setup and first start in docs/SERVER-SETUP.md.
 #
-# Nothing here publishes a port (`ports:`): Traefik reaches `api` (and later `powersync`)
-# through the domains set in Dokploy, and Postgres is only reachable inside this app's network.
+# Nothing here publishes a port (`ports:`): Traefik reaches `planner-api` (and later
+# `planner-powersync`) through the domains set in Dokploy, and Postgres is only reachable inside
+# this app's network. The `planner-` names are on purpose: services with a domain share
+# `dokploy-network` with the VPS's other apps, where a plain `api` could be someone else's.
 # Every ${VAR} comes from the app's Environment tab in Dokploy (docs/SERVER-SETUP.md §4).
 services:
-  postgres:
+  planner-postgres:
     image: postgres:17            # stay on 17: a major upgrade needs a dump + restore
     restart: unless-stopped
     command:
@@ -26,17 +28,17 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
+  planner-api:
     build:
       context: .
       dockerfile: apps/server/Dockerfile
     restart: unless-stopped
     depends_on:
-      postgres:
+      planner-postgres:
         condition: service_healthy
     environment:
       # planner_api is created by hand on the first start (docs/SERVER-SETUP.md §6.1).
-      DATABASE_URL: postgres://planner_api:${PLANNER_API_PASSWORD}@postgres:5432/planner
+      DATABASE_URL: postgres://planner_api:${PLANNER_API_PASSWORD}@planner-postgres:5432/planner
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL}
       POWERSYNC_AUDIENCE: ${POWERSYNC_AUDIENCE}
@@ -49,20 +51,20 @@ services:
 
   # ── Stage 2 (step 7.5): uncomment once the app's tables, the publication and the
   #    powersync.yaml File Mount exist (docs/SERVER-SETUP.md §5, §6.2) ─────────────────
-  # powersync:
+  # planner-powersync:
   #   image: journeyapps/powersync-service:1.32.4  # an exact version, never `latest`
   #   restart: unless-stopped
   #   command: ["start", "-r", "unified"]          # API + replication in one process
   #   depends_on:
-  #     postgres:
+  #     planner-postgres:
   #       condition: service_healthy
-  #     api:
+  #     planner-api:
   #       condition: service_healthy
   #   environment:
   #     POWERSYNC_CONFIG_PATH: /config/powersync.yaml
-  #     PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@postgres:5432/planner
-  #     PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@postgres:5432/powersync_storage
-  #     PS_JWKS_URI: http://api:3000/api/auth/jwks   # see the ⚠️ in docs/SERVER-SETUP.md §5.2
+  #     PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@planner-postgres:5432/planner
+  #     PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@planner-postgres:5432/powersync_storage
+  #     PS_JWKS_URI: http://planner-api:3000/api/auth/jwks   # see the ⚠️ in docs/SERVER-SETUP.md §5.2
   #     PS_AUDIENCE: ${POWERSYNC_AUDIENCE}           # the same value the API signs with
   #     PS_ADMIN_TOKEN: ${POWERSYNC_ADMIN_TOKEN}     # diagnostics API
   #   volumes:

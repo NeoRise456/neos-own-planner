@@ -86,40 +86,48 @@ you won't want to change.
 
 ### 3.1 Create it
 
-1. Dokploy → **Projects → Create project** `neoplanner`.
-2. Inside it, **Create service → Compose**, name `planner`.
-3. **Source:** the Git repository `NeoRise456/neos-own-planner` (public, so the GitHub provider or
-   plain Git with the HTTPS URL both work), branch `main`. Dokploy builds what is **pushed** to
-   GitHub, not what is on your PC.
+Menu names follow Dokploy's docs as of 2026-12-27 (the version with the project canvas) ✅.
+
+1. In the project (`Planner`), pick **Compose** ("a multi-container stack from a compose file").
+   Name: `server`. Leave the internal name Dokploy generates.
+2. **Type: Docker Compose**, not Swarm (the docs call it *Stack*). Swarm mode ignores `build`, and
+   our API image is built from the repo ✅.
+3. **Settings → Source:** the Git repository `https://github.com/NeoRise456/neos-own-planner.git`
+   (public, so the GitHub provider or plain Git both work), branch `main`. Dokploy builds what is
+   **pushed** to GitHub, not what is on your PC.
 4. **Compose path:** `./docker-compose.prod.yml` (the file below, at the **repo root**).
    It sits at the root because Dokploy's File Mounts are referenced as `../files/…` relative to
    the compose file (✅ Dokploy docs), and the API image builds from the repo root.
-5. **Advanced → Isolated Deployments: on.** ✅ Without it, Dokploy puts only the service that has a
-   domain on its network, and the other services must be added to `dokploy-network` by hand.
-6. **Environment:** the variables from §4. ✅ Dokploy writes them to a `.env` next to the compose
-   file but does **not** inject them into containers by itself: the compose file references each
-   one with `${NAME}`.
-7. **Domains** (after the first deploy, see §6): for each hostname choose the service and the port,
-   **HTTPS on**, certificate **Let's Encrypt**. ✅ Dokploy adds the Traefik labels at deploy time
-   (check with **Preview Compose**), so **redeploy after adding a domain**.
+5. **Networks: nothing to set.** ✅ *Isolated Deployments* is deprecated and no longer offered for
+   new services. Dokploy adds only the services that have a domain to `dokploy-network` and keeps
+   them on the app's own network too, so `planner-postgres` stays private. Services on
+   `dokploy-network` see every other app's services there by name, which is why ours are called
+   `planner-…`. Leave **Attach to dokploy-network without a domain** off for `planner-postgres`.
+6. **Environment:** the variables from §4, with **Create .env file** on. ✅ Dokploy writes them to a
+   `.env` next to the compose file but does **not** inject them into containers by itself: the
+   compose file references each one with `${NAME}`.
+7. **Settings → Networking → Domains** (after the first deploy, see §6): for each hostname choose
+   the service and the port, **HTTPS on**, certificate **Let's Encrypt**. ✅ Dokploy adds the
+   Traefik labels at deploy time (check with **Preview Compose**), so **redeploy after adding a
+   domain**.
 
 | Domain | Service | Container port | Stage |
 |---|---|---|---|
-| `api.planner.neomaticlabs.com` | `api` | 3000 | 1 |
-| `sync.planner.neomaticlabs.com` | `powersync` | 8080 | 2 |
+| `api.planner.neomaticlabs.com` | `planner-api` | 3000 | 1 |
+| `sync.planner.neomaticlabs.com` | `planner-powersync` | 8080 | 2 |
 
 ### 3.2 The compose file (`docker-compose.prod.yml` at the repo root)
 
-Stage 1 runs `postgres` + `api`; the `powersync` block is uncommented in stage 2. The repo file is
+Stage 1 runs `planner-postgres` + `planner-api`; the `planner-powersync` block is uncommented in stage 2. The repo file is
 the source of truth; this copy shows its shape. Checked 2026-12-26: `docker compose config`
 accepts it, and the image's install step (`pnpm install --frozen-lockfile --filter server`) works
 on the committed lockfile.
 
 ```yaml
 # Production: Postgres + the API (+ PowerSync from step 7.5). Deployed by Dokploy.
-# Nothing here publishes a port: Traefik reaches api and powersync through Dokploy's domains.
+# Nothing here publishes a port: Traefik reaches the API and PowerSync through Dokploy's domains.
 services:
-  postgres:
+  planner-postgres:
     image: postgres:17            # stay on 17: a major upgrade needs a dump + restore
     restart: unless-stopped
     command:
@@ -140,16 +148,16 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
+  planner-api:
     build:
       context: .
       dockerfile: apps/server/Dockerfile
     restart: unless-stopped
     depends_on:
-      postgres:
+      planner-postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://planner_api:${PLANNER_API_PASSWORD}@postgres:5432/planner
+      DATABASE_URL: postgres://planner_api:${PLANNER_API_PASSWORD}@planner-postgres:5432/planner
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL}
       POWERSYNC_AUDIENCE: ${POWERSYNC_AUDIENCE}
@@ -161,20 +169,20 @@ services:
       - "3000"
 
   # ── Stage 2 (7.5) ───────────────────────────────────────────────
-  # powersync:
+  # planner-powersync:
   #   image: journeyapps/powersync-service:1.32.4  # an exact version, never `latest`
   #   restart: unless-stopped
   #   command: ["start", "-r", "unified"]          # API + replication in one process
   #   depends_on:
-  #     postgres:
+  #     planner-postgres:
   #       condition: service_healthy
-  #     api:
+  #     planner-api:
   #       condition: service_healthy
   #   environment:
   #     POWERSYNC_CONFIG_PATH: /config/powersync.yaml
-  #     PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@postgres:5432/planner
-  #     PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@postgres:5432/powersync_storage
-  #     PS_JWKS_URI: http://api:3000/api/auth/jwks   # see the ⚠️ in docs/SERVER-SETUP.md §5.2
+  #     PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@planner-postgres:5432/planner
+  #     PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@planner-postgres:5432/powersync_storage
+  #     PS_JWKS_URI: http://planner-api:3000/api/auth/jwks   # see the ⚠️ in docs/SERVER-SETUP.md §5.2
   #     PS_AUDIENCE: ${POWERSYNC_AUDIENCE}           # the same value the API signs with
   #     PS_ADMIN_TOKEN: ${POWERSYNC_ADMIN_TOKEN}     # diagnostics API
   #   volumes:
@@ -206,7 +214,7 @@ Notes:
 - ✅ The API image copies `packages/core` and `packages/data` too (the upload rules live there) and
   installs with `--filter server...`.
 - ✅ Dokploy: files from the repo can't be mounted with `./…` paths (each deploy re-clones the
-  repo and the mounts go empty). Config files go in **Advanced → Mounts → File Mount** and are
+  repo and the mounts go empty). Config files go in **Settings → Volumes** as a File Mount and are
   mounted from `../files/…`. That's why the PowerSync config is a File Mount.
 
 ## 4. Environment variables
@@ -313,10 +321,10 @@ system:
 - ✅ Format (`replication`, `storage`, `sync_config`, `client_auth.jwks_uri` / `audience`,
   `api.tokens`, `telemetry`), `config: edition: 3`, `auto_subscribe` inside each stream, several
   `queries` in one stream, `auth.user_id()` = the JWT `sub`.
-- ⚠️ `PS_JWKS_URI: http://api:3000/…` assumes the compose service name `api` resolves inside the
-  isolated network (normal Docker Compose behaviour). **Not tried in Dokploy yet.** Locally,
+- ⚠️ `PS_JWKS_URI: http://planner-api:3000/…` assumes the compose service name `planner-api` resolves inside
+  the app's own network (normal Docker Compose behaviour). **Not tried in Dokploy yet.** Locally,
   PowerSync 1.32.4 accepted `http://host.docker.internal:…` (the dev compose) and, on 2026-12-26,
-  `http://api:3000` with this compose file. If it refuses the internal address, set
+  the API's service name with this compose file (then called `api`). If it refuses the internal address, set
   `client_auth.block_local_jwks: false` or point `PS_JWKS_URI` at
   `https://api.planner.neomaticlabs.com/api/auth/jwks`.
 - Every table listed here must also be in the publication and its grants (§6.2).
@@ -330,10 +338,10 @@ system:
 
 1. **DNS** records from §1.
 2. **Dokploy:** the compose app from §3.1 with the stage-1 file and the stage-1 variables from §4.
-   **Deploy.** The `api` container will fail and restart until step 3 is done: the role it
+   **Deploy.** The `planner-api` container will fail and restart until step 3 is done: the role it
    connects as doesn't exist yet (the log says `password authentication failed for user "planner_api"`).
-3. **Create the API's database role.** Dokploy → the compose → service `postgres` →
-   **Terminal** ⚠️ (or `docker exec -it <postgres container> sh` over SSH), then
+3. **Create the API's database role.** Dokploy → the compose → **Containers** →
+   the `planner-postgres` container's menu → **Terminal** (or `docker exec -it <postgres container> sh` over SSH), then
    `psql -U postgres -d planner`:
    ```sql
    CREATE ROLE planner_api LOGIN PASSWORD '<PLANNER_API_PASSWORD>';
@@ -342,13 +350,13 @@ system:
    In Postgres 15+ the `public` schema belongs to the database owner, so `planner_api` can create
    tables there: Better Auth's and the app's ✅ (this order rehearsed locally with this compose
    file, 2026-12-26).
-4. **Restart `api`** (or redeploy). On start it runs `migrate` (Better Auth's tables: `user`,
+4. **Restart `planner-api`** (**Containers** → its menu → **Restart**, or redeploy). On start it runs `migrate` (Better Auth's tables: `user`,
    `session`, `account`, `verification`, `jwks`, `rateLimit`; then the app's, from
    `apps/server/migrations/`), then the server ✅ (`Dockerfile`). The first time, the log shows
    `create table …` and `ran 001_synced_tables.sql`; after that, `tables up to date`.
-5. **Domain** `api.planner.neomaticlabs.com` → service `api`, port 3000, HTTPS, Let's Encrypt.
+5. **Domain** `api.planner.neomaticlabs.com` → service `planner-api`, port 3000, HTTPS, Let's Encrypt.
    Redeploy. Give Traefik about 10 seconds to get the certificate ✅.
-6. **Your account.** Dokploy → service `api` → Terminal:
+6. **Your account.** Dokploy → **Containers** → `planner-api`'s menu → **Terminal**:
    ```sh
    node --import tsx scripts/create-user.ts --username neo --email <your email>
    ```
@@ -384,9 +392,9 @@ Rehearsed locally on 2026-12-26 (this SQL, this compose file, two accounts); not
    privileges on purpose, so a **new synced table** later needs
    `ALTER PUBLICATION powersync ADD TABLE …;` and `GRANT SELECT ON … TO powersync_role;`.
 3. **File Mount** `powersync.yaml`: paste `apps/server/powersync/powersync.yaml` as it is (§5.2).
-4. Uncomment the `powersync` service in the compose file, add the three stage-2 variables (§4),
+4. Uncomment the `planner-powersync` service in the compose file, add the three stage-2 variables (§4),
    **deploy**.
-5. **Domain** `sync.planner.neomaticlabs.com` → service `powersync`, port 8080, HTTPS, Let's
+5. **Domain** `sync.planner.neomaticlabs.com` → service `planner-powersync`, port 8080, HTTPS, Let's
    Encrypt. Redeploy.
 6. Run the stage-2 checks in §8.
 
@@ -396,15 +404,15 @@ Rehearsed locally on 2026-12-26 (this SQL, this compose file, two accounts); not
 
 - **Our setup (decided 2026-12-26):** Dokploy's own Postgres backups for a database inside a
   compose ✅, sent to an **S3-compatible store that runs on this same VPS**. First add it in
-  **Settings → Destinations** (its endpoint, bucket, access key, secret key), then the compose →
-  **Backups**: database type PostgreSQL, service `postgres`, database `planner`, schedule
+  **Settings → S3 Destinations** (its endpoint, bucket, access key, secret key), then the compose →
+  **Backups**: database type PostgreSQL, service `planner-postgres`, user `postgres`, database `planner`, schedule
   `0 3 * * *` (daily, server time = UTC), **keep the latest** 14.
 - ⚠️ **A store on the same VPS protects against mistakes, not against losing the VPS.** A deleted
   task, a bad migration or a broken Postgres volume can be restored from it; a dead disk, a
   hacked server or a closed hosting account takes the backups too. Until there's a second
   server, **download a backup to your PC now and then** (once a month, and before big changes
   like stage 2). Moving the destination to another machine later is only a change in
-  **Settings → Destinations**.
+  **Settings → S3 Destinations**.
 - Back up only `planner`. `powersync_storage` is rebuilt by PowerSync from `planner`.
 - Without S3: a daily `pg_dump` from **Schedule Jobs** to a folder on the VPS works, but it dies
   with the VPS. Copy it off the server regularly.
@@ -470,7 +478,7 @@ From your PC (PowerShell: use `curl.exe`, not the `curl` alias). Replace `<…>`
 | Check | How | Expected |
 |---|---|---|
 | PowerSync alive | `curl.exe -i https://sync.planner.neomaticlabs.com/probes/liveness` | `200` |
-| Replication | the diagnostics command in §7.2, and the `powersync` logs in Dokploy | the connection is up, the six tables are listed, no errors in `active_sync_rules` |
+| Replication | the diagnostics command in §7.2, and the `planner-powersync` logs in Dokploy | the connection is up, the six tables are listed, no errors in `active_sync_rules` |
 | A real user's data | get a JWT as above, open PowerSync's **Sync Diagnostics Client** (`https://diagnostics-app.powersync.com`, a hosted page that runs in your browser) ✅, enter the JWT and `https://sync.planner.neomaticlabs.com` | it connects and shows only your rows. Insert a row with your `owner_id` in Postgres: it appears within seconds |
 | Another user sees nothing | make a second account, take its JWT, repeat | none of your rows |
 | Upload path | `/api/upload` tests from 7.5 (repeat-safe, owner from the token, rejected changes reported per change) | as the 7.5 tests say |
@@ -485,8 +493,9 @@ sign both in to the same account.
 - **DNS:** Hostinger (§1). No proxy in front, so nothing extra for the client IP.
 - **Backups:** an S3-compatible store on the same VPS, plus a copy downloaded to the PC now and
   then (§7.1). A second server later.
-- **The VPS runs other apps too.** With Isolated Deployments each compose has its own network, so
-  our `postgres` and `api` names don't clash with theirs.
+- **The VPS runs other apps too.** Dokploy retired Isolated Deployments, so apps with a domain
+  share `dokploy-network`. Our services carry a `planner-` prefix so their names can't clash with
+  another app's (2026-12-27).
 
 **Memory (estimate, no official figures ⚠️):** Dokploy itself (panel, its Postgres, Redis,
 Traefik) ~0.7–1 GB, Postgres ~150–300 MB, PowerSync ~200–400 MB, the API ~100–150 MB: about
