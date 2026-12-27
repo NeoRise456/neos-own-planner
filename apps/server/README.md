@@ -1,20 +1,24 @@
 # NeoPlanner server (`apps/server`)
 
-Hono + Better Auth + Postgres. Today: **accounts** (PLAN.md §14, step 7.4). Next:
-`/api/upload` for sync (7.5) and the reminder scheduler (7.6).
+Hono + Better Auth + Postgres. Today: **accounts** (PLAN.md §14, step 7.4) and the server side of
+**sync** (7.5): `/api/upload` and the PowerSync Service's config. Next: the reminder scheduler (7.6).
 
 ## Run it locally
 
-Needs Docker Desktop (for Postgres) and Node 24.
+Needs Docker Desktop (for Postgres and PowerSync) and Node 24.
 
 ```sh
 cd apps/server
 cp .env.example .env            # then set BETTER_AUTH_SECRET (openssl rand -base64 32)
-docker compose up -d            # Postgres 17, wal_level=logical, on 127.0.0.1:5432
-pnpm migrate                    # creates Better Auth's tables
+docker compose up -d            # Postgres 17 on 127.0.0.1:5432, PowerSync on 127.0.0.1:8080
+pnpm migrate                    # Better Auth's tables, then migrations/*.sql
+pnpm sync:setup                 # PowerSync's roles, publication and storage (local only)
 pnpm user:create --username neo --email you@example.com   # asks for the password
 pnpm dev                        # http://localhost:3000
 ```
+
+If 5432 or 8080 is taken, set `POSTGRES_PORT` / `POWERSYNC_PORT` in `.env` (and the port in
+`DATABASE_URL`). PowerSync restarts on its own until `sync:setup` has run.
 
 Try it:
 
@@ -41,6 +45,39 @@ curl localhost:3000/api/auth/jwks
 | `GET /api/auth/jwks` | The public keys. PowerSync's `client_auth.jwks_uri` points here |
 | `POST /api/auth/sign-up/email` | **Closed** (400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`) |
 | `POST /api/auth/sign-in/email`, `/is-username-available` | **Off** (404): one way in, and no way to probe which usernames exist |
+| `POST /api/upload` | A device's changes, for the signed-in account (below) |
+
+## Uploads
+
+`src/upload.ts`. The device sends its queue in order; the server applies it by core's rules
+(PLAN.md §7 "Write policy") and answers only after the commit.
+
+```
+POST /api/upload
+{ "owner": "<user id>", "changes": [{ "op": "PUT" | "PATCH" | "DELETE", "table": "tasks", "id": "…", "data": { … } }] }
+→ 200 { "results": [{ "status": "applied" } | { "status": "ignored" | "rejected", "code": "…" }, …] }
+```
+
+- **One result per change, in order.** A rejected one is dropped and doesn't stop the others:
+  the device then takes the server's version. Sending the same batch again is safe.
+- `owner` is the account the device's data belongs to. It never decides who owns a row (the
+  session does); it only stops a device from uploading into the wrong account (409).
+- Up to **1000 changes and 10 MB** a request: longer queues are sent in parts, in order.
+
+| Status | Meaning for the device |
+|---|---|
+| 200 | Done: take the changes off the queue, whatever each result says |
+| 401 | No session: keep the queue, sign in again |
+| 409 `other_owner` | This data belongs to another account: keep the queue, stop |
+| 413 | Too big: send fewer at a time |
+| 400 | Malformed request: a bug, not a conflict |
+| 5xx | Nothing was written: try again later |
+
+**The synced tables** (`migrations/001_synced_tables.sql`) mirror `packages/data`'s schema plus
+`owner_id`. The key is `(owner_id, id)`, because ids are only unique inside an account
+(`settings` has the same one everywhere). A new synced table or column needs a new numbered file
+in `migrations/` (never edit one that has run); a table also goes in `powersync/powersync.yaml`,
+the publication and its grants (`pnpm sync:setup` locally, docs/SERVER-SETUP.md §6.2 in production).
 
 ## Accounts
 

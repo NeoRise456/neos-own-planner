@@ -145,13 +145,15 @@ Not now: backup & export, 2FA (after sync works, before other people use the app
 
 **Read policy — Sync Streams** (config, not code; the user id comes from the token's `sub`):
 ```yaml
+# apps/server/powersync/powersync.yaml
+config:
+  edition: 3
 streams:
-  auto_subscribe: true
-  my_tasks:
-    query: SELECT * FROM tasks WHERE owner_id = auth.user_id()
-  my_routines:
-    query: SELECT * FROM routines WHERE owner_id = auth.user_id()
-  # … one line per table
+  my_data:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM tasks WHERE owner_id = auth.user_id()
+      # … one line per table
 ```
 A device never chooses its own filter, so it can't receive someone else's rows.
 
@@ -359,7 +361,7 @@ Tag >──────────────────────< Task, R
 | 7.2 | **Model changes before any upload:** `state_at` on tasks (+ filled for existing rows) ✅ 2026-12-17 (every state action sets it; `fillStateAt` in `packages/data/src/upkeep.ts` fills old rows each time the database opens), the reminder fields on tasks and entries, the `settings` table (time zone and reminder settings move off `localStorage`), the conflict rule in `core` (`resolveUpload`), the offline lock rule for routines and protocols. ✅ 2026-12-26, data and rules (the screens are the UI's): `remind_start` / `remind_due` on tasks (entries keep theirs in `versions`); a `settings` table with one row, id `"settings"` on every device, storing only what was set by hand (`repos.settings`, core's `editSettings` / `settingsFrom`; an unset time zone follows the computer); core's `sync.ts`: `resolveUpload` (any table), `resolveTaskUpload` (the state block by `state_at`; changes from before `state_at` win only over tasks without one), `resolveSettingsUpload` (a first write never clears the account's choices) and `planEditIssue`; the routine and protocol repositories refuse writes while signed in and not connected (`RepoDeps.syncStatus`, error code `locked`); a task's state columns are always written together; `taskFieldsFromColumns` turns an uploaded task change into fields for the write API | nothing |
 | 7.3 | **VPS:** a Docker Compose app in Dokploy with Postgres (`wal_level=logical`), PowerSync Service and the write API; the hostnames' DNS (A records) and their domains in Dokploy | the VPS + domain |
 | 7.4 | **Accounts:** Better Auth (username + password, closed sign-up, bearer + JWT/JWKS), the login form in the app, the token in the Windows credential store. **Server side ✅ 2026-12-17** (`apps/server`, see its README; built and tested locally, live once 7.3 exists): Hono + Better Auth on Postgres; `POST /api/auth/sign-in/username` → session token in the `set-auth-token` header (session 90 days, extended on use); `GET /api/auth/token` → PowerSync JWT (EdDSA, 10 min, `sub` = user id, `aud` = `POWERSYNC_AUDIENCE`, no email or name); `GET /api/auth/jwks` = PowerSync's `jwks_uri`; sign-up closed, accounts from `pnpm --filter server user:create` (and `user:password`, which also signs out every device — the recovery path until reset by email; `user:signout`, which only signs out every device); usernames trimmed and lowercased, then 3–30 of `a–z 0–9 . -` (letter or digit at both ends, no two separators in a row), a few reserved; email sign-in and the username availability check are off; passwords 10+ characters; 5 login tries per IP per minute, counted in Postgres (behind Traefik the IP comes from `X-Forwarded-For`, so the server must have no published port); `/health` checks Postgres; `Dockerfile` (migrates on start). Tests run on PGlite, no Docker. **Still to do — desktop:** the login form; signing in goes through Rust (a Tauri command), which keeps the session token in the Windows credential store (e.g. the `keyring` crate), so the token never reaches the webview; the Rust connector asks `/api/auth/token` for each PowerSync JWT; `apps/desktop/src/lib/account.ts` (being defined by the UI work with a fake implementation: `useAccount()`, `signIn`, `signOut`) gets the real implementation, keeping its contract | 7.3 (to go live) |
-| 7.5 | **Sync:** the Postgres schema with its constraints, `/api/upload` (owner from the token, `resolveUpload`, safe to repeat), sync streams, the desktop connector in Rust, first upload of what the PC holds, "Not connected" + the offline lock in the UI | 7.4 |
+| 7.5 | **Sync:** the Postgres schema with its constraints, `/api/upload` (owner from the token, `resolveUpload`, safe to repeat), sync streams, the desktop connector in Rust, first upload of what the PC holds, "Not connected" + the offline lock in the UI. **Server side ✅ 2026-12-26** (`apps/server`, see its README; tested locally, live once stage 2 of docs/SERVER-SETUP.md is done): six tables with key `(owner_id, id)`, since ids are only unique inside an account; `POST /api/upload` takes up to 1000 changes in order, in one transaction, and answers per change `applied` / `ignored` / `rejected`; 409 when the device's data belongs to another account; the PowerSync config, and a local PowerSync in the dev compose (`pnpm --filter server sync:setup`). Checked with a copy of the dev database (679 queued changes, sent twice, same result) and, on real Postgres + PowerSync, two accounts that only receive their own rows. **Still to do — desktop:** the connector, the first upload and signing out | 7.4 |
 | 7.6 | **Reminders:** the scheduler in `apps/server`, `reminders_sent`, `devices`, the WebSocket; on the PC the tray (close = hide, Quit in its menu), start hidden with `--autostart`, the Windows notification that opens the task | 7.1, 7.5 |
 
 Later: **2FA** (before other people use the app), **Mac and Linux** (after the phone app: same code, built per system, e.g. on GitHub Actions; the title bar needs the Mac window buttons), a dashboard (with the phone app), journaling, web (reuses `core` and `data`), the global quick-add shortcut and window state.
