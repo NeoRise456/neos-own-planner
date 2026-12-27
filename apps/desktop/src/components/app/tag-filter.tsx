@@ -1,10 +1,15 @@
 /**
  * Tag filter chips (Todo and Calendar): one chip per tag on the tasks in view; picking
- * one shows only that tag's tasks, picking it again shows everything.
+ * one shows only that tag's tasks, picking it again shows everything. Past eight, the
+ * rest wait behind "+N more"; the chosen one always shows.
  */
 import type { Tag, Task } from "@planner/core";
 import { cn } from "@/lib/cn";
 import { type Tone, toneHex } from "@/lib/tones";
+import { MoreButton, useFold } from "@/components/ui/bits";
+
+/** How many tags it shows before "+N more". */
+const TAGS_SHOWN = 8;
 
 /** The tags on `tasks` (plus the chosen one, so it can be turned off), A→Z. */
 export function tagsOf(tasks: Task[], tags: Map<string, Tag>, selected: string | null): Tag[] {
@@ -28,9 +33,12 @@ export function TagFilter({
   onSelect: (id: string | null) => void;
   className?: string;
 }) {
+  const { shown, folds, open, setOpen } = useFold(tags, TAGS_SHOWN);
+  const chosen = tags.find((t) => t.id === selected);
+  const visible = chosen && !shown.includes(chosen) ? [...shown, chosen] : shown;
   return (
     <div role="group" aria-label="Filter by tag" className={cn("mt-4 flex flex-wrap gap-1.5", className)}>
-      {tags.map((t) => {
+      {visible.map((t) => {
         const on = t.id === selected;
         return (
           <button
@@ -48,6 +56,7 @@ export function TagFilter({
           </button>
         );
       })}
+      {folds && <MoreButton hidden={tags.length - visible.length} what="tags" className="rounded-chip" onToggle={() => setOpen(!open)} />}
     </div>
   );
 }

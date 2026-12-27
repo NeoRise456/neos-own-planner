@@ -183,6 +183,36 @@ export function EmptyState({
   );
 }
 
+/**
+ * A list of chips that can grow without end (tags, the routines that used a protocol):
+ * the first `limit`, and a "+N more" button for the rest. One over the limit is just
+ * shown, as the button would take the same room.
+ */
+export function useFold<T>(items: T[], limit: number) {
+  const [open, setOpen] = useState(false);
+  const folds = items.length > limit + 1;
+  const shown = folds && !open ? items.slice(0, limit) : items;
+  return { shown, hidden: items.length - shown.length, folds, open, setOpen };
+}
+
+/** The button at the end of a folded list of chips, as tall as they are. */
+export function MoreButton({ hidden, what, onToggle, className }: { hidden: number; what: string; onToggle: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={hidden === 0}
+      aria-label={hidden ? `Show ${hidden} more ${what}` : `Show fewer ${what}`}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex h-7 shrink-0 items-center rounded-btn px-2.5 font-ui text-[12px] text-fg-label tabular-nums transition-colors duration-[120ms] hover:bg-ink-line-faint hover:text-fg",
+        className,
+      )}
+    >
+      {hidden ? `+${hidden} more` : "Show less"}
+    </button>
+  );
+}
+
 /** Dot-matrix "P" logo — 5×7 grid of 4px squares. */
 const LOGO = ["11110", "10001", "10001", "11110", "10000", "10000", "10000"];
 export function DotLogo({ className }: { className?: string }) {

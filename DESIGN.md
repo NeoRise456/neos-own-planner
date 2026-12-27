@@ -328,7 +328,11 @@ The only place that lists them. Code: `components/app/list-page.tsx`, `routes/ro
 - **Active** (running, then not started yet): tone mark, title 18/800, purpose, consistency at 28/800 with a 3px white bar, "41 days left" / "Ends today" / "Starts 18 Jan", then its dates and entries. The first to end comes first; the ones not started go last, the first to start first.
 - **Drafts:** outlined mark, no numbers, "No entries yet" or "2 entries ready". The first to start first.
 - **Ended:** small quiet cards (title, final %, dates), the latest first. With more than one year they fold by year: the latest is open, the others open on a click.
-- **Protocols:** Active and Unused show the step count, the first three steps and who uses it; Past ones are small quiet cards ("Used before by …"). By title inside each group.
+- **Protocols:** Active and Unused show the step count, the first three steps and who uses it; Past ones are small quiet cards ("Used before by …"). By title inside each group. A card names two routines and "+N more", the latest first in Past.
+- **Where a protocol is used** (its own page): one chip per routine, not per entry. "Used by" and "In drafts" name the entries ("Kickboxing · Technique, Sparring"); "Used before by" gives the dates ("Kickboxing · 21 Sep → 14 Dec"), the latest first, since a restarted routine keeps its name.
+
+### Lists of chips that grow
+Tags and the routines behind a protocol pile up over the years, so no list of chips is open-ended (`useFold` + `MoreButton`, `components/ui/bits.tsx`): the first few, then a ghost "+N more" as tall as the chips, which turns into "Show less". Three routines on a protocol's page; eight tags in the filter of Todo and Calendar (the chosen one always shows) and in the tag box (adding or removing one opens it). One over the limit is simply shown.
 
 ### Account
 Code: `components/app/account.tsx`. The app works fully without one, so nothing blocks or nags.

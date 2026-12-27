@@ -11,9 +11,13 @@ import type { TagRef } from "@planner/data";
 import { cn } from "@/lib/cn";
 import { type Tone, nextTagTone, toneHex } from "@/lib/tones";
 import { inputBase } from "@/components/ui/field";
+import { MoreButton, useFold } from "@/components/ui/bits";
 import { PlusIcon } from "@/components/ui/icons";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/menu";
 import { TagChip } from "./todo";
+
+/** How many chosen tags it shows before "+N more". */
+const CHOSEN_SHOWN = 8;
 
 /** A tag in a form: an existing one (id), or a name to create on save. */
 export type FormTag = { id?: string; name: string; color: string };
@@ -62,11 +66,18 @@ export function TagBox({
     list.current?.querySelector<HTMLElement>(`[data-index="${current}"]`)?.scrollIntoView({ block: "nearest" });
   }, [current]);
 
+  const fold = useFold(value, CHOSEN_SHOWN);
+  /** Adding or removing one opens the whole list, so the change is always in sight. */
+  function change(next: FormTag[]) {
+    fold.setOpen(true);
+    onChange(next);
+  }
+
   const newCount = value.filter((t) => !t.id).length;
 
   function pick(o: Option) {
-    if (o.kind === "tag") onChange([...value, { id: o.tag.id, name: o.tag.name, color: o.tag.color }]);
-    else onChange([...value, { name: o.name, color: nextTagTone(known.length + newCount) }]);
+    if (o.kind === "tag") change([...value, { id: o.tag.id, name: o.tag.name, color: o.tag.color }]);
+    else change([...value, { name: o.name, color: nextTagTone(known.length + newCount) }]);
     setText("");
   }
 
@@ -76,7 +87,7 @@ export function TagBox({
     setText("");
     if (!name || chosen({ name })) return;
     const tag = findTag(known, name);
-    onChange([...value, tag ? { id: tag.id, name: tag.name, color: tag.color } : { name, color: nextTagTone(known.length + newCount) }]);
+    change([...value, tag ? { id: tag.id, name: tag.name, color: tag.color } : { name, color: nextTagTone(known.length + newCount) }]);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -92,7 +103,7 @@ export function TagBox({
       if (o) pick(o);
       else takeTyped();
     } else if (e.key === "Backspace" && text === "" && value.length) {
-      onChange(value.slice(0, -1));
+      change(value.slice(0, -1));
     }
   }
 
@@ -102,9 +113,10 @@ export function TagBox({
     <div className="flex flex-col gap-2">
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {value.map((t) => (
-            <TagChip key={t.id ?? `new:${t.name}`} tag={t} isNew={!t.id} onRemove={() => onChange(value.filter((x) => x !== t))} />
+          {fold.shown.map((t) => (
+            <TagChip key={t.id ?? `new:${t.name}`} tag={t} isNew={!t.id} onRemove={() => change(value.filter((x) => x !== t))} />
           ))}
+          {fold.folds && <MoreButton hidden={fold.hidden} what="tags" className="h-[22px] rounded-chip px-2 text-[11px]" onToggle={() => fold.setOpen(!fold.open)} />}
         </div>
       )}
       <Popover open={showList} onOpenChange={setOpen}>

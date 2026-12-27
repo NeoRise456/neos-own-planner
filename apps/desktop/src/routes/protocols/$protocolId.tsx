@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { type ProtocolStatus, type Routine, type RoutineEntry, protocolUsage, todayOf } from "@planner/core";
+import { type LocalDate, type ProtocolStatus, type Routine, type RoutineEntry, protocolUsage, todayOf } from "@planner/core";
 import { useData, useLive } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import { useClock } from "@/lib/clock";
 import { act, useProtocolMap, useRoutineModel } from "@/lib/data-hooks";
 import { usePageScroll } from "@/lib/page-scroll";
 import { usePlanLock } from "@/lib/plan-lock";
+import { periodLabel, routinesUsing } from "@/lib/routine-view";
 import { type Tone, toneHex } from "@/lib/tones";
-import { Chip, Label, Loader } from "@/components/ui/bits";
+import { Chip, Label, Loader, MoreButton, useFold } from "@/components/ui/bits";
 import { Button } from "@/components/ui/button";
 import { QuickAdd, inputBase } from "@/components/ui/field";
 import { CloseIcon, TrashIcon } from "@/components/ui/icons";
@@ -72,9 +73,9 @@ function ProtocolPage() {
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <TitleInput key={protocol.title} locked={locked} title={protocol.title} onSave={(t) => void act(repos.protocols.rename(protocol.id, t))} />
-            {usage.active.length > 0 && <Uses label="Used by" uses={usage.active} routines={routineById} />}
-            {usage.drafts.length > 0 && <Uses label="In drafts" uses={usage.drafts} routines={routineById} dim />}
-            {usage.past.length > 0 && <Uses label="Used before by" uses={usage.past} routines={routineById} dim />}
+            {usage.active.length > 0 && <Uses key={`by-${protocolId}`} label="Used by" uses={usage.active} routines={routineById} today={today} />}
+            {usage.drafts.length > 0 && <Uses key={`drafts-${protocolId}`} label="In drafts" uses={usage.drafts} routines={routineById} today={today} dim />}
+            {usage.past.length > 0 && <Uses key={`past-${protocolId}`} label="Used before by" uses={usage.past} routines={routineById} today={today} past dim />}
             {usage.active.length + usage.drafts.length + usage.past.length === 0 && (
               <span className="font-ui text-[12px] text-fg-label">
                 No routine uses it yet{oneOffs.length ? ` · ${oneOffs.length} one-off ${oneOffs.length === 1 ? "task" : "tasks"}` : ""}
@@ -236,26 +237,35 @@ function blurOn(e: KeyboardEvent<HTMLInputElement>, cancel: () => void) {
   }
 }
 
-/** One line of "where it's used" chips; each opens its routine. */
-function Uses({ label, uses, routines, dim }: { label: string; uses: RoutineEntry[]; routines: Map<string, Routine>; dim?: boolean }) {
+/** How many routines each line names before "+N more". */
+const USES_SHOWN = 3;
+
+/**
+ * Where it's used: one chip per routine, which opens it. History (`past`) gives the dates
+ * instead of the entries: a routine restarted every term keeps its name, and only the
+ * dates tell them apart.
+ */
+function Uses({ label, uses, routines, today, past, dim }: { label: string; uses: RoutineEntry[]; routines: Map<string, Routine>; today: LocalDate; past?: boolean; dim?: boolean }) {
+  const users = useMemo(() => routinesUsing(uses, routines, past ? "latest" : "next"), [uses, routines, past]);
+  const { shown, hidden, folds, open, setOpen } = useFold(users, USES_SHOWN);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <span className="font-ui text-[12px] text-fg-label">{label}</span>
-      {uses.map((e) => {
-        const r = routines.get(e.routineId);
-        return (
-          <Link
-            key={e.id}
-            to="/routines/$routineId"
-            params={{ routineId: e.routineId }}
-            className="inline-flex h-7 items-center gap-1.5 rounded-btn bg-ink-fill px-2.5 font-ui text-[12px] text-fg no-underline transition-colors duration-[120ms] hover:bg-ink-fill-hover"
-          >
-            <span aria-hidden className="size-2 rounded-[2px]" style={{ background: dim ? "#3A3A3A" : toneHex((r?.color ?? "stone") as Tone) }} />
-            {e.versions[e.versions.length - 1]!.title}
-            {r && <span className="text-fg-label">· {r.title}</span>}
-          </Link>
-        );
-      })}
+      {shown.map(({ routine: r, entries }) => (
+        <Link
+          key={r.id}
+          to="/routines/$routineId"
+          params={{ routineId: r.id }}
+          title={`${r.title} · ${entries.join(", ")}`}
+          className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-btn bg-ink-fill px-2.5 font-ui text-[12px] text-fg no-underline transition-colors duration-[120ms] hover:bg-ink-fill-hover"
+        >
+          <span aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: dim ? "#3A3A3A" : toneHex((r.color ?? "stone") as Tone) }} />
+          <span className="min-w-0 truncate">
+            {r.title} <span className="text-fg-label">· {past ? periodLabel(r, today) : entries.join(", ")}</span>
+          </span>
+        </Link>
+      ))}
+      {folds && <MoreButton hidden={hidden} what="routines" onToggle={() => setOpen(!open)} />}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   type LocalDate,
   type Protocol,
   type Routine,
+  type RoutineEntry,
   type RoutineStatus,
   type Rule,
   addDays,
@@ -112,6 +113,23 @@ export function groupRoutines(routines: Routine[], today: LocalDate): RoutineGro
     drafts: of("draft").sort(by("startDate")),
     ended: [...years].map(([year, list]) => ({ year, routines: list })),
   };
+}
+
+/**
+ * The routines behind a protocol's uses (core's `protocolUsage`), once each, with the
+ * names of the entries that use it. `latest`: the last to end first (history); `next`:
+ * the first to end first.
+ */
+export function routinesUsing(uses: RoutineEntry[], routines: Map<string, Routine>, order: "latest" | "next"): { routine: Routine; entries: string[] }[] {
+  const names = new Map<string, Set<string>>();
+  for (const e of uses) names.set(e.routineId, (names.get(e.routineId) ?? new Set()).add(e.versions[e.versions.length - 1]!.title));
+  const dir = order === "latest" ? -1 : 1;
+  return [...names]
+    .flatMap(([id, entries]) => {
+      const routine = routines.get(id);
+      return routine ? [{ routine, entries: [...entries] }] : [];
+    })
+    .sort((a, b) => dir * a.routine.endDate.localeCompare(b.routine.endDate) || a.routine.title.localeCompare(b.routine.title));
 }
 
 /** The next `n` days the rule lands on, from `from` (or the routine's start) to its end. */

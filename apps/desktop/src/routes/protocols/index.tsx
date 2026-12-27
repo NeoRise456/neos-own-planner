@@ -6,6 +6,7 @@ import { useClock } from "@/lib/clock";
 import { useRoutineModel } from "@/lib/data-hooks";
 import { usePageScroll } from "@/lib/page-scroll";
 import { usePlanLock } from "@/lib/plan-lock";
+import { routinesUsing } from "@/lib/routine-view";
 import { type Tone, toneHex } from "@/lib/tones";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Loader } from "@/components/ui/bits";
@@ -106,8 +107,13 @@ const stepsLabel = (n: number) => (n === 0 ? "No steps yet" : `${n} ${n === 1 ? 
 function ProtocolCard({ protocol, usage, routines }: { protocol: Protocol; usage: ProtocolUsage; routines: Map<string, Routine> }) {
   const past = usage.status === "past";
   const uses = usage.status === "active" ? usage.active : past ? usage.past : usage.drafts;
-  const users = [...new Set(uses.map((e) => e.routineId))].flatMap((id) => routines.get(id) ?? []);
-  const names = users.map((r) => r.title).join(", ");
+  // One per name (a restarted routine keeps its own), and only the first two: its page has them all.
+  const users = routinesUsing(uses, routines, past ? "latest" : "next")
+    .map((u) => u.routine)
+    .filter((r, i, all) => all.findIndex((x) => x.title === r.title) === i);
+  const shown = users.slice(0, 2);
+  const names = shown.map((r) => r.title).join(", ");
+  const more = users.length > shown.length && <span className="shrink-0">{`+${users.length - shown.length} more`}</span>;
 
   if (past)
     return (
@@ -118,7 +124,10 @@ function ProtocolCard({ protocol, usage, routines }: { protocol: Protocol; usage
           </span>
           <span className="shrink-0 font-ui text-[11px] text-fg-label tabular-nums">{stepsLabel(protocol.steps.length)}</span>
         </span>
-        <span className="truncate font-ui text-[11px] leading-[14px] text-fg-label" title={names}>{`Used before by ${names}`}</span>
+        <span className="flex min-w-0 gap-2 font-ui text-[11px] leading-[14px] text-fg-label" title={names}>
+          <span className="truncate">{`Used before by ${names}`}</span>
+          {more}
+        </span>
       </ListCard>
     );
 
@@ -142,8 +151,9 @@ function ProtocolCard({ protocol, usage, routines }: { protocol: Protocol; usage
       )}
       <span className="mt-auto flex min-w-0 items-center gap-2 font-ui text-[11px] leading-[14px] text-fg-label" title={names}>
         {usage.status === "active" &&
-          users.map((r) => <span key={r.id} aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: toneHex((r.color ?? "stone") as Tone) }} />)}
+          shown.map((r) => <span key={r.id} aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: toneHex((r.color ?? "stone") as Tone) }} />)}
         <span className="truncate">{users.length === 0 ? "No routine uses it yet" : usage.status === "active" ? names : `In a draft: ${names}`}</span>
+        {more}
       </span>
     </ListCard>
   );
