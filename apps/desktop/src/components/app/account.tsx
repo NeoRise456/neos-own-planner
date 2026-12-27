@@ -179,7 +179,7 @@ function errorText(r: Exclude<SignInResult, { ok: true }>): string {
     case "unreachable":
       return "Can't reach the server. Check your connection and try again.";
     case "other-account":
-      return `This PC holds ${r.owner}'s data with changes not uploaded yet. Sign in as ${r.owner}, or remove that data first.`;
+      return `This PC holds ${r.owner}'s data. Sign in as ${r.owner}, or remove that data first.`;
     default:
       return r.message ?? "Something went wrong. Try again.";
   }
@@ -374,7 +374,7 @@ function ContinueAs() {
       <DialogContent title="Use another account?" description={`This PC holds ${name}'s data.`} width={420}>
         <p className="m-0 font-ui text-[12px] leading-[18px] text-fg-secondary">
           {pending > 0
-            ? `${plural(pending, "change")} from ${name} haven't reached the server. Sign in as ${name} to upload them first, or remove ${name}'s data from this PC and lose them.`
+            ? `${plural(pending, "change")} from ${name} ${pending === 1 ? "hasn't" : "haven't"} reached the server. Sign in as ${name} to upload ${pending === 1 ? "it" : "them"} first, or remove ${name}'s data from this PC and lose ${pending === 1 ? "it" : "them"}.`
             : `${name}'s data will be removed from this PC. It's safe on the server; signing in as ${name} again brings it back.`}
         </p>
         <DialogActions>
@@ -649,7 +649,7 @@ function SignOutDialog() {
       ) : blocked !== null ? (
         <DialogContent title="Can't upload right now" description="No connection." width={420}>
           <p className="m-0 font-ui text-[12px] leading-[18px] text-fg-secondary">
-            {`${plural(blocked, "change")} on this PC haven't reached the server. Connect and sign out again, or sign out now and lose them for good.`}
+            {`${plural(blocked, "change")} on this PC ${blocked === 1 ? "hasn't" : "haven't"} reached the server. Connect and sign out again, or sign out now and lose ${blocked === 1 ? "it" : "them"} for good.`}
           </p>
           <DialogActions>
             <Button variant="ghost" size="lg" onClick={() => ui.close()}>
@@ -667,7 +667,7 @@ function SignOutDialog() {
               This PC's planner is deleted once it has reached the server. Your account keeps it: signing in again brings it back. Without an account this PC gets no reminders.
             </p>
             {sync && sync.pending > 0 && (
-              <p className="m-0 text-fg">{sync.connection === "online" ? `${plural(sync.pending, "change")} upload first.` : `${plural(sync.pending, "change")} haven't uploaded yet, and there's no connection.`}</p>
+              <p className="m-0 text-fg">{sync.connection === "online" ? `${plural(sync.pending, "change")} ${sync.pending === 1 ? "uploads" : "upload"} first.` : `${plural(sync.pending, "change")} ${sync.pending === 1 ? "hasn't" : "haven't"} uploaded yet, and there's no connection.`}</p>
             )}
             {sync && sync.rejected.length > 0 && (
               <p className="m-0 text-fg">{`${plural(sync.rejected.length, "change")} the server refused will be lost too.`}</p>

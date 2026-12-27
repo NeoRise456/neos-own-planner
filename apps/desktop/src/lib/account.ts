@@ -95,7 +95,7 @@ export type SignInResult =
   | { ok: false; reason: "wrong-credentials" | "unreachable" | "unknown"; message?: string }
   /** Too many tries (5 a minute per IP on the server). */
   | { ok: false; reason: "rate-limited"; retryAfterSeconds: number }
-  /** Expired session with pending changes, and another username was given. */
+  /** Expired session, and another username was given (pending changes or not). */
   | { ok: false; reason: "other-account"; owner: string };
 
 export type SignOutResult =
