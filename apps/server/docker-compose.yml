@@ -1,0 +1,29 @@
+# Local development only: Postgres with logical replication on (PowerSync
+# needs it from step 7.5). Production is a separate Compose app in Dokploy (step 7.3).
+#
+#   docker compose up -d        # start
+#   docker compose down         # stop (data stays in the volume)
+#   docker compose down -v      # stop and wipe the data
+name: neoplanner-dev
+
+services:
+  postgres:
+    image: postgres:17
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_USER: planner
+      POSTGRES_PASSWORD: planner
+      POSTGRES_DB: planner
+    ports:
+      # Only on this machine, never on the network. POSTGRES_PORT (in .env) if 5432 is taken.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U planner -d planner"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
