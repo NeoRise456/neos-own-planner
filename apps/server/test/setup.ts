@@ -8,6 +8,7 @@ import { createAccount, type NewAccount } from "../src/accounts";
 import { createApp } from "../src/app";
 import { createAuth } from "../src/auth";
 import { loadConfig, type Config } from "../src/config";
+import { createDeviceHub } from "../src/devices";
 import { type Database, type Sql, type SqlValue, migrateApp, migrateAuth } from "../src/db";
 
 export const BASE = "http://localhost:3000";
@@ -43,10 +44,12 @@ export async function startServer() {
   await migrateAuth(auth);
   await migrateApp(db);
 
+  const hub = createDeviceHub(db);
   const app = createApp({
     auth,
     config: testConfig,
     db,
+    hub,
     // Stands in for the socket address: tests pass it as Hono's env.
     remoteAddress: (c) => (c.env as { socketIp?: string } | undefined)?.socketIp,
   });
@@ -56,6 +59,7 @@ export async function startServer() {
     app,
     auth,
     db,
+    hub,
     scriptAuth,
     setDatabaseUp: (up: boolean) => {
       databaseUp = up;

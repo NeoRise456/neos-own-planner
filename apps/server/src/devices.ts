@@ -24,8 +24,11 @@ export interface Connection {
   close(code: number, reason: string): void;
 }
 
-/** Why the server closed a socket. 4001: don't reconnect, sign in again. 4002: a newer one took its place. */
-export const CLOSE = { signedOut: 4001, replaced: 4002 } as const;
+/**
+ * Why the server closed a socket. 4001: the session ended, don't reconnect. 4002: a newer
+ * socket of the same device took its place. 1012: the server is restarting, reconnect.
+ */
+export const CLOSE = { signedOut: 4001, replaced: 4002, restarting: 1012 } as const;
 
 export type DeviceHub = ReturnType<typeof createDeviceHub>;
 

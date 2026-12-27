@@ -1,9 +1,12 @@
+import { upgradeWebSocket } from "@hono/node-server";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import type { Auth } from "./auth";
 import type { Config } from "./config";
 import type { Database } from "./db";
+import type { Connection, Device, DeviceHub } from "./devices";
+import { isTimeZone } from "./time-zone";
 import { MAX_CHANGES, applyUpload } from "./upload";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -12,6 +15,8 @@ export interface AppDeps {
   auth: Auth;
   config: Config;
   db: Database;
+  /** The devices connected for reminders. */
+  hub: DeviceHub;
   /**
    * The address of the connection's other end (in Node: the socket's). Used as
    * the client IP when no proxy set `X-Forwarded-For`, so the login rate limit
@@ -25,8 +30,8 @@ export interface AppDeps {
  * (sign-in, sign-out, session, `/token` for PowerSync, `/jwks`); `/api/upload` takes
  * the changes devices make (downloads go through PowerSync, never through here).
  */
-export function createApp({ auth, config, db, remoteAddress }: AppDeps) {
-  const app = new Hono();
+export function createApp({ auth, config, db, hub, remoteAddress }: AppDeps) {
+  const app = new Hono<{ Variables: { device: Device } }>();
 
   // Dokploy / Docker health check: the process answers and Postgres is reachable.
   app.get("/health", async (c) => {
@@ -73,6 +78,38 @@ export function createApp({ auth, config, db, remoteAddress }: AppDeps) {
 
     return c.json({ results: await applyUpload(db, session.user.id, changes) });
   });
+
+  /**
+   * The WebSocket a signed-in device keeps open for reminders (PLAN.md §7a):
+   * `?timeZone=America/Bogota`, the session token as in every request. The server sends
+   * `DeviceMessage`s; the device sends nothing. When its zone changes, it reconnects.
+   */
+  app.get(
+    "/api/devices/connect",
+    async (c, next) => {
+      if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return c.json({ error: "websocket_only" }, 426);
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (!session) return c.json({ error: "unauthorized" }, 401);
+      const timeZone = c.req.query("timeZone") ?? "";
+      if (!isTimeZone(timeZone)) return c.json({ error: "unknown_time_zone" }, 400);
+
+      const device: Device = { sessionId: session.session.id, ownerId: session.user.id, kind: "desktop", timeZone };
+      await hub.register(device);
+      c.set("device", device);
+      await next();
+    },
+    upgradeWebSocket((c) => {
+      const { device } = c.var as { device: Device };
+      let connection: Connection;
+      return {
+        onOpen(_event, socket) {
+          connection = { send: (text) => socket.send(text), close: (code, reason) => socket.close(code, reason) };
+          hub.opened(device, connection);
+        },
+        onClose: () => hub.closed(device.sessionId, connection),
+      };
+    }),
+  );
 
   // Nothing about the failure leaves the server; the log has it.
   app.onError((error, c) => {

@@ -1,7 +1,7 @@
 # NeoPlanner server (`apps/server`)
 
-Hono + Better Auth + Postgres. Today: **accounts** (PLAN.md §14, step 7.4) and the server side of
-**sync** (7.5): `/api/upload` and the PowerSync Service's config. Next: the reminder scheduler (7.6).
+Hono + Better Auth + Postgres. The server side of phase 7 (PLAN.md §14): **accounts** (7.4), **sync**
+(7.5: `/api/upload` and the PowerSync Service's config) and **reminders** (7.6).
 
 ## Run it locally
 
@@ -46,6 +46,7 @@ curl localhost:3000/api/auth/jwks
 | `POST /api/auth/sign-up/email` | **Closed** (400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`) |
 | `POST /api/auth/sign-in/email`, `/is-username-available` | **Off** (404): one way in, and no way to probe which usernames exist |
 | `POST /api/upload` | A device's changes, for the signed-in account (below) |
+| `GET /api/devices/connect?timeZone=America/Bogota` | A **WebSocket** a device keeps open to get reminders (below) |
 
 ## Uploads
 
@@ -78,6 +79,34 @@ POST /api/upload
 (`settings` has the same one everywhere). A new synced table or column needs a new numbered file
 in `migrations/` (never edit one that has run); a table also goes in `powersync/powersync.yaml`,
 the publication and its grants (`pnpm sync:setup` locally, docs/SERVER-SETUP.md §6.2 in production).
+
+## Reminders
+
+`src/reminders.ts`. At the start of every minute, for each account with a signed-in device, core
+decides what's due (PLAN.md §7a, TASK.md "Reminders") and it's sent to the devices connected then.
+Each reminder is recorded in `reminders_sent` before it's sent, also when nobody is connected:
+never twice, never later.
+
+A device connects with its session token (`Authorization: Bearer …`) and its computer's IANA time
+zone, used while the account's time zone setting is unset (with several devices, that of the last
+to connect). It reconnects when its zone changes. It only listens; the server sends JSON:
+
+```
+{ "type": "reminder", "key": "…", "kind": "start" | "deadline", "taskId": "…", "title": "Gym", "body": "Starts 18:00 · in 10m" }
+{ "type": "summary", "key": "…", "day": "2026-12-16", "title": "Today", "body": "6 tasks · first at 09:00" }
+```
+
+The server pings every 30 s: a device that hears nothing for about 90 s should reconnect.
+
+| Refused with / closed with | Meaning for the device |
+|---|---|
+| 401 · close 4001 | The session ended (closed within a minute of it): don't reconnect, sign in again |
+| 400 | Unknown time zone |
+| close 4002 | A newer socket of this same device took its place: don't reconnect |
+| close 1012, or anything else | The server restarted or the network dropped: reconnect, waiting longer each time |
+
+One session = one device (`devices`), so signing out removes it. The open sockets live in this
+process: run **one** API container.
 
 ## Accounts
 
