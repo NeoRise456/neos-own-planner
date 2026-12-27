@@ -1,22 +1,16 @@
 /**
  * Opens the local database (PLAN.md §6): the PowerSync Tauri plugin, a SQLite file in
  * %APPDATA%\com.neo.planner\ — planner.db for the installed app, planner-dev.db while
- * developing. Local only: connect() is never called, so nothing leaves the device.
+ * developing. Nothing leaves the device until someone signs in (`account-live.ts`).
  */
 import { isTauri } from "@tauri-apps/api/core";
 import { appDataDir } from "@tauri-apps/api/path";
 import { createRepositories, fillStateAt, schema } from "@planner/data";
 import type { DataContextValue } from "@planner/data/react";
 import { currentClock } from "./clock";
+import { DB_FILE } from "./db-file";
 import { currentSyncStatus } from "./plan-lock";
 import { followSettings } from "./settings";
-
-/**
- * VITE_DB_FILE=planner-test.db pnpm dev → a throwaway database for trying things. It also works
- * for a test release build (set when building), so the installed app's own file is never touched;
- * a normal build (no VITE_DB_FILE) always uses planner.db.
- */
-export const DB_FILE = import.meta.env.VITE_DB_FILE ?? (import.meta.env.DEV ? "planner-dev.db" : "planner.db");
 
 export async function openData(): Promise<DataContextValue> {
   if (!isTauri()) {

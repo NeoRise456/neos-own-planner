@@ -22,9 +22,7 @@ import { Check, TaskTile, TileDots, type VisualState } from "@/components/ui/tas
 import { toast } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { toneHex, type Tone } from "@/lib/tones";
-import { FakeAccountPanel } from "@/components/app/fake-account-panel";
 import { ReminderField, reminderDraft } from "@/components/app/reminder-field";
-import { AccountRow, AccountSettings } from "@/components/app/account";
 
 export const Route = createFileRoute("/components")({ component: ComponentSheet });
 
@@ -57,20 +55,6 @@ function ComponentSheet() {
           <Label>For testing</Label>
           <h1 className="read m-0 text-[34px] leading-[38px] font-extrabold tracking-[-.02em] text-fg-white">Component sheet</h1>
         </div>
-
-        <Sec label="Account (fake, temporary)">
-          <div className="rounded-tile bg-ink-raised p-5">
-            <FakeAccountPanel />
-          </div>
-          <div className="flex flex-wrap items-start gap-6">
-            <div className="w-[196px] rounded-card bg-black p-1">
-              <AccountRow />
-            </div>
-            <div className="min-w-[360px] flex-1 rounded-tile bg-ink-raised p-5">
-              <AccountSettings />
-            </div>
-          </div>
-        </Sec>
 
         <Sec label="Buttons">
           <div className="flex flex-wrap items-center gap-2.5">
