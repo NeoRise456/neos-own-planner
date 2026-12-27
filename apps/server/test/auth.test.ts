@@ -73,10 +73,11 @@ describe("accounts", () => {
     ).rejects.toThrow(/reserved/);
   });
 
-  it("need a password of 10+ characters", async () => {
-    await expect(
-      server.createAccount({ username: "shorty", email: "shorty@example.test", password: "short" }),
-    ).rejects.toThrow();
+  it("need a password of 6+ characters", async () => {
+    const shorty = { username: "shorty", email: "shorty@example.test" };
+    await expect(server.createAccount({ ...shorty, password: "k7m2x" })).rejects.toThrow();
+    await server.createAccount({ ...shorty, password: "k7m2xq" });
+    expect((await server.signIn("shorty", "k7m2xq", server.newIp())).status).toBe(200);
   });
 });
 

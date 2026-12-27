@@ -48,7 +48,7 @@ export function createAuth(config: Config, database: BetterAuthOptions["database
       enabled: true,
       disableSignUp: !options.allowSignUp,
       autoSignIn: false,
-      minPasswordLength: 10,
+      minPasswordLength: 6,
     },
     session: {
       expiresIn: SESSION_DAYS * 24 * 60 * 60,

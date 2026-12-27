@@ -47,7 +47,7 @@ belongs to (PLAN.md, SYSTEMS.md, TASK.md).
   - `planner.db` (installed app) and `planner-dev.db` (copied from it on 2026-12-17) share
     the same rows, ids and PowerSync `client_id`.
   - The server (apps/server, 7.4): sessions last 90 days and renew with use, the PowerSync
-    JWT lasts 10 min, usernames ignore case, passwords need 10+ characters, 5 sign-in tries
+    JWT lasts 10 min, usernames ignore case, passwords need 6+ characters, 5 sign-in tries
     per IP per minute, sign-up is closed (accounts made with `user:create`).
 
 Ordered by importance: what loses or leaks data first, then what breaks sync, then what

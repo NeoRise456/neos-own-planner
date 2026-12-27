@@ -360,7 +360,7 @@ system:
    ```sh
    node --import tsx scripts/create-user.ts --username neo --email <your email>
    ```
-   It asks for the password at a hidden prompt (10–128 characters) ✅ (`apps/server/README.md`).
+   It asks for the password at a hidden prompt (6–128 characters) ✅ (`apps/server/README.md`).
    Usernames: 3–30 characters, `a–z 0–9 . -`, stored lowercase ✅ (`apps/server/src/username.ts`).
    A forgotten password: `node --import tsx scripts/set-password.ts --username neo` (also signs out
    every device). A lost or lent PC: `node --import tsx scripts/sign-out.ts --username neo` signs
