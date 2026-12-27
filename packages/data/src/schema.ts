@@ -28,6 +28,8 @@ export const TABLES = {
     logged_at: "text",
     cancelled_at: "text",
     let_go_at: "text",
+    /** When the state last changed (tick, untick, cancel, uncancel, new done time). Phase 7. */
+    state_at: "text",
     // Only routine copies (phase 5):
     routine_entry_id: "text",
     occurrence_date: "text",

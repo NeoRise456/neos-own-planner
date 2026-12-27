@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Clock, type Task, clockAt, todoForDay } from "@planner/core";
-import { DataError, createRepositories, runQuery, taskFromRow, type Repositories } from "../src";
+import { DataError, createRepositories, fillStateAt, runQuery, taskFromRow, type Repositories } from "../src";
 import { type TestDb, testDb } from "./sqlite";
 
 // Wed 11 Nov 2026, 10:00 at UTC+01:00.
@@ -134,6 +134,43 @@ describe("ticking & cancelling", () => {
     await repos.tasks.uncancel(t.id);
     await repos.tasks.tick(t.id);
     await expectInvalid(repos.tasks.cancel(t.id), "done_cannot_cancel");
+  });
+
+  it("every state action saves state_at, the moment it happened", async () => {
+    const t = await repos.tasks.quickAdd("Gym");
+    expect((await row(t.id))!.state_at).toBeNull();
+    const steps: [string, () => Promise<unknown>][] = [
+      ["10:05", () => repos.tasks.tick(t.id)],
+      ["10:10", () => repos.tasks.setDoneAt(t.id, "2026-11-11T09:00+01:00")],
+      ["10:15", () => repos.tasks.untick(t.id)],
+      ["10:20", () => repos.tasks.cancel(t.id)],
+      ["10:25", () => repos.tasks.uncancel(t.id)],
+    ];
+    for (const [time, action] of steps) {
+      clock = AT(10, Number(time.slice(3)));
+      await action();
+      expect((await row(t.id))!.state_at).toBe(`2026-11-11T${time}+01:00`);
+    }
+  });
+});
+
+describe("filling state_at for old tasks", () => {
+  it("done → when it was ticked, cancelled → when it was cancelled; open tasks and set ones stay", async () => {
+    const put = (id: string, cols: Record<string, string | null>) =>
+      db.execute(
+        `INSERT INTO tasks (id, title, tag_ids, done_at, logged_at, cancelled_at, state_at) VALUES (?, ?, '[]', ?, ?, ?, ?)`,
+        [id, id, cols.done ?? null, cols.logged ?? null, cols.cancelled ?? null, cols.state ?? null],
+      );
+    await put("done", { done: "2026-11-01T19:30+01:00", logged: "2026-11-02T08:00+01:00" });
+    await put("cancelled", { cancelled: "2026-11-03T12:00+01:00" });
+    await put("open", {});
+    await put("set", { cancelled: "2026-11-03T12:00+01:00", state: "2026-11-04T09:00+01:00" });
+    await fillStateAt(db);
+    await fillStateAt(db); // twice is fine
+    expect((await row("done"))!.state_at).toBe("2026-11-02T08:00+01:00");
+    expect((await row("cancelled"))!.state_at).toBe("2026-11-03T12:00+01:00");
+    expect((await row("open"))!.state_at).toBeNull();
+    expect((await row("set"))!.state_at).toBe("2026-11-04T09:00+01:00");
   });
 });
 

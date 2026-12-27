@@ -13,6 +13,7 @@ export * from "./db";
 export * from "./errors";
 export * from "./schema";
 export { taskFromRow, tagFromRow } from "./rows";
+export { fillStateAt } from "./upkeep";
 export type { DeleteOutcome, RepoDeps, TaskRef, TaskRepository } from "./tasks";
 export type { RoutineRepository, StoredEntry } from "./routines";
 export type { ProtocolRepository } from "./protocols";

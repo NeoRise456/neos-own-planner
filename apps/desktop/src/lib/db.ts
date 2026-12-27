@@ -5,7 +5,7 @@
  */
 import { isTauri } from "@tauri-apps/api/core";
 import { appDataDir } from "@tauri-apps/api/path";
-import { createRepositories, schema } from "@planner/data";
+import { createRepositories, fillStateAt, schema } from "@planner/data";
 import type { DataContextValue } from "@planner/data/react";
 import { currentClock } from "./clock";
 
@@ -24,6 +24,7 @@ export async function openData(): Promise<DataContextValue> {
     const { PowerSyncTauriDatabase } = await import("@powersync/tauri-plugin");
     const db = new PowerSyncTauriDatabase({ schema, database: { dbFilename: DB_FILE, dbLocationAsync: appDataDir } });
     await db.init();
+    await fillStateAt(db);
     return { db, repos: createRepositories(db, { clock: currentClock }) };
   } catch (e) {
     console.error("Opening the database failed", e);

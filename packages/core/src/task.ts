@@ -22,6 +22,7 @@ import {
   splitDateTime,
   toMoment,
 } from "./dates";
+import { type ReminderSetting, reminderSettingIssue } from "./reminder-setting";
 import { type Check, type Issue, type Result, fail, fromCheck, issue, ok } from "./result";
 
 export interface Task {
@@ -47,6 +48,15 @@ export interface Task {
    * history, but stops following you in today's Missed list. Changing its date or time clears it.
    */
   letGoAt?: Moment;
+  /**
+   * When its state last changed: tick, untick, cancel, uncancel or a new done time.
+   * Automatic. Settles a sync conflict: the latest action wins (TASK.md "On two devices").
+   */
+  stateAt?: Moment;
+  /** Reminder before the start (TASK.md "Reminders"). Not set = the default from Settings. */
+  remindStart?: ReminderSetting;
+  /** Reminder before the deadline. Not set = the default from Settings. */
+  remindDue?: ReminderSetting;
   // Only routine copies:
   routineEntryId?: string;
   /** The day the entry originally placed it on (kept when moved). */
@@ -69,6 +79,8 @@ export interface TaskFields {
   dueDate?: LocalDate;
   dueTime?: LocalTime;
   protocolId?: string;
+  remindStart?: ReminderSetting;
+  remindDue?: ReminderSetting;
 }
 
 export type TaskSchedule = Pick<TaskFields, "startDate" | "startTime" | "dueDate" | "dueTime">;
@@ -162,9 +174,14 @@ export function validateTask(task: Task): Check {
     const v = task[field];
     if (v !== undefined && !isLocalTime(v)) errors.push(issue("invalid_time", `${field} isn't a valid time.`, field));
   }
-  for (const field of ["doneAt", "loggedAt", "cancelledAt", "letGoAt"] as const) {
+  for (const field of ["doneAt", "loggedAt", "cancelledAt", "letGoAt", "stateAt"] as const) {
     const v = task[field];
     if (v !== undefined && !isMoment(v)) errors.push(issue("invalid_moment", `${field} isn't a valid moment.`, field));
+  }
+
+  for (const field of ["remindStart", "remindDue"] as const) {
+    const bad = reminderSettingIssue(task[field], field);
+    if (bad) errors.push(bad);
   }
 
   if (task.startTime !== undefined && task.startDate === undefined) {
@@ -320,7 +337,7 @@ export function takeBackTask(task: Task): Result<Task> {
 
 // ── Ticking & cancelling ─────────────────────────────────────────────────
 
-/** Sets done_at (now unless given) and logged_at (always now). */
+/** Sets done_at (now unless given), logged_at and state_at (always now). */
 export function tickTask(task: Task, clock: Clock, doneAt?: Moment): Result<Task> {
   if (task.doneAt !== undefined) return fail(issue("already_done", "It's already done."));
   if (task.cancelledAt !== undefined) {
@@ -330,21 +347,21 @@ export function tickTask(task: Task, clock: Clock, doneAt?: Moment): Result<Task
     return fail(issue("invalid_moment", "done_at isn't a valid moment.", "doneAt"));
   }
   const now = nowMoment(clock);
-  return ok({ ...task, doneAt: doneAt ?? now, loggedAt: now });
+  return ok({ ...task, doneAt: doneAt ?? now, loggedAt: now, stateAt: now });
 }
 
-/** Change when a done task was really done. */
-export function setDoneAt(task: Task, doneAt: Moment): Result<Task> {
+/** Change when a done task was really done. Counts as an action: state_at is now. */
+export function setDoneAt(task: Task, doneAt: Moment, clock: Clock): Result<Task> {
   if (task.doneAt === undefined) return fail(issue("not_done", "Only a done task has a done time."));
   if (!isMoment(doneAt)) return fail(issue("invalid_moment", "done_at isn't a valid moment.", "doneAt"));
-  return ok({ ...task, doneAt });
+  return ok({ ...task, doneAt, stateAt: nowMoment(clock) });
 }
 
-/** Clears done_at and logged_at; the state goes back to what its time says. */
-export function untickTask(task: Task): Result<Task> {
+/** Clears done_at and logged_at; the state goes back to what its time says. state_at is now. */
+export function untickTask(task: Task, clock: Clock): Result<Task> {
   if (task.doneAt === undefined) return fail(issue("not_done", "It isn't done."));
   const { doneAt: _d, loggedAt: _l, ...rest } = task;
-  return ok(rest);
+  return ok({ ...rest, stateAt: nowMoment(clock) });
 }
 
 export function cancelTask(task: Task, clock: Clock): Result<Task> {
@@ -352,13 +369,14 @@ export function cancelTask(task: Task, clock: Clock): Result<Task> {
     return fail(issue("done_cannot_cancel", "It's done. Untick it before cancelling it."));
   }
   if (task.cancelledAt !== undefined) return fail(issue("already_cancelled", "It's already cancelled."));
-  return ok({ ...task, cancelledAt: nowMoment(clock) });
+  const now = nowMoment(clock);
+  return ok({ ...task, cancelledAt: now, stateAt: now });
 }
 
-export function uncancelTask(task: Task): Result<Task> {
+export function uncancelTask(task: Task, clock: Clock): Result<Task> {
   if (task.cancelledAt === undefined) return fail(issue("not_cancelled", "It isn't cancelled."));
   const { cancelledAt: _c, ...rest } = task;
-  return ok(rest);
+  return ok({ ...rest, stateAt: nowMoment(clock) });
 }
 
 /**

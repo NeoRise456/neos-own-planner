@@ -22,6 +22,7 @@ import {
   todayOf,
 } from "./dates";
 import { type Rule, matchesRule, validateRule } from "./recurrence";
+import { type ReminderSetting, reminderSettingIssue } from "./reminder-setting";
 import { type Check, type Issue, type Result, fail, fromCheck, issue, ok } from "./result";
 import { type Task, taskState } from "./task";
 import { COPY_NAMESPACE, uuidV5 } from "./uuid";
@@ -73,6 +74,9 @@ export interface EntryBlueprint {
   /** A count's length (each copy). For fixed times, each time has its own; this is the fallback. */
   duration?: number;
   protocolId?: string;
+  /** Reminders for its tasks (TASK.md "Reminders"); not set = the default from Settings. */
+  remindStart?: ReminderSetting;
+  remindDue?: ReminderSetting;
   rule: Rule;
   perDay: PerDay;
 }
@@ -331,6 +335,10 @@ export function validateBlueprint(blueprint: EntryBlueprint): Check {
     errors.push(issue("duration_positive", "The duration must be a whole number of minutes above 0.", "duration"));
   }
   errors.push(...validateRule(blueprint.rule));
+  for (const field of ["remindStart", "remindDue"] as const) {
+    const bad = reminderSettingIssue(blueprint[field], field);
+    if (bad) errors.push(bad);
+  }
 
   const perDay = blueprint.perDay;
   if (perDay.kind === "count") {
@@ -483,6 +491,8 @@ export function freshCopies(routine: Routine, entry: RoutineEntry, day: LocalDat
     const length = perDay.kind === "times" ? slotDuration(v, slot) : v.duration;
     if (length !== undefined) task.duration = length;
     if (v.protocolId !== undefined) task.protocolId = v.protocolId;
+    if (v.remindStart !== undefined) task.remindStart = v.remindStart;
+    if (v.remindDue !== undefined) task.remindDue = v.remindDue;
     if (slot.startTime !== undefined) task.startTime = slot.startTime;
     if (slot.dueTime !== undefined) {
       task.dueDate = day;

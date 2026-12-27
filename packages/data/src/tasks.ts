@@ -122,10 +122,10 @@ export function taskRepository(db: Db, deps: RepoDeps) {
       }),
     move: (ref: TaskRef, schedule: TaskSchedule) => change(ref, (t) => moveTask(t, schedule)),
     tick: (ref: TaskRef, doneAt?: Moment) => change(ref, (t) => tickTask(t, deps.clock(), doneAt)),
-    setDoneAt: (ref: TaskRef, doneAt: Moment) => change(ref, (t) => setDoneAt(t, doneAt)),
-    untick: (ref: TaskRef) => change(ref, (t) => untickTask(t)),
+    setDoneAt: (ref: TaskRef, doneAt: Moment) => change(ref, (t) => setDoneAt(t, doneAt, deps.clock())),
+    untick: (ref: TaskRef) => change(ref, (t) => untickTask(t, deps.clock())),
     cancel: (ref: TaskRef) => change(ref, (t) => cancelTask(t, deps.clock())),
-    uncancel: (ref: TaskRef) => change(ref, (t) => uncancelTask(t)),
+    uncancel: (ref: TaskRef) => change(ref, (t) => uncancelTask(t, deps.clock())),
     /** "Let it go" (TASK.md "Missed tasks") and its undo. */
     letGo: (ref: TaskRef) => change(ref, (t) => letGoTask(t, deps.clock())),
     takeBack: (ref: TaskRef) => change(ref, (t) => takeBackTask(t)),

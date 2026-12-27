@@ -14,4 +14,6 @@ export * from "./calendar";
 export * from "./protocol";
 export * from "./tag";
 export * from "./settings";
+export * from "./reminder-setting";
+export * from "./reminder";
 export * from "./uuid";

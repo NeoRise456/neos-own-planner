@@ -224,7 +224,7 @@ describe("ticking", () => {
     const r = tickTask(task({ title: "Pay phone bill", dueDate: "2026-11-01" }), now, "2026-11-01T19:30+01:00");
     expect(r.ok && r.value.doneAt).toBe("2026-11-01T19:30+01:00");
     expect(r.ok && r.value.loggedAt).toBe("2026-11-11T09:40+01:00");
-    const edited = r.ok ? setDoneAt(r.value, "2026-11-01T20:00+01:00") : r;
+    const edited = r.ok ? setDoneAt(r.value, "2026-11-01T20:00+01:00", now) : r;
     expect(edited.ok && edited.value.doneAt).toBe("2026-11-01T20:00+01:00");
   });
 
@@ -254,10 +254,28 @@ describe("ticking", () => {
 
   it("unticking clears done_at / logged_at and goes back to what the time says", () => {
     const done = tickTask(examples.calculus, now);
-    const back = done.ok ? untickTask(done.value) : done;
+    const back = done.ok ? untickTask(done.value, now) : done;
     expect(back.ok && back.value.doneAt).toBeUndefined();
     expect(back.ok && back.value.loggedAt).toBeUndefined();
     expect(back.ok && taskState(back.value, now.at)).toBe("missed");
+  });
+
+  it("every state action sets state_at to now (the latest action wins a sync conflict)", () => {
+    const later = clock("2026-11-11T11:00");
+    const done = tickTask(examples.calculus, now, "2026-11-09T09:00+01:00");
+    expect(done.ok && done.value.stateAt).toBe("2026-11-11T09:40+01:00");
+    const moved = done.ok ? setDoneAt(done.value, "2026-11-09T10:00+01:00", later) : done;
+    expect(moved.ok && moved.value.stateAt).toBe("2026-11-11T11:00+01:00");
+    const back = done.ok ? untickTask(done.value, later) : done;
+    expect(back.ok && back.value.stateAt).toBe("2026-11-11T11:00+01:00");
+    const c = cancelTask(examples.calculus, now);
+    expect(c.ok && c.value.stateAt).toBe("2026-11-11T09:40+01:00");
+    const u = c.ok ? uncancelTask(c.value, later) : c;
+    expect(u.ok && u.value.stateAt).toBe("2026-11-11T11:00+01:00");
+  });
+
+  it("state_at must be a valid moment", () => {
+    expect(codes({ ...examples.calculus, stateAt: "yesterday" })).toContain("invalid_moment");
   });
 
   it("can't tick twice or tick a cancelled task", () => {
@@ -273,7 +291,7 @@ describe("cancelling", () => {
   it("sets cancelled_at; uncancel returns it to what its time says", () => {
     const c = cancelTask(examples.replyEmail, now);
     expect(c.ok && taskState(c.value, now.at)).toBe("cancelled");
-    const u = c.ok ? uncancelTask(c.value) : c;
+    const u = c.ok ? uncancelTask(c.value, now) : c;
     expect(u.ok && taskState(u.value, now.at)).toBe("missed");
   });
 
