@@ -1,0 +1,76 @@
+# Production: Postgres + the API (+ PowerSync from step 7.5). Deployed by Dokploy as one
+# Compose app; setup and first start in docs/SERVER-SETUP.md.
+#
+# Nothing here publishes a port (`ports:`): Traefik reaches `api` (and later `powersync`)
+# through the domains set in Dokploy, and Postgres is only reachable inside this app's network.
+# Every ${VAR} comes from the app's Environment tab in Dokploy (docs/SERVER-SETUP.md §4).
+services:
+  postgres:
+    image: postgres:17            # stay on 17: a major upgrade needs a dump + restore
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - wal_level=logical          # PowerSync reads changes through logical replication
+      - -c
+      - max_slot_wal_keep_size=2GB # if PowerSync is down for long, WAL can't fill the disk
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: planner
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d planner"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # planner_api is created by hand on the first start (docs/SERVER-SETUP.md §6.1).
+      DATABASE_URL: postgres://planner_api:${PLANNER_API_PASSWORD}@postgres:5432/planner
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL}
+      POWERSYNC_AUDIENCE: ${POWERSYNC_AUDIENCE}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      SIGN_IN_PER_MINUTE: ${SIGN_IN_PER_MINUTE:-5}
+      PORT: "3000"
+    expose:
+      - "3000"
+
+  # ── Stage 2 (step 7.5): uncomment once the app's tables, the publication and the
+  #    powersync.yaml File Mount exist (docs/SERVER-SETUP.md §5, §6.2) ─────────────────
+  # powersync:
+  #   image: journeyapps/powersync-service:1.x.y   # pin an exact version, never `latest`
+  #   restart: unless-stopped
+  #   command: ["start", "-r", "unified"]          # API + replication in one process
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     api:
+  #       condition: service_healthy
+  #   environment:
+  #     POWERSYNC_CONFIG_PATH: /config/powersync.yaml
+  #     PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@postgres:5432/planner
+  #     PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@postgres:5432/powersync_storage
+  #   volumes:
+  #     - ../files/powersync.yaml:/config/powersync.yaml:ro   # Dokploy File Mount
+  #   expose:
+  #     - "8080"
+  #   healthcheck:
+  #     test: ["CMD", "node", "-e", "fetch('http://localhost:8080/probes/liveness').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+  #     interval: 10s
+  #     timeout: 3s
+  #     retries: 15
+
+volumes:
+  postgres-data:

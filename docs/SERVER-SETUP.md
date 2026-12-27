@@ -12,8 +12,9 @@ Architecture and decisions: PLAN.md §7 and §7a. Account edge cases: EDGE-CASES
 - ⏳ **pending 7.5** (or 7.3): not in the repo yet. The content shown is a proposal.
 
 **What exists today:** `apps/server` (7.4 server side: Hono + Better Auth, `Dockerfile`,
-`migrate`, `user:create`, `user:password`, `/health`). **What doesn't:** the production compose
-file, the app's tables in Postgres, `/api/upload`, the PowerSync config, the reminder
+`migrate`, `user:create`, `user:password`, `user:signout`, `/health`) and the production compose
+file `docker-compose.prod.yml` at the repo root (stage 1 active, PowerSync commented out).
+**What doesn't:** the app's tables in Postgres, `/api/upload`, the PowerSync config, the reminder
 scheduler. So the setup goes in **two stages**:
 
 | Stage | When | What goes live |
@@ -45,24 +46,29 @@ scheduler. So the setup goes in **two stages**:
 
 ## 1. DNS
 
-Proposed hostnames (PLAN.md "Still open: the final hostnames" — confirm before creating them):
+Hostnames (confirmed 2026-12-26):
 
 | Hostname | Points to | Used by |
 |---|---|---|
 | `api.planner.neomaticlabs.com` | the API (port 3000 inside) | sign-in, `/api/auth/token`, `/api/upload` (7.5), the reminder WebSocket (7.6) |
 | `sync.planner.neomaticlabs.com` | the PowerSync Service (port 8080 inside) | the app's sync stream (stage 2) |
 
-At your DNS provider, create two **A records**: host `api.planner` and host `sync.planner`, both
-pointing to the VPS's public IPv4. ✅ (Dokploy: "Domains → Others": A record to the server IP,
-then the domain in Dokploy.) You can create `sync.planner` now; nothing answers on it until stage 2.
+The domain's DNS is at **Hostinger**. Create two **A records** pointing to the VPS's public IPv4
+✅ (Dokploy: "Domains → Others": A record to the server IP, then the domain in Dokploy):
+
+1. Hostinger hPanel → **Domains** → `neomaticlabs.com` → **DNS / Nameservers** → **DNS records** ⚠️
+   (menu names from memory; the zone editor is the part that lists A, CNAME and MX records).
+2. Add: type **A**, name **`api.planner`**, points to **the VPS IP**, TTL **300** (5 minutes, so a
+   mistake is quick to fix; the default is fine too).
+3. Add the same with name **`sync.planner`**. Nothing answers on it until stage 2.
+4. Hostinger completes the name: `api.planner` becomes `api.planner.neomaticlabs.com`. Don't type
+   the whole hostname in the name field.
 
 - ⚠️ If the VPS also has IPv6 and you add AAAA records, make sure Traefik answers on IPv6 too;
   otherwise leave IPv6 out. A records alone are enough.
-- ⚠️ If the domain is on **Cloudflare**, set both records to **DNS only** (grey cloud). Through
-  Cloudflare's proxy, the API would see Cloudflare's addresses instead of the visitor's, and the
-  login limit (5 tries per IP per minute) would count everyone together. Dokploy has a separate
-  guide for the proxied setup if it's ever wanted.
-- Check from your PC: `nslookup api.planner.neomaticlabs.com` → the VPS IP.
+- Hostinger's DNS doesn't proxy traffic (unlike Cloudflare's orange cloud), so the API sees each
+  visitor's real IP and the login limit (5 tries per IP per minute) counts per visitor.
+- Check from your PC after a few minutes: `nslookup api.planner.neomaticlabs.com` → the VPS IP.
 
 The address the app connects to is fixed when the app is built (EDGE-CASES.md H19), so pick names
 you won't want to change.
@@ -83,9 +89,10 @@ you won't want to change.
 
 1. Dokploy → **Projects → Create project** `neoplanner`.
 2. Inside it, **Create service → Compose**, name `planner`.
-3. **Source:** the Git repository (GitHub provider, or plain Git with a deploy key if the repo is
-   private), branch `main`.
-4. **Compose path:** `./docker-compose.prod.yml` ⏳ (file below, to add at the **repo root** in 7.3).
+3. **Source:** the Git repository `NeoRise456/neos-own-planner` (public, so the GitHub provider or
+   plain Git with the HTTPS URL both work), branch `main`. Dokploy builds what is **pushed** to
+   GitHub, not what is on your PC.
+4. **Compose path:** `./docker-compose.prod.yml` (the file below, at the **repo root**).
    It sits at the root because Dokploy's File Mounts are referenced as `../files/…` relative to
    the compose file (✅ Dokploy docs), and the API image builds from the repo root.
 5. **Advanced → Isolated Deployments: on.** ✅ Without it, Dokploy puts only the service that has a
@@ -102,9 +109,12 @@ you won't want to change.
 | `api.planner.neomaticlabs.com` | `api` | 3000 | 1 |
 | `sync.planner.neomaticlabs.com` | `powersync` | 8080 | 2 |
 
-### 3.2 The compose file ⏳ (7.3: `docker-compose.prod.yml` at the repo root)
+### 3.2 The compose file (`docker-compose.prod.yml` at the repo root)
 
-Proposal. Stage 1 runs `postgres` + `api`; the `powersync` block is added in stage 2.
+Stage 1 runs `postgres` + `api`; the `powersync` block is uncommented in stage 2. The repo file is
+the source of truth; this copy shows its shape. Checked 2026-12-26: `docker compose config`
+accepts it, and the image's install step (`pnpm install --frozen-lockfile --filter server`) works
+on the committed lockfile.
 
 ```yaml
 # Production: Postgres + the API (+ PowerSync from step 7.5). Deployed by Dokploy.
@@ -331,10 +341,10 @@ system:
    node --import tsx scripts/create-user.ts --username neo --email <your email>
    ```
    It asks for the password at a hidden prompt (10–128 characters) ✅ (`apps/server/README.md`).
-   Usernames: 3–30 characters, `a–z 0–9 . -`, stored lowercase (EDGE-CASES.md, decided
-   2026-12-17; being added to the server now). A forgotten password:
-   `node --import tsx scripts/set-password.ts --username neo` (also signs out every device). The
-   auth work is also adding `user:signout` to sign an account out everywhere.
+   Usernames: 3–30 characters, `a–z 0–9 . -`, stored lowercase ✅ (`apps/server/src/username.ts`).
+   A forgotten password: `node --import tsx scripts/set-password.ts --username neo` (also signs out
+   every device). A lost or lent PC: `node --import tsx scripts/sign-out.ts --username neo` signs
+   the account out everywhere and keeps the password.
 7. Run the stage-1 checks in §8.
 
 ### 6.2 Stage 2 — sync ⏳ pending 7.5
@@ -371,10 +381,17 @@ system:
 
 ### 7.1 Backups
 
-- **Recommended:** Dokploy's own Postgres backups for a database inside a compose ✅: first add a
-  destination in **Settings → Destinations** (S3-compatible: Cloudflare R2, Backblaze B2, AWS…),
-  then the compose → **Backups**: database type PostgreSQL, service `postgres`, database
-  `planner`, schedule `0 3 * * *` (daily, server time = UTC), **keep the latest** 14.
+- **Our setup (decided 2026-12-26):** Dokploy's own Postgres backups for a database inside a
+  compose ✅, sent to an **S3-compatible store that runs on this same VPS**. First add it in
+  **Settings → Destinations** (its endpoint, bucket, access key, secret key), then the compose →
+  **Backups**: database type PostgreSQL, service `postgres`, database `planner`, schedule
+  `0 3 * * *` (daily, server time = UTC), **keep the latest** 14.
+- ⚠️ **A store on the same VPS protects against mistakes, not against losing the VPS.** A deleted
+  task, a bad migration or a broken Postgres volume can be restored from it; a dead disk, a
+  hacked server or a closed hosting account takes the backups too. Until there's a second
+  server, **download a backup to your PC now and then** (once a month, and before big changes
+  like stage 2). Moving the destination to another machine later is only a change in
+  **Settings → Destinations**.
 - Back up only `planner`. `powersync_storage` is rebuilt by PowerSync from `planner`.
 - Without S3: a daily `pg_dump` from **Schedule Jobs** to a folder on the VPS works, but it dies
   with the VPS. Copy it off the server regularly.
@@ -449,13 +466,17 @@ Only after all of this passes, connect the desktop app (7.5). Mind EDGE-CASES.md
 `planner-dev.db` is a copy of `planner.db` with the same rows and PowerSync `client_id`, so never
 sign both in to the same account.
 
-## 9. Still to decide
+## 9. Decided (2026-12-26)
 
-- **Hostnames:** `api.planner.` / `sync.planner.` as proposed, or others?
-- **Where the DNS is** (Cloudflare or another provider). With Cloudflare: grey cloud (§1).
-- **Backup destination:** an S3-compatible bucket (recommended) or a dump on the VPS?
-- **Does the VPS run other apps?** For the memory estimate below.
+- **Hostnames:** `api.planner.neomaticlabs.com` and `sync.planner.neomaticlabs.com`.
+- **DNS:** Hostinger (§1). No proxy in front, so nothing extra for the client IP.
+- **Backups:** an S3-compatible store on the same VPS, plus a copy downloaded to the PC now and
+  then (§7.1). A second server later.
+- **The VPS runs other apps too.** With Isolated Deployments each compose has its own network, so
+  our `postgres` and `api` names don't clash with theirs.
 
 **Memory (estimate, no official figures ⚠️):** Dokploy itself (panel, its Postgres, Redis,
 Traefik) ~0.7–1 GB, Postgres ~150–300 MB, PowerSync ~200–400 MB, the API ~100–150 MB: about
-1.5–2 GB in total, which fits in 4 GB.
+1.5–2 GB for Dokploy plus NeoPlanner. With one user, Postgres and PowerSync stay near the low
+end. The other apps share the remaining ~2 GB: check Dokploy → **Monitoring** after stage 1 and
+again after stage 2, and keep the 85% memory alert (§7.2).
