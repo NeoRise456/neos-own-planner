@@ -3,6 +3,7 @@ import { createRootRoute, Outlet } from "@tanstack/react-router";
 import { Sidebar } from "@/components/app/sidebar";
 import { SidePanelSlot } from "@/components/app/side-panel";
 import { TitleBar } from "@/components/app/title-bar";
+import { AccountLayer } from "@/components/app/account";
 import { Toaster } from "@/components/ui/toast";
 
 /**
@@ -34,6 +35,7 @@ function Root() {
           <TitleBar />
         </div>
       </SidePanelSlot.Provider>
+      <AccountLayer />
       <Toaster />
     </div>
   );

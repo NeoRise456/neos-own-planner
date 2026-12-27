@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/field";
 import { Toggle } from "@/components/ui/toggle";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import { TagManager } from "@/components/app/tag-manager";
+import { AccountSettings, useAccountDescription } from "@/components/app/account";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/settings")({ component: SettingsPage });
@@ -24,11 +25,16 @@ const OFFSETS = Array.from({ length: (14 + 12) * 2 + 1 }, (_, i) => -12 * 60 + i
 function SettingsPage() {
   const { utcOffsetMinutes, showDone, showCancelled, calStartHour, set } = useUi();
   const now = useNow();
+  const accountDescription = useAccountDescription();
   return (
     <main className="min-w-0 flex-1 px-12 pt-11 pb-20">
       <div className="mx-auto flex max-w-[680px] flex-col min-[1280px]:max-w-[960px]">
         <Label>Settings</Label>
         <h1 className="read mt-2 mb-0 text-[34px] leading-[38px] font-extrabold tracking-[-.02em] text-fg-white">Settings</h1>
+
+        <Section id="account" title="Account" description={accountDescription}>
+          <AccountSettings />
+        </Section>
 
         <Section
           id="time"
@@ -109,6 +115,7 @@ function SettingsPage() {
 function Section({ id, title, description, children }: { id: string; title: string; description: string; children: ReactNode }) {
   return (
     <section
+      id={id}
       aria-labelledby={`set-${id}`}
       className="mt-8 grid gap-4 border-t border-ink-line-soft pt-8 min-[1280px]:grid-cols-[280px_minmax(0,1fr)] min-[1280px]:gap-10"
     >

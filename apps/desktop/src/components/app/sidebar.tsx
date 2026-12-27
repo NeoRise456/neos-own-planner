@@ -18,6 +18,7 @@ import {
   TodoIcon,
 } from "@/components/ui/icons";
 import { NewProtocolDialog, NewRoutineDialog } from "./dialogs";
+import { AccountRow } from "./account";
 
 /**
  * Sidebar — screens/03-sidebar. 220 wide, black, right edge #1A1A1A.
@@ -113,6 +114,7 @@ export function Sidebar() {
       <div className="mt-auto flex flex-col gap-1 pt-6">
         <SidebarClock />
         <div className="mt-3 border-t border-ink-line-soft" />
+        <AccountRow />
         <Link
           to="/settings"
           className={cn(

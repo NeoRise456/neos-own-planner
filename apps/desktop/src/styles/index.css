@@ -62,6 +62,11 @@
     background: #ffffff;
     color: #000000;
   }
+  /* WebView2 (Edge) adds its own eye to password fields; ours is the "Show" button. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
   /*
    * Scrollbars: a plain gray rectangle (brighter on hover/drag), no track, no arrow buttons.
    * Uses ::-webkit-scrollbar (WebView2 is Chromium). Don't add the standard
