@@ -130,7 +130,7 @@ describe("the offline lock", () => {
       );
       expect(e).toBeInstanceOf(DataError);
       expect((e as DataError).code).toBe("locked");
-      expect((e as DataError).message).toBe("Editing routines needs a connection.");
+      expect((e as DataError).message).toBe("Editing routines and protocols needs a connection.");
     }
     expect(db.writes.length).toBe(writes);
 

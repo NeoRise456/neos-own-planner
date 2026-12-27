@@ -97,24 +97,45 @@ export function leadFor(setting: ReminderSetting | undefined, fallback: number):
   return setting ?? fallback;
 }
 
+/** A moment of a task that can remind: its start, or its deadline. */
+export interface ReminderMoment {
+  kind: ReminderKind;
+  at: LocalDateTime;
+  /** Minutes before `at`; null = this moment's reminder is off. */
+  lead: number | null;
+  /** When it goes out: `at` minus the lead; null when it's off. */
+  firesAt: LocalDateTime | null;
+}
+
+/**
+ * The moments of a task that can remind, whatever its state and whatever the time is now:
+ * its start (timed tasks) and its deadline — only one with a time: "by Friday" alone is in
+ * the morning summary instead. The apps show them; `dueReminders` decides which go out.
+ */
+export function reminderMoments(task: Task, d: ReminderDefaults): ReminderMoment[] {
+  const moment = (kind: ReminderKind, at: LocalDateTime, lead: number | null): ReminderMoment => ({
+    kind,
+    at,
+    lead,
+    firesAt: lead === null ? null : addMinutes(at, -lead),
+  });
+  const out: ReminderMoment[] = [];
+  const start = startOf(task);
+  if (start !== null) out.push(moment("start", start, leadFor(task.remindStart, d.beforeStart)));
+  const due = dueOf(task);
+  if (task.dueTime !== undefined && due !== null) out.push(moment("deadline", due, leadFor(task.remindDue, d.beforeDue)));
+  return out;
+}
+
 interface Candidate {
   task: Task;
   kind: ReminderKind;
   at: LocalDateTime;
-  lead: number;
+  firesAt: LocalDateTime;
 }
 
 function candidatesOf(task: Task, d: ReminderDefaults): Candidate[] {
-  const out: Candidate[] = [];
-  const start = startOf(task);
-  const startLead = leadFor(task.remindStart, d.beforeStart);
-  if (start !== null && startLead !== null) out.push({ task, kind: "start", at: start, lead: startLead });
-  // Only a deadline with a time: "by Friday" alone is in the morning summary instead.
-  const dueLead = leadFor(task.remindDue, d.beforeDue);
-  if (task.dueTime !== undefined && dueLead !== null) {
-    out.push({ task, kind: "deadline", at: dueOf(task)!, lead: dueLead });
-  }
-  return out;
+  return reminderMoments(task, d).flatMap(({ kind, at, firesAt }) => (firesAt === null ? [] : [{ task, kind, at, firesAt }]));
 }
 
 export interface DueRemindersInput {
@@ -153,7 +174,7 @@ export function dueReminders({ tasks, defaults, now, sent }: DueRemindersInput):
     const first = open[0];
     if (!first) continue;
 
-    const firesAt = addMinutes(first.at, -first.lead);
+    const { firesAt } = first;
     const graceEnd = addMinutes(firesAt, LATE_GRACE_MINUTES);
     const until = first.at > graceEnd ? first.at : graceEnd;
     if (now.at < firesAt || now.at > until) continue;

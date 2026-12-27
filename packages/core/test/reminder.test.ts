@@ -13,6 +13,7 @@ import {
   dueReminders,
   expandRoutineTasks,
   leadFor,
+  reminderMoments,
   reminderRange,
   reminderText,
   summaryText,
@@ -31,6 +32,22 @@ const essay = task({ id: "essay", dueDate: "2026-12-16", dueTime: "23:59" });
 const due = (tasks: Task[], now: string, defaults: ReminderDefaults = D, sent?: Set<string>) =>
   dueReminders({ tasks, defaults, now: at(now), sent });
 const keys = (rs: Reminder[]) => rs.map((r) => r.key);
+
+describe("a task's reminder moments (what the apps show)", () => {
+  it("the start and the deadline, each with its lead; off stays listed, without a time", () => {
+    const both = task({ ...essay, id: "both", startDate: "2026-12-15", startTime: "18:00", remindStart: "off" });
+    expect(reminderMoments(both, D)).toEqual([
+      { kind: "start", at: "2026-12-15T18:00", lead: null, firesAt: null },
+      { kind: "deadline", at: "2026-12-16T23:59", lead: 30, firesAt: "2026-12-16T23:29" },
+    ]);
+  });
+
+  it("none for an anytime task, a day with no time or a deadline with no time", () => {
+    for (const t of [task({ id: "a" }), task({ id: "b", startDate: "2026-12-16" }), task({ id: "c", dueDate: "2026-12-18" })]) {
+      expect(reminderMoments(t, D)).toEqual([]);
+    }
+  });
+});
 
 describe("which tasks remind you", () => {
   it("a timed task: 10 min before its start by default", () => {

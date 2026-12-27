@@ -18,7 +18,7 @@ export interface SyncStatus {
   connected: boolean;
 }
 
-export const PLANS_NEED_CONNECTION = "Editing routines needs a connection.";
+export const PLANS_NEED_CONNECTION = "Editing routines and protocols needs a connection.";
 
 /**
  * Routines, their entries and protocols are edited online only: signed in and not
