@@ -17,6 +17,7 @@ import {
   formatDuration,
   matchesRule,
   maxDate,
+  routineStatus,
   slotDuration,
 } from "@planner/core";
 
@@ -79,6 +80,38 @@ export function statusLabel(r: Routine, status: RoutineStatus, today: LocalDate)
   if (status === "ended") return `Ended ${short(r.endDate, today)}`;
   const left = diffDays(today, r.endDate);
   return left === 0 ? "Active · ends today" : `Active · ${left} ${left === 1 ? "day" : "days"} left`;
+}
+
+/** The same without the word "Active", for a list already under that heading: "21 days left" · "Ends today" · "Starts 1 Dec". */
+export function timeLeftLabel(r: Routine, today: LocalDate): string {
+  if (today < r.startDate) return `Starts ${short(r.startDate, today)}`;
+  const left = diffDays(today, r.endDate);
+  return left === 0 ? "Ends today" : `${left} ${left === 1 ? "day" : "days"} left`;
+}
+
+export interface RoutineGroups {
+  /** Running, the first to end first; then the ones that haven't started, the first to start first. */
+  active: Routine[];
+  /** The first to start first. */
+  drafts: Routine[];
+  /** By the year they ended, the latest first; the same inside each year. */
+  ended: { year: string; routines: Routine[] }[];
+}
+
+/** The order of the Routines page. The status is core's; ties go by title. */
+export function groupRoutines(routines: Routine[], today: LocalDate): RoutineGroups {
+  const by = (key: "startDate" | "endDate", dir = 1) => (a: Routine, b: Routine) => dir * a[key].localeCompare(b[key]) || a.title.localeCompare(b.title);
+  const of = (status: RoutineStatus) => routines.filter((r) => routineStatus(r, today) === status);
+  const years = new Map<string, Routine[]>();
+  for (const r of of("ended").sort(by("endDate", -1))) {
+    const year = r.endDate.slice(0, 4);
+    years.set(year, [...(years.get(year) ?? []), r]);
+  }
+  return {
+    active: [...of("active").sort(by("endDate")), ...of("upcoming").sort(by("startDate"))],
+    drafts: of("draft").sort(by("startDate")),
+    ended: [...years].map(([year, list]) => ({ year, routines: list })),
+  };
 }
 
 /** The next `n` days the rule lands on, from `from` (or the routine's start) to its end. */

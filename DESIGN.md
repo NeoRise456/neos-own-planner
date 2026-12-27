@@ -235,9 +235,9 @@ A monochrome black board with sixteen soft pastel lights.
 
 ## Layout
 
-A fixed 220px sidebar on the left (logo, nav with sub-lists, the clock and Settings at the foot) and a scrolling view beside it. A 36px strip at the top stays free for the transparent title bar (window buttons only), which lies over the view and any side panel. Right-hand panels (the 400px task panel) render into a shell slot and run the full window height, scrolling on their own.
+A fixed 220px sidebar on the left (logo, nav, the clock, the account row and Settings at the foot) and a scrolling view beside it. A 36px strip at the top stays free for the transparent title bar (window buttons only), which lies over the view and any side panel. Right-hand panels (the 400px task panel) render into a shell slot and run the full window height, scrolling on their own.
 
-Content columns are centered with fixed max widths: Todo 720 (540 with the panel open), Routines/Protocols 680, Calendar 1200. Horizontal gutters 32–40px. Spacing steps: 2 · 4 · 6 · 8 · 12 · 14 · 24 · 30 · 56; a section label sits 14 above its content, sections sit about 30 apart. The window has a 900×600 minimum; rows that hold a title and controls never wrap (titles truncate or scale first). Calendar grids fit a 900px window without sideways scrolling (min width 600). Settings sections are rows: a 280px title + description column beside a `#0A0A0A` panel (stacked below 1280px). Protocol steps run down two columns at windows ≥1280px.
+Content columns are centered with fixed max widths: Todo 720 (540 with the panel open), Routines/Protocols 680 (their lists of cards 1020), Calendar 1200. Horizontal gutters 32–40px. Spacing steps: 2 · 4 · 6 · 8 · 12 · 14 · 24 · 30 · 56; a section label sits 14 above its content, sections sit about 30 apart. The window has a 900×600 minimum; rows that hold a title and controls never wrap (titles truncate or scale first). Calendar grids fit a 900px window without sideways scrolling (min width 600). Settings sections are rows: a 280px title + description column beside a `#0A0A0A` panel (stacked below 1280px). Protocol steps run down two columns at windows ≥1280px.
 
 ## Elevation & Depth
 
@@ -322,8 +322,25 @@ The defaults, the same on every device: before a task starts, before a deadline 
 ### Settings → Tags
 Each tag is a row: a 32px color swatch (opens the tone picker), the name as an input that only shows its border on hover/focus (Enter or leaving saves, Escape puts it back), "N tasks" in label grey, and a muted trash button. A name another tag has turns the field red and offers **Merge into “X”** (with a confirm) or **Keep**. Deleting asks first (danger confirm saying how many tasks lose the tag), then gives a toast with Undo.
 
+### Routine and protocol lists
+The only place that lists them. Code: `components/app/list-page.tsx`, `routes/routines/index.tsx`, `routes/protocols/index.tsx`; the order is `groupRoutines` (`lib/routine-view.ts`) and core's `sortByProtocolStatus`.
+- **Heading:** the totals in label type ("1 active · 2 drafts · 8 ended"), the title, and the page's one white button, "New …". Groups are a section label with their order in words on the right ("First to end first"); cards sit in equal columns of at least 270px, 12px apart. The whole card is the link; hover steps the grey, nothing lifts.
+- **Active** (running, then not started yet): tone mark, title 18/800, purpose, consistency at 28/800 with a 3px white bar, "41 days left" / "Ends today" / "Starts 18 Jan", then its dates and entries. The first to end comes first; the ones not started go last, the first to start first.
+- **Drafts:** outlined mark, no numbers, "No entries yet" or "2 entries ready". The first to start first.
+- **Ended:** small quiet cards (title, final %, dates), the latest first. With more than one year they fold by year: the latest is open, the others open on a click.
+- **Protocols:** Active and Unused show the step count, the first three steps and who uses it; Past ones are small quiet cards ("Used before by …"). By title inside each group.
+
+### Account
+Code: `components/app/account.tsx`. The app works fully without one, so nothing blocks or nags.
+- **Sidebar row**, above Settings: "Sign in", or the username with a short grey mark only when something needs saying ("Not connected", "Catching up · 12", "2 refused", "Session ended"). Its menu says it in a sentence, with Account settings and Sign out.
+- **Sign in:** a small dialog, username and password (with a "Show" / "Hide" switch in the field), errors in red under the fields. An ended session shows "Continue as neo" and asks only for the password; "Use another account…" warns about what would be lost.
+- **First upload:** one confirmation with what this PC holds, as four numbers. **First download:** a cover over the app with a progress bar (no bar while the percentage is unknown).
+- **Sign out:** says what happens to this PC's data, then shows its three steps. Offline with changes waiting it stops, and the red button says how many are lost.
+- **Settings → Account:** the same state in words, and the changes the server refused, each with its reason and Dismiss.
+
 ### Navigation
-- **Sidebar:** 36px items with icons; the active item is a white pill with black text; counts on the right. Routines and Protocols open a sub-list with a left rail, tone squares, an "Ended" heading and "+ New …".
+- **Sidebar:** 36px items with icons; the active item is a white pill with black text; counts on the right. Routines and Protocols open their page of cards; the sidebar never lists them (they pile up over the year).
+- **Back link:** a routine's or protocol's own page starts with a ghost "‹ All routines" / "‹ All protocols". Going back returns to the same place in the list; the sidebar opens it from the top.
 - **Sidebar clock:** time in Doto 34px white, date (12px caps) and UTC offset below. Display only: it is not a button (Settings has its own link under it).
 - **Title bar:** transparent, drag area plus 46×36 window buttons with thin 1.2-stroke icons (#9A9A9A → white); close hovers in danger colors; icons never change with the window state.
 

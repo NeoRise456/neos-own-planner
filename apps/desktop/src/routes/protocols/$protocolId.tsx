@@ -5,6 +5,7 @@ import { useData, useLive } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import { useClock } from "@/lib/clock";
 import { act, useProtocolMap, useRoutineModel } from "@/lib/data-hooks";
+import { usePageScroll } from "@/lib/page-scroll";
 import { usePlanLock } from "@/lib/plan-lock";
 import { type Tone, toneHex } from "@/lib/tones";
 import { Chip, Label, Loader } from "@/components/ui/bits";
@@ -14,6 +15,7 @@ import { CloseIcon, TrashIcon } from "@/components/ui/icons";
 import { ToneMark } from "@/components/ui/task-visuals";
 import { toast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/app/dialogs";
+import { BackToList } from "@/components/app/list-page";
 import { PlanLockNote } from "@/components/app/plan-lock";
 
 export const Route = createFileRoute("/protocols/$protocolId")({ component: ProtocolPage });
@@ -36,6 +38,7 @@ function ProtocolPage() {
   const [draft, setDraft] = useState("");
   const [delOpen, setDelOpen] = useState(false);
   const locked = usePlanLock() !== null;
+  const main = usePageScroll(`/protocols/${protocolId}`, protocol !== undefined);
   const usage = useMemo(() => protocolUsage(protocolId, routines, entries, today), [protocolId, routines, entries, today]);
   const routineById = useMemo(() => new Map(routines.map((r) => [r.id, r])), [routines]);
 
@@ -54,10 +57,11 @@ function ProtocolPage() {
   const lit = usage.active.map((e) => routineById.get(e.routineId)?.color).find(Boolean) as Tone | undefined;
 
   return (
-    <main className="min-w-0 flex-1 px-12 pt-11 pb-20">
+    <main ref={main} className="min-w-0 flex-1 px-12 pt-6 pb-20">
       {/* Wide windows (≥1280): the steps run down two columns, so a whole protocol fits on
           one screen and the right half isn't empty. Narrow windows: one column. */}
       <div className="mx-auto flex max-w-[680px] flex-col min-[1280px]:max-w-[1020px]">
+        <BackToList to="/protocols">All protocols</BackToList>
         <div className="flex items-center gap-2">
           <Label>Protocol</Label>
           <Chip className={STATUS_CHIP[usage.status]}>{usage.status}</Chip>

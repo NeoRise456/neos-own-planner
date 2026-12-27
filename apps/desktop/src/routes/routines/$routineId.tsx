@@ -18,6 +18,7 @@ import type { StoredEntry } from "@planner/data";
 import { useData, useLive } from "@planner/data/react";
 import { useClock } from "@/lib/clock";
 import { act, actOk, useProtocolMap, useRoutineModel } from "@/lib/data-hooks";
+import { usePageScroll } from "@/lib/page-scroll";
 import { usePlanLock } from "@/lib/plan-lock";
 import { glyphOf } from "@/lib/glyph";
 import { entryLabel, periodLabel, statusLabel } from "@/lib/routine-view";
@@ -27,6 +28,7 @@ import { Chip, EmptyState, Label, Loader, Progress } from "@/components/ui/bits"
 import { CopyIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { ToneMark } from "@/components/ui/task-visuals";
 import { ConfirmDialog, DatesDialog, DuplicateDialog, EditRoutineDialog, EntryDialog } from "@/components/app/dialogs";
+import { BackToList } from "@/components/app/list-page";
 import { PlanLockNote } from "@/components/app/plan-lock";
 
 export const Route = createFileRoute("/routines/$routineId")({ component: RoutinePage });
@@ -61,6 +63,7 @@ function RoutinePage() {
   const [dupOpen, setDupOpen] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const locked = usePlanLock() !== null;
+  const main = usePageScroll(`/routines/${routineId}`, routine !== undefined);
 
   const stats = useMemo(() => (routine ? routineConsistency({ routine, entries, saved, now: clock }) : null), [routine, entries, saved, clock]);
 
@@ -89,8 +92,9 @@ function RoutinePage() {
   };
 
   return (
-    <main className="min-w-0 flex-1 px-12 pt-11 pb-20">
+    <main ref={main} className="min-w-0 flex-1 px-12 pt-6 pb-20">
       <div className="mx-auto flex max-w-[680px] flex-col">
+        <BackToList to="/routines">All routines</BackToList>
         <div className="flex items-center gap-5">
           <ToneMark tone={tone} filled={!ended && !draft} dim={ended} size={18} />
           <div className="flex min-w-0 flex-col gap-1.5">

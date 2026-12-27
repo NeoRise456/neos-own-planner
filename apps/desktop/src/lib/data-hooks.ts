@@ -7,6 +7,7 @@
 import { useMemo } from "react";
 import {
   type Clock,
+  type Consistency,
   type LocalDate,
   type Protocol,
   type Routine,
@@ -14,6 +15,10 @@ import {
   type Task,
   type TodoDay,
   expandRoutineTasks,
+  isDraft,
+  maxDate,
+  minDate,
+  routineConsistency,
   todoForDay,
 } from "@planner/core";
 import { type StoredEntry, isDataError } from "@planner/data";
@@ -41,6 +46,26 @@ export function useRoutineTasks(from: LocalDate, to: LocalDate): { tasks: Task[]
     [routines, entries, saved.data, from, to],
   );
   return { tasks, isLoading: isLoading || saved.isLoading };
+}
+
+/** The overall consistency of every published routine, by routine id (the same number as its own page), live. */
+export function useRoutineScores(routines: Routine[], entries: StoredEntry[], clock: Clock): Map<string, Consistency> {
+  const { repos } = useData();
+  const published = useMemo(() => routines.filter((r) => !isDraft(r)), [routines]);
+  const [from, to] = useMemo(
+    () => (published.length ? [published.map((r) => r.startDate).reduce(minDate), published.map((r) => r.endDate).reduce(maxDate)] : [null, null]),
+    [published],
+  );
+  const saved = useLive(repos && from && to ? repos.tasks.savedCopies(from, to) : null);
+  return useMemo(() => {
+    const routineOf = new Map(entries.map((e) => [e.id, e.routineId]));
+    const byRoutine = new Map<string, Task[]>();
+    for (const t of saved.data) {
+      const id = routineOf.get(t.routineEntryId!);
+      if (id) byRoutine.set(id, [...(byRoutine.get(id) ?? []), t]);
+    }
+    return new Map(published.map((routine) => [routine.id, routineConsistency({ routine, entries, saved: byRoutine.get(routine.id) ?? [], now: clock }).overall]));
+  }, [published, entries, saved.data, clock]);
 }
 
 /** A day of the Todo list: one-offs + routine tasks, live. */

@@ -19,6 +19,8 @@ interface UiState {
   calView: "week" | "month";
   /** Calendar: only tasks with this tag (null = all). */
   calTagFilter: string | null;
+  /** Routines: years of ended routines opened or folded by hand (the latest one starts open). */
+  endedYears: Record<string, boolean>;
   /** Settings: the hour the week grid opens scrolled to (0–23). */
   calStartHour: number;
 
@@ -36,6 +38,7 @@ export const useUi = create<UiState>()(
       calWeekOffset: 0,
       calView: "week",
       calTagFilter: null,
+      endedYears: {},
       calStartHour: 7,
       set: (patch) => set(patch),
     }),
