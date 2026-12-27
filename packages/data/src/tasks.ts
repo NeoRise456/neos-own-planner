@@ -8,6 +8,7 @@ import {
   type LocalDate,
   type Moment,
   type Result,
+  type SyncStatus,
   type Task,
   type TaskFields,
   type TaskSchedule,
@@ -29,7 +30,7 @@ import {
 } from "@planner/core";
 import type { Db, LiveQuery, SqlRunner } from "./db";
 import { DataError } from "./errors";
-import { changedColumns, taskColumns, taskFromRow } from "./rows";
+import { TASK_STATE_COLUMNS, changedColumns, taskColumns, taskFromRow } from "./rows";
 import { deleteRow, insertRow, updateRow } from "./sql";
 import { type TagRef, resolveTags } from "./tags";
 
@@ -39,6 +40,11 @@ export interface RepoDeps {
   newId: () => string;
   /** The current instant as UTC ISO text, for created_at / updated_at. */
   nowUtc: () => string;
+  /**
+   * Signed in? Connected? Routines and protocols refuse changes while signed in and not
+   * connected (SYSTEMS.md "With sync on"). Not given = no account: nothing is locked.
+   */
+  syncStatus?: () => SyncStatus;
 }
 
 /**
@@ -73,7 +79,10 @@ export function taskRepository(db: Db, deps: RepoDeps) {
     const { task: before, saved } = await loadRef(tx, ref);
     const after = unwrap(rule(before));
     if (!saved) return insertIn(tx, after);
-    const changed = changedColumns(taskColumns(before), taskColumns(after));
+    const columns = taskColumns(after);
+    const changed = changedColumns(taskColumns(before), columns);
+    // The state uploads as one block, so the server can settle it by state_at.
+    if (TASK_STATE_COLUMNS.some((c) => c in changed)) for (const c of TASK_STATE_COLUMNS) changed[c] = columns[c];
     if (Object.keys(changed).length > 0) await updateRow(tx, "tasks", after.id, { ...changed, updated_at: deps.nowUtc() });
     return after;
   }

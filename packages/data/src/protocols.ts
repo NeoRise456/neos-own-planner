@@ -17,6 +17,7 @@ import {
 } from "@planner/core";
 import type { Db, LiveQuery, SqlRunner } from "./db";
 import { DataError } from "./errors";
+import { lockedWhileOffline } from "./lock";
 import { entryColumns, entryFromRow, protocolFromRow, routineFromRow, taskFromRow } from "./rows";
 import { deleteRow, insertRow, updateRow } from "./sql";
 import type { RepoDeps } from "./tasks";
@@ -34,7 +35,8 @@ async function load(tx: SqlRunner, id: string): Promise<Protocol> {
   return protocolFromRow(row);
 }
 
-export function protocolRepository(db: Db, deps: RepoDeps) {
+export function protocolRepository(anyDb: Db, deps: RepoDeps) {
+  const db = lockedWhileOffline(anyDb, deps);
   function change(id: string, rule: (p: Protocol) => Result<Protocol>): Promise<Protocol> {
     return db.writeTransaction(async (tx) => {
       const before = await load(tx, id);

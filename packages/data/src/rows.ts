@@ -1,7 +1,7 @@
 /**
  * Domain objects ↔ table rows. SQL NULL ↔ a missing field; tags as a JSON array of ids.
  */
-import type { EntryVersion, Protocol, Routine, RoutineEntry, Tag, Task } from "@planner/core";
+import type { EntryVersion, Protocol, ReminderSetting, Routine, RoutineEntry, StoredSettings, Tag, Task } from "@planner/core";
 import type { Param, Row } from "./db";
 
 const text = (v: unknown): string | undefined => (v === null || v === undefined ? undefined : String(v));
@@ -18,6 +18,15 @@ function jsonArray(v: unknown): unknown[] {
 }
 const strings = (v: unknown): string[] => jsonArray(v).filter((x): x is string => typeof x === "string");
 const tagIds = strings;
+
+/** A reminder setting as stored: empty = the default, "off", or the minutes as text. */
+function reminderFromText(v: unknown): ReminderSetting | undefined {
+  if (v === null || v === undefined || v === "") return undefined;
+  if (v === "off") return "off";
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}
+const reminderText = (r: ReminderSetting | undefined): string | null => (r === undefined ? null : String(r));
 
 function compact<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
@@ -40,6 +49,8 @@ export function taskFromRow(row: Row): Task {
     cancelledAt: text(row.cancelled_at),
     letGoAt: text(row.let_go_at),
     stateAt: text(row.state_at),
+    remindStart: reminderFromText(row.remind_start),
+    remindDue: reminderFromText(row.remind_due),
     routineEntryId: text(row.routine_entry_id),
     occurrenceDate: text(row.occurrence_date),
     occurrenceSlot: int(row.occurrence_slot),
@@ -63,6 +74,8 @@ export function taskColumns(task: Task): Record<string, Param> {
     cancelled_at: task.cancelledAt ?? null,
     let_go_at: task.letGoAt ?? null,
     state_at: task.stateAt ?? null,
+    remind_start: reminderText(task.remindStart),
+    remind_due: reminderText(task.remindDue),
     routine_entry_id: task.routineEntryId ?? null,
     occurrence_date: task.occurrenceDate ?? null,
     occurrence_slot: task.occurrenceSlot ?? null,
@@ -71,6 +84,66 @@ export function taskColumns(task: Task): Record<string, Param> {
 
 export function tagFromRow(row: Row): Tag {
   return { id: String(row.id), name: String(row.name ?? ""), color: String(row.color ?? "") };
+}
+
+/** A task's state columns: always written together, so an upload carries the whole block (TASK.md "On two devices"). */
+export const TASK_STATE_COLUMNS = ["done_at", "logged_at", "cancelled_at", "state_at"] as const;
+
+/**
+ * An uploaded task change, from its columns to the task's fields — only the columns it
+ * carries (the write API's side of `resolveTaskUpload`). A column sent empty clears its field.
+ */
+export function taskFieldsFromColumns(data: Record<string, unknown>): Partial<Task> {
+  const full = taskFromRow({ id: "", title: "", ...data }) as unknown as Record<string, unknown>;
+  const fields: Record<string, unknown> = {};
+  for (const [column, field] of Object.entries(TASK_FIELD_OF)) {
+    if (column in data) fields[field] = full[field];
+  }
+  return fields as Partial<Task>;
+}
+
+const TASK_FIELD_OF: Record<string, keyof Task> = {
+  title: "title",
+  notes: "notes",
+  tag_ids: "tags",
+  duration: "duration",
+  start_date: "startDate",
+  start_time: "startTime",
+  due_date: "dueDate",
+  due_time: "dueTime",
+  protocol_id: "protocolId",
+  done_at: "doneAt",
+  logged_at: "loggedAt",
+  cancelled_at: "cancelledAt",
+  let_go_at: "letGoAt",
+  state_at: "stateAt",
+  remind_start: "remindStart",
+  remind_due: "remindDue",
+  routine_entry_id: "routineEntryId",
+  occurrence_date: "occurrenceDate",
+  occurrence_slot: "occurrenceSlot",
+};
+
+/** The settings row → what was set by hand (empty columns are left out: they take the default). */
+export function settingsFromRow(row: Row | null): StoredSettings {
+  if (!row) return {};
+  return compact<StoredSettings>({
+    offset: int(row.utc_offset),
+    beforeStart: int(row.before_start),
+    beforeDue: int(row.before_due),
+    summaryOn: row.summary_on === null || row.summary_on === undefined ? undefined : Number(row.summary_on) === 1,
+    summaryAt: text(row.summary_at),
+  });
+}
+
+export function settingsColumns(s: StoredSettings): Record<string, Param> {
+  return {
+    utc_offset: s.offset ?? null,
+    before_start: s.beforeStart ?? null,
+    before_due: s.beforeDue ?? null,
+    summary_on: s.summaryOn === undefined ? null : s.summaryOn ? 1 : 0,
+    summary_at: s.summaryAt ?? null,
+  };
 }
 
 /** Only the columns whose value changed — updates upload just those (PLAN.md §7, last write wins per field). */

@@ -6,13 +6,15 @@
 import type { Db } from "./db";
 import { protocolRepository } from "./protocols";
 import { routineRepository } from "./routines";
+import { settingsRepository } from "./settings";
 import { tagRepository } from "./tags";
 import { type RepoDeps, taskRepository } from "./tasks";
 
 export * from "./db";
 export * from "./errors";
 export * from "./schema";
-export { taskFromRow, tagFromRow } from "./rows";
+export { TASK_STATE_COLUMNS, settingsFromRow, tagFromRow, taskFieldsFromColumns, taskFromRow } from "./rows";
+export { SETTINGS_ID, type SettingsRepository } from "./settings";
 export { fillStateAt } from "./upkeep";
 export type { DeleteOutcome, RepoDeps, TaskRef, TaskRepository } from "./tasks";
 export type { RoutineRepository, StoredEntry } from "./routines";
@@ -24,6 +26,7 @@ export interface Repositories {
   tags: ReturnType<typeof tagRepository>;
   routines: ReturnType<typeof routineRepository>;
   protocols: ReturnType<typeof protocolRepository>;
+  settings: ReturnType<typeof settingsRepository>;
 }
 
 export function createRepositories(db: Db, deps: Pick<RepoDeps, "clock"> & Partial<RepoDeps>): Repositories {
@@ -37,5 +40,6 @@ export function createRepositories(db: Db, deps: Pick<RepoDeps, "clock"> & Parti
     tags: tagRepository(db, full),
     routines: routineRepository(db, full),
     protocols: protocolRepository(db, full),
+    settings: settingsRepository(db, full),
   };
 }

@@ -27,6 +27,7 @@ import {
 } from "@planner/core";
 import type { Db, LiveQuery, SqlRunner } from "./db";
 import { DataError } from "./errors";
+import { lockedWhileOffline } from "./lock";
 import { changedColumns, entryColumns, entryFromRow, routineColumns, routineFromRow, taskFromRow } from "./rows";
 import { deleteRow, insertRow, updateRow } from "./sql";
 import { type TagRef, resolveTags } from "./tags";
@@ -67,7 +68,8 @@ async function savedOf(tx: SqlRunner, routineId: string): Promise<Task[]> {
   return rows.map(taskFromRow);
 }
 
-export function routineRepository(db: Db, deps: RepoDeps) {
+export function routineRepository(anyDb: Db, deps: RepoDeps) {
+  const db = lockedWhileOffline(anyDb, deps);
   const today = () => todayOf(deps.clock());
   const stamp = () => deps.nowUtc();
 

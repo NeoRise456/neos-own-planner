@@ -16,4 +16,5 @@ export * from "./tag";
 export * from "./settings";
 export * from "./reminder-setting";
 export * from "./reminder";
+export * from "./sync";
 export * from "./uuid";

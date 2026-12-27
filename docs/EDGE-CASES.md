@@ -28,6 +28,9 @@ belongs to (PLAN.md, SYSTEMS.md, TASK.md).
     lowered before checking (M13).
   - No foreign keys between synced tables in Postgres (task → routine, entry, protocol, tag):
     related by id, not tied. `owner_id` → user and single-row rules stay (H7).
+  - Settings (M2, follows from "the data just uploads"; built in 7.2): only settings set by
+    hand are stored, so the PC's hand-set ones are added to the account's and the rest of the
+    account's stay.
 - Facts found while collecting them:
   - The local database has queued every write since phase 2: `ps_crud` in a copy of the
     real `planner.db` holds **679 operations** (the first one is a protocol created

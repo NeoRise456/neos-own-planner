@@ -3,8 +3,8 @@
  * are no client migrations: adding a column = adding it here. Every table also gets an
  * `id` (UUID text) from PowerSync.
  *
- * Tasks and tags (phase 2); routines, their entries and protocols (phase 5). Settings
- * join later.
+ * Tasks and tags (phase 2); routines, their entries and protocols (phase 5); settings
+ * (phase 7).
  */
 import { Schema, Table, column } from "@powersync/common";
 
@@ -30,6 +30,9 @@ export const TABLES = {
     let_go_at: "text",
     /** When the state last changed (tick, untick, cancel, uncancel, new done time). Phase 7. */
     state_at: "text",
+    /** Reminder before the start / the deadline: empty = the default, "off", or minutes ("10"). Phase 7. */
+    remind_start: "text",
+    remind_due: "text",
     // Only routine copies (phase 5):
     routine_entry_id: "text",
     occurrence_date: "text",
@@ -76,6 +79,22 @@ export const TABLES = {
     /** JSON array of step strings, in order. */
     steps: "text",
     created_at: "text",
+    updated_at: "text",
+  },
+  /**
+   * One row, id "settings" on every device (phase 7, TASK.md "Reminders"). Only what was set
+   * by hand is stored: an empty column takes its default, and an empty time zone follows the
+   * computer's.
+   */
+  settings: {
+    /** Minutes east of UTC. */
+    utc_offset: "integer",
+    /** Default reminder leads, in minutes. */
+    before_start: "integer",
+    before_due: "integer",
+    /** The morning summary: 1/0, and its time ("08:00"). */
+    summary_on: "integer",
+    summary_at: "text",
     updated_at: "text",
   },
 } as const satisfies Record<string, Record<string, ColumnType>>;

@@ -1,6 +1,7 @@
 import type { Issue } from "@planner/core";
 
-export type DataErrorCode = "not_found" | "invalid";
+/** `locked`: routines and protocols can't change while signed in and not connected. */
+export type DataErrorCode = "not_found" | "invalid" | "locked";
 
 /** The one error the repositories throw (PLAN.md §6). `issues` come from @planner/core. */
 export class DataError extends Error {
