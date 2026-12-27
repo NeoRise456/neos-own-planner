@@ -22,7 +22,10 @@ import {
 } from "@planner/core";
 import { useRepos } from "@planner/data/react";
 import { currentClock } from "@/lib/clock";
+import { useAccount } from "@/lib/account";
 import { act, useTagMap } from "@/lib/data-hooks";
+import { hasAccount } from "@/lib/plan-lock";
+import { useSettings } from "@/lib/settings";
 import { useUi } from "@/stores/ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogActions, DialogContent } from "@/components/ui/dialog";
@@ -33,6 +36,7 @@ import { CloseIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { formSummary } from "@/lib/task-view";
 import { toast } from "@/components/ui/toast";
 import { ProtocolPicker } from "./protocol-picker";
+import { ReminderField, RemindersNeedAccount, readReminder, reminderDraft } from "./reminder-field";
 import { type FormTag, TagBox, toTagRefs } from "./tag-box";
 
 type OpenProps = { open: boolean; onOpenChange: (o: boolean) => void };
@@ -44,7 +48,7 @@ function byField(issues: Issue[]): Record<string, string> {
   return out;
 }
 
-/* ── Task form (title, notes, tags, start, end, deadline) ─────────── */
+/* ── Task form (title, notes, tags, start, end, deadline, reminders) ─ */
 
 export function EditTaskDialog({ task, ...p }: OpenProps & { task: Task }) {
   return <TaskForm {...p} task={task} />;
@@ -63,6 +67,9 @@ function TaskForm({
 }: OpenProps & { task?: Task; initial?: Partial<TaskFields>; onCreated?: (task: Task) => void }) {
   const repos = useRepos();
   const tagMap = useTagMap();
+  const settings = useSettings();
+  /** Reminders are sent by the server: without an account the fields are hidden (and keep what they had). */
+  const reminders = hasAccount(useAccount());
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [tags, setTags] = useState<FormTag[]>([]);
@@ -75,6 +82,8 @@ function TaskForm({
   const [duration, setDuration] = useState("");
   /** The deadline row shows once asked for (or when the task has one). */
   const [deadlineOpen, setDeadlineOpen] = useState(false);
+  const [remindStart, setRemindStart] = useState(() => reminderDraft(undefined));
+  const [remindDue, setRemindDue] = useState(() => reminderDraft(undefined));
   const [protocolId, setProtocolId] = useState("");
   const [protocolOpen, setProtocolOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -93,6 +102,8 @@ function TaskForm({
     setEndTime(timed ? endTimeOf(f.startTime!, f.duration!) : "");
     setDuration(!timed && f.duration !== undefined ? formatDuration(f.duration) : "");
     setDeadlineOpen(f.dueDate !== undefined);
+    setRemindStart(reminderDraft(f.remindStart));
+    setRemindDue(reminderDraft(f.remindDue));
     setProtocolId(f.protocolId ?? "");
     setProtocolOpen(f.protocolId !== undefined);
     setErrors({});
@@ -155,7 +166,14 @@ function TaskForm({
       setErrors(error);
       return null;
     }
-    return fields(minutes);
+    // A reminder whose field isn't on screen (no start time, no deadline time) keeps what it had.
+    const start = startTime ? readReminder(remindStart) : { setting: task?.remindStart };
+    const due = dueTime ? readReminder(remindDue) : { setting: task?.remindDue };
+    if ("error" in start || "error" in due) {
+      setErrors({ ...("error" in start && { remindStart: start.error }), ...("error" in due && { remindDue: due.error }) });
+      return null;
+    }
+    return { ...fields(minutes), remindStart: start.setting, remindDue: due.setting };
   }
 
   // What the task will do, as it's filled in.
@@ -243,6 +261,11 @@ function TaskForm({
                 {(a) => <Input {...a} placeholder="—" value={duration} onChange={(e) => setDuration(e.target.value)} />}
               </Field>
             )}
+            {reminders && startTime && (
+              <ReminderField moment="start" value={remindStart} onChange={setRemindStart} fallback={settings.beforeStart} error={errors.remindStart} />
+            )}
+            {/* Said once: beside the end time, or with the deadline when there's no start time. */}
+            {!reminders && startTime && <RemindersNeedAccount className="pt-[31px]" />}
           </div>
           {deadlineOpen ? (
             <div className="flex flex-col gap-2 border-t border-ink-line-soft pt-4">
@@ -257,6 +280,17 @@ function TaskForm({
                 ) : (
                   <span />
                 )}
+                {reminders && dueTime && (
+                  <ReminderField
+                    moment="deadline"
+                    label="Deadline reminder"
+                    value={remindDue}
+                    onChange={setRemindDue}
+                    fallback={settings.beforeDue}
+                    error={errors.remindDue}
+                  />
+                )}
+                {!reminders && dueTime && !startTime && <RemindersNeedAccount className="col-span-2" />}
               </div>
               <Button
                 variant="ghost"

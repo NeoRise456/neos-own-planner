@@ -18,6 +18,7 @@ import type { StoredEntry } from "@planner/data";
 import { useData, useLive } from "@planner/data/react";
 import { useClock } from "@/lib/clock";
 import { act, actOk, useProtocolMap, useRoutineModel } from "@/lib/data-hooks";
+import { usePlanLock } from "@/lib/plan-lock";
 import { glyphOf } from "@/lib/glyph";
 import { entryLabel, periodLabel, statusLabel } from "@/lib/routine-view";
 import { type Tone, toneHex } from "@/lib/tones";
@@ -26,6 +27,7 @@ import { Chip, EmptyState, Label, Loader, Progress } from "@/components/ui/bits"
 import { CopyIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { ToneMark } from "@/components/ui/task-visuals";
 import { ConfirmDialog, DatesDialog, DuplicateDialog, EditRoutineDialog, EntryDialog } from "@/components/app/dialogs";
+import { PlanLockNote } from "@/components/app/plan-lock";
 
 export const Route = createFileRoute("/routines/$routineId")({ component: RoutinePage });
 
@@ -39,6 +41,7 @@ const RECENT = 16;
  * - draft: no tasks yet, edit anything, a Publish card instead of the stats
  * - published: End (ends today); back to draft / delete only while nothing is done
  * - ended: duplicate to restart
+ * Signed in and not connected, everything that changes it is disabled, with one line why.
  */
 function RoutinePage() {
   const { routineId } = Route.useParams();
@@ -57,6 +60,7 @@ function RoutinePage() {
   const [datesOpen, setDatesOpen] = useState(false);
   const [dupOpen, setDupOpen] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const locked = usePlanLock() !== null;
 
   const stats = useMemo(() => (routine ? routineConsistency({ routine, entries, saved, now: clock }) : null), [routine, entries, saved, clock]);
 
@@ -104,8 +108,10 @@ function RoutinePage() {
           </Chip>
         </div>
 
+        <PlanLockNote className="mt-6" />
+
         {draft ? (
-          <DraftCard ready={entries.length} onPublish={() => setConfirm("publish")} />
+          <DraftCard ready={entries.length} locked={locked} onPublish={() => setConfirm("publish")} />
         ) : (
           <section className="mt-8 flex flex-col gap-[14px] rounded-tile border border-ink-line-soft px-[22px] py-5">
             <div className="flex flex-wrap items-baseline gap-[14px]">
@@ -137,7 +143,7 @@ function RoutinePage() {
               body="Entries are what the routine repeats: Gym on Mon, Wed and Fri, or Water 4 times a day."
               actions={
                 !ended && (
-                  <Button variant="primary" size="lg" onClick={() => openEntry()}>
+                  <Button variant="primary" size="lg" disabled={locked} onClick={() => openEntry()}>
                     <PlusIcon />
                     Add the first entry
                   </Button>
@@ -156,12 +162,12 @@ function RoutinePage() {
               score={stats!.byEntry.get(e.id)}
               showStats={!draft}
               tone={ended ? "#6B6B6B" : toneHex(tone)}
-              onOpen={() => (ended ? undefined : openEntry(e))}
-              locked={ended}
+              onOpen={() => openEntry(e)}
+              locked={ended || locked}
             />
           ))}
           {live.length > 0 && !ended && (
-            <Button size="sm" className="mt-3 h-[30px] self-start" onClick={() => openEntry()}>
+            <Button size="sm" className="mt-3 h-[30px] self-start" disabled={locked} onClick={() => openEntry()}>
               <PlusIcon size={10} />
               Add entry
             </Button>
@@ -172,29 +178,29 @@ function RoutinePage() {
         <div className="mt-10 flex flex-col gap-3 border-t border-ink-line-soft pt-5">
           <div className="flex flex-wrap gap-2">
             {ended && (
-              <Button size="lg" variant="primary" onClick={() => setDupOpen(true)}>
+              <Button size="lg" variant="primary" disabled={locked} onClick={() => setDupOpen(true)}>
                 <CopyIcon />
                 Duplicate to restart
               </Button>
             )}
-            <Button size="lg" onClick={() => setEditOpen(true)}>
+            <Button size="lg" disabled={locked} onClick={() => setEditOpen(true)}>
               Edit
             </Button>
-            <Button size="lg" onClick={() => setDatesOpen(true)}>
+            <Button size="lg" disabled={locked} onClick={() => setDatesOpen(true)}>
               {draft ? "Change dates" : "Change end date"}
             </Button>
             {status === "active" && routine.endDate > today && (
-              <Button size="lg" onClick={() => setConfirm("end")}>
+              <Button size="lg" disabled={locked} onClick={() => setConfirm("end")}>
                 End today
               </Button>
             )}
             {!ended && (
-              <Button size="lg" onClick={() => setDupOpen(true)}>
+              <Button size="lg" disabled={locked} onClick={() => setDupOpen(true)}>
                 Duplicate
               </Button>
             )}
             {draft && (
-              <Button size="lg" variant="danger" className="ml-auto" onClick={() => setConfirm("delete")}>
+              <Button size="lg" variant="danger" className="ml-auto" disabled={locked} onClick={() => setConfirm("delete")}>
                 <TrashIcon />
                 Delete draft
               </Button>
@@ -204,10 +210,10 @@ function RoutinePage() {
             // Published, nothing done yet: the "published by mistake" way out.
             <div className="flex flex-wrap items-center gap-2 rounded-tile bg-ink-raised px-4 py-3">
               <span className="mr-auto font-ui text-[12px] text-fg-label">Published by mistake? Nothing in it is done yet.</span>
-              <Button variant="ghost" onClick={() => setConfirm("unpublish")}>
+              <Button variant="ghost" disabled={locked} onClick={() => setConfirm("unpublish")}>
                 Back to draft
               </Button>
-              <Button variant="danger" onClick={() => setConfirm("delete")}>
+              <Button variant="danger" disabled={locked} onClick={() => setConfirm("delete")}>
                 <TrashIcon />
                 Delete
               </Button>
@@ -351,7 +357,7 @@ function EntryRow({
 }
 
 /** Takes the stats card's place while it's a draft: what a draft is, and the way out. */
-function DraftCard({ ready, onPublish }: { ready: number; onPublish: () => void }) {
+function DraftCard({ ready, locked, onPublish }: { ready: number; locked: boolean; onPublish: () => void }) {
   return (
     <section className="mt-8 flex flex-col gap-4 rounded-tile border border-ink-line-soft bg-ink-raised px-[22px] py-5">
       <div className="flex flex-col gap-1.5">
@@ -363,7 +369,7 @@ function DraftCard({ ready, onPublish }: { ready: number; onPublish: () => void 
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button size="lg" variant="primary" disabled={!ready} onClick={onPublish}>
+        <Button size="lg" variant="primary" disabled={!ready || locked} onClick={onPublish}>
           Publish
         </Button>
         <span className="font-ui text-[12px] text-fg-label">

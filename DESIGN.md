@@ -303,6 +303,19 @@ How a task gets tags (edit dialog and task panel). Code: `components/app/tag-box
 - **The list:** typing (or focusing) opens a `#111` popover as wide as the input, 32px rows: a 8px tone square + the name. Order: the exact name, then names that start with the text, then names that contain it. Tags already on the task aren't listed. When no tag has exactly the typed name, the last row is **+ Create “name”** with a grey "new tag" on the right. The highlighted row is `#262626`; a hairline footer says "↑ ↓ to choose · Enter to add".
 - **Keys:** the first row starts highlighted, so Enter takes it; ↑ / ↓ move (and wrap); a comma works like Enter; Backspace in an empty box removes the last chip; Escape closes the list. Leaving the box adds nothing: the typed text just stays there.
 
+### Reminder field
+"Reminder" in the task form (beside the end time) and the routine entry form (after its times); "Deadline reminder" once the deadline has a time. Code: `components/app/reminder-field.tsx`.
+- A dropdown: Default (says what it is: "Default (10m before)"), Off, At the start / At the deadline, 5m, 15m, 30m, 1h, 1 day before, Custom…. Custom puts a number and its unit (min / hours / days before) under it, starting from what was picked.
+- It only shows for a moment the task has: no start time, no reminder field. A hidden one keeps its value.
+- **The task panel** says when it goes out, under the "when" line: "Reminder 17:50 · 10m before", one line per moment still ahead ("Start reminder …", "Deadline reminder …" when it has both), or "No reminder".
+- **Without an account** the fields and the panel lines are hidden, with one line in the form: "Reminders come with an account."
+
+### Offline lock (routines and protocols)
+Signed in and not connected (or not caught up yet, or the session ended): every control that changes a routine, an entry or a protocol stays visible but **disabled**, with one line in an ink-well box, "Editing routines needs a connection." (`PlanLockNote`, `components/app/plan-lock.tsx`). An open form shows the same line above its buttons. Tasks, routine tasks included, are never locked.
+
+### Settings → Reminders
+The defaults, the same on every device: before a task starts, before a deadline (the reminder field without Default and Off), and the morning summary (switch + time). Each saves itself; a custom number on Enter or when you leave it. Without an account: only "Reminders come with an account."
+
 ### Settings → Startup
 **Only with an account** (it is there for reminders, which need one; signing out turns it off). Without an account the section is hidden, unless the switch is already on from before, so it can be turned off. One switch row, "Open when the computer starts", **off by default**. Its state comes from Windows (the startup list), not our settings. In a dev build it's locked (50% opacity) with the hint "Only in the installed app: this dev build can't start on its own."
 

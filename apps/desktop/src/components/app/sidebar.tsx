@@ -7,7 +7,9 @@ import { type Protocol, protocolStatus, routineStatus, sortByProtocolStatus, tod
 import { useClock } from "@/lib/clock";
 import { useProtocolMap, useRoutineModel, useTodoDay } from "@/lib/data-hooks";
 import type { Tone } from "@/lib/tones";
-import { formatOffset, useUi } from "@/stores/ui";
+import { formatOffset } from "@/stores/ui";
+import { useSettings } from "@/lib/settings";
+import { usePlanLock } from "@/lib/plan-lock";
 import { DotLogo } from "@/components/ui/bits";
 import {
   CalendarIcon,
@@ -35,6 +37,7 @@ export function Sidebar() {
   const navigate = useNavigate();
   const [newRoutine, setNewRoutine] = useState(false);
   const [newProtocol, setNewProtocol] = useState(false);
+  const lock = usePlanLock();
 
   const openCount = todo.missed.length + todo.scheduled.length + todo.during.length + todo.anytime.length;
   // Running and upcoming first, then drafts, then ended (SYSTEMS.md "Status").
@@ -84,7 +87,7 @@ export function Sidebar() {
               {r.title}
             </SubItem>
           ))}
-          <NewItem onClick={() => setNewRoutine(true)}>New routine</NewItem>
+          <NewItem lock={lock} onClick={() => setNewRoutine(true)}>New routine</NewItem>
         </SubList>
       )}
       <NavItem to="/protocols" icon={<ProtocolsIcon />} label="Protocols" badge={String(protocolGroups.active.length)} active={on("/protocols")} />
@@ -107,7 +110,7 @@ export function Sidebar() {
               {p.title}
             </SubItem>
           ))}
-          <NewItem onClick={() => setNewProtocol(true)}>New protocol</NewItem>
+          <NewItem lock={lock} onClick={() => setNewProtocol(true)}>New protocol</NewItem>
         </SubList>
       )}
 
@@ -218,12 +221,15 @@ function SubItem({
   );
 }
 
-function NewItem({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+/** `lock`: why it can't be used right now (the page beside it shows the same line). */
+function NewItem({ onClick, lock, children }: { onClick: () => void; lock: string | null; children: ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="mt-1.5 flex min-h-8 items-center gap-[9px] rounded-btn px-2 text-left text-[12px] text-fg-secondary transition-colors hover:bg-ink-line-faint hover:text-fg-white"
+      disabled={lock !== null}
+      title={lock ?? undefined}
+      className="mt-1.5 flex min-h-8 items-center gap-[9px] rounded-btn px-2 text-left text-[12px] text-fg-secondary transition-colors enabled:hover:bg-ink-line-faint enabled:hover:text-fg-white disabled:text-fg-disabled"
     >
       <PlusIcon size={9} />
       {children}
@@ -238,7 +244,7 @@ function NewItem({ onClick, children }: { onClick: () => void; children: ReactNo
  */
 function SidebarClock() {
   const now = useNow();
-  const offset = useUi((s) => s.utcOffsetMinutes);
+  const { offset } = useSettings();
   return (
     <div role="timer" aria-label={`${now.label}, ${now.dateLabel}, ${formatOffset(offset)}`} className="flex flex-col gap-1.5 px-2.5 py-2">
       <span className="glyph text-[34px] leading-none tracking-[.04em] text-fg-white tabular-nums">{now.label}</span>

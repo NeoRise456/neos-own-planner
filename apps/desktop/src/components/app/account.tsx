@@ -15,7 +15,7 @@ import { clockAt, momentLocal, nowMoment, splitDateTime, todayOf } from "@planne
 import { account, useAccount, type AccountState, type SignInResult, type SyncState } from "@/lib/account";
 import { cn } from "@/lib/cn";
 import { startupLocked, turnOffStartup, useStartup } from "@/lib/startup";
-import { useUi } from "@/stores/ui";
+import { useSettings } from "@/lib/settings";
 import { Button } from "@/components/ui/button";
 import { DotLogo, Loader, Progress } from "@/components/ui/bits";
 import { Dialog, DialogActions, DialogContent } from "@/components/ui/dialog";
@@ -34,7 +34,7 @@ export const useAccountUi = create<{ dialog: "sign-in" | "sign-out" | null; open
 
 /** "14:02", or "Mon 14:02" on another day, in the time zone from Settings. */
 function useTimeLabel() {
-  const offset = useUi((s) => s.utcOffsetMinutes);
+  const { offset } = useSettings();
   return (iso: string) => {
     const then = clockAt(Date.parse(iso), offset);
     const { date, time } = splitDateTime(momentLocal(nowMoment(then)));
@@ -55,6 +55,7 @@ function shortStatus(s: AccountState): string {
       if (sync.connection === "offline") return "Not connected";
       if (sync.connection === "connecting") return "Connecting";
       if (sync.pending > 0) return `Catching up · ${sync.pending}`;
+      if (!sync.caughtUp) return "Catching up";
       if (sync.rejected.length > 0) return `${sync.rejected.length} refused`;
       return "";
     }
@@ -77,6 +78,7 @@ function longStatus(sync: SyncState, time: (iso: string) => string): string {
     return `Not connected. Tasks work as always and upload when the connection is back; routines and protocols can't be edited, and no reminders arrive.${last}`;
   if (sync.connection === "connecting") return `Connecting to the server.${last}`;
   if (sync.pending > 0) return `Uploading ${plural(sync.pending, "change")}.`;
+  if (!sync.caughtUp) return "Getting the latest changes from the server.";
   return sync.lastSyncedAt ? `Synced · ${time(sync.lastSyncedAt)}` : "Synced";
 }
 

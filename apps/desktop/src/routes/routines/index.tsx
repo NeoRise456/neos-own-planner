@@ -4,10 +4,12 @@ import { routineStatus, todayOf } from "@planner/core";
 import { useData } from "@planner/data/react";
 import { useClock } from "@/lib/clock";
 import { useRoutineModel } from "@/lib/data-hooks";
+import { usePlanLock } from "@/lib/plan-lock";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Loader } from "@/components/ui/bits";
 import { PlusIcon } from "@/components/ui/icons";
 import { NewRoutineDialog } from "@/components/app/dialogs";
+import { PlanLockNote } from "@/components/app/plan-lock";
 
 export const Route = createFileRoute("/routines/")({ component: RoutinesIndex });
 
@@ -18,6 +20,7 @@ function RoutinesIndex() {
   const { routines, isLoading } = useRoutineModel();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const locked = usePlanLock() !== null;
 
   if (!repos) return <EmptyState className="flex-1 pt-24" glyph="Ro" title="Nothing can be saved here" body={unavailable} />;
   if (isLoading)
@@ -38,12 +41,13 @@ function RoutinesIndex() {
         title="No routines yet"
         body="A routine is a group of things that repeat, with a purpose and an end date: an exercise plan, a uni term, a morning routine."
         actions={
-          <Button variant="primary" size="lg" onClick={() => setCreating(true)}>
+          <Button variant="primary" size="lg" disabled={locked} onClick={() => setCreating(true)}>
             <PlusIcon />
             New routine
           </Button>
         }
       />
+      <PlanLockNote className="mx-auto w-fit" />
       <NewRoutineDialog open={creating} onOpenChange={setCreating} onCreated={(id) => navigate({ to: "/routines/$routineId", params: { routineId: id } })} />
     </main>
   );

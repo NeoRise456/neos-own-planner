@@ -116,9 +116,10 @@ export const QuickAdd = forwardRef<
     value: string;
     onChange: (v: string) => void;
     onSubmit: (v: string) => void;
+    disabled?: boolean;
     className?: string;
   }
->(({ placeholder, value, onChange, onSubmit, className }, ref) => {
+>(({ placeholder, value, onChange, onSubmit, disabled, className }, ref) => {
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key !== "Enter") return;
     const v = value.trim();
@@ -130,6 +131,7 @@ export const QuickAdd = forwardRef<
     <label
       className={cn(
         "flex h-12 items-center gap-3 rounded-card border border-ink-line bg-black px-[14px] transition-colors duration-[120ms] focus-within:border-fg-muted",
+        disabled && "opacity-50",
         className,
       )}
     >
@@ -139,6 +141,7 @@ export const QuickAdd = forwardRef<
         ref={ref}
         type="text"
         value={value}
+        disabled={disabled}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}

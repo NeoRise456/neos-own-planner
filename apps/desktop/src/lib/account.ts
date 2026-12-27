@@ -61,6 +61,13 @@ export interface SyncState {
   /** The server only. Offline still means the app works fully. */
   connection: "offline" | "connecting" | "online";
   /**
+   * Since this connection opened, everything waiting here has gone up and everything on the
+   * server has come down. Goes false when the connection drops. An edit made while it's true
+   * does NOT turn it off (its upload counts in `pending`), or routines would lock for a moment
+   * after every change. Routines and protocols are locked until it's true (lib/plan-lock.ts).
+   */
+  caughtUp: boolean;
+  /**
    * The first download after signing in. Until it's "done" the app is covered (EDGE-CASES
    * H9–H10). progress 0–1, or null when unknown.
    */
@@ -117,6 +124,9 @@ export interface AccountActions {
 export function useAccount(): AccountState {
   return useAccountStore((s) => s.state);
 }
+
+/** The state at this moment, outside React (the repositories ask before a write). */
+export const currentAccount = (): AccountState => useAccountStore.getState().state;
 
 export const account: AccountActions = {
   attach: (data) => fake.attach(data),
@@ -201,7 +211,7 @@ function createFake() {
       if (s.status !== "signed-in") return;
       const { sync } = s;
       if (knobs.serverDown) {
-        if (sync.connection !== "offline") patchSync({ connection: "offline" });
+        if (sync.connection !== "offline") patchSync({ connection: "offline", caughtUp: false });
         return;
       }
       if (sync.connection !== "online") return patchSync({ connection: "online" });
@@ -217,7 +227,10 @@ function createFake() {
       }
       if ((next.pending ?? sync.pending) === 0) {
         next.firstUpload = null;
-        if ((next.firstDownload ?? sync.firstDownload) === "done") next.lastSyncedAt = nowIso();
+        if ((next.firstDownload ?? sync.firstDownload) === "done") {
+          next.lastSyncedAt = nowIso();
+          next.caughtUp = true;
+        }
       }
       patchSync(next);
     }, 1000);
@@ -265,7 +278,7 @@ function createFake() {
       const user: AccountUser = before.status === "expired" ? before.user : { id: `fake-${name}`, username: name };
       if (before.status === "expired") {
         // Same account again: nothing to confirm, the pending changes just upload.
-        set({ status: "signed-in", user, sync: { connection: "connecting", firstDownload: "done", firstUpload: null, pending: before.pending, lastSyncedAt: null, rejected: [] } });
+        set({ status: "signed-in", user, sync: { connection: "connecting", caughtUp: false, firstDownload: "done", firstUpload: null, pending: before.pending, lastSyncedAt: null, rejected: [] } });
       } else {
         const local = await localCounts();
         if (Object.values(local).some((n) => n > 0)) set({ status: "confirm-upload", user, local });
@@ -273,7 +286,7 @@ function createFake() {
           set({
             status: "signed-in",
             user,
-            sync: { connection: "connecting", firstDownload: { progress: 0 }, firstUpload: null, pending: 0, lastSyncedAt: null, rejected: [] },
+            sync: { connection: "connecting", caughtUp: false, firstDownload: { progress: 0 }, firstUpload: null, pending: 0, lastSyncedAt: null, rejected: [] },
           });
       }
       return { ok: true };
@@ -287,7 +300,7 @@ function createFake() {
       set({
         status: "signed-in",
         user: s.user,
-        sync: { connection: "connecting", firstDownload: { progress: 0 }, firstUpload: { total: pending }, pending, lastSyncedAt: null, rejected: [] },
+        sync: { connection: "connecting", caughtUp: false, firstDownload: { progress: 0 }, firstUpload: { total: pending }, pending, lastSyncedAt: null, rejected: [] },
       });
     },
 
@@ -347,13 +360,13 @@ export const fakeAccount = {
     fake.setState({
       status: "signed-in",
       user: { id: "fake-neo", username: "neo" },
-      sync: { connection: "online", firstDownload: "done", firstUpload: null, pending: 0, lastSyncedAt: nowIso(), rejected: [], ...patch },
+      sync: { connection: "online", caughtUp: true, firstDownload: "done", firstUpload: null, pending: 0, lastSyncedAt: nowIso(), rejected: [], ...patch },
     }),
   setExpired: (pending: number) => fake.setState({ status: "expired", user: { id: "fake-neo", username: "neo" }, pending }),
   setServerDown(down: boolean) {
     fake.knobs.serverDown = down;
     const s = fake.get();
-    if (s.status === "signed-in") fake.patchSync({ connection: down ? "offline" : "connecting" });
+    if (s.status === "signed-in") fake.patchSync({ connection: down ? "offline" : "connecting", caughtUp: false });
   },
   addPending: (n: number) => {
     const s = fake.get();

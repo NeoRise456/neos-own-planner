@@ -33,7 +33,10 @@ import type { StoredEntry } from "@planner/data";
 import { useRepos } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import { useClock } from "@/lib/clock";
+import { useAccount } from "@/lib/account";
 import { act, actOk, useTagMap } from "@/lib/data-hooks";
+import { hasAccount, usePlanLock } from "@/lib/plan-lock";
+import { useSettings } from "@/lib/settings";
 import { MONTHS, WEEKDAY_SHORT, nextDays } from "@/lib/routine-view";
 import { dayShort } from "@/lib/task-view";
 import { isCustomTone, luminance, TONE_NAMES, toneHex, type Tone } from "@/lib/tones";
@@ -47,7 +50,9 @@ import { CloseIcon, CopyIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/toast";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
+import { PlanLockNote } from "./plan-lock";
 import { ProtocolPicker } from "./protocol-picker";
+import { ReminderField, RemindersNeedAccount, readReminder, reminderDraft } from "./reminder-field";
 import { type FormTag, TagBox, toTagRefs } from "./tag-box";
 
 type OpenProps = { open: boolean; onOpenChange: (o: boolean) => void };
@@ -144,6 +149,7 @@ function byField(issues: Issue[]): Record<string, string> {
 
 /** A new routine: always a draft (nothing shows until it's published). */
 export function NewRoutineDialog({ open, onOpenChange, onCreated }: OpenProps & { onCreated: (id: string) => void }) {
+  const locked = usePlanLock() !== null;
   const repos = useRepos();
   const today = todayOf(useClock());
   const [title, setTitle] = useState("");
@@ -194,11 +200,12 @@ export function NewRoutineDialog({ open, onOpenChange, onCreated }: OpenProps & 
             </Field>
           </div>
           <Field label="Color">{() => <TonePicker value={tone} onChange={setTone} />}</Field>
+          <PlanLockNote />
           <DialogActions>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={locked}>
               Create draft
             </Button>
           </DialogActions>
@@ -210,6 +217,7 @@ export function NewRoutineDialog({ open, onOpenChange, onCreated }: OpenProps & 
 
 /** Title, purpose, color — free at any time. */
 export function EditRoutineDialog({ routine, ...p }: OpenProps & { routine: Routine }) {
+  const locked = usePlanLock() !== null;
   const repos = useRepos();
   const [title, setTitle] = useState(routine.title);
   const [purpose, setPurpose] = useState(routine.purpose ?? "");
@@ -239,11 +247,12 @@ export function EditRoutineDialog({ routine, ...p }: OpenProps & { routine: Rout
           </Field>
           <Field label="Purpose">{(a) => <Input {...a} value={purpose} onChange={(e) => setPurpose(e.target.value)} />}</Field>
           <Field label="Color">{() => <TonePicker value={tone} onChange={setTone} />}</Field>
+          <PlanLockNote />
           <DialogActions>
             <Button variant="ghost" onClick={() => p.onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={locked}>
               Save
             </Button>
           </DialogActions>
@@ -255,6 +264,7 @@ export function EditRoutineDialog({ routine, ...p }: OpenProps & { routine: Rout
 
 /** Draft: both dates are free. Published: only the end (not before the last done task). */
 export function DatesDialog({ routine, ...p }: OpenProps & { routine: Routine }) {
+  const locked = usePlanLock() !== null;
   const repos = useRepos();
   const draft = isDraft(routine);
   const [start, setStart] = useState(routine.startDate);
@@ -290,11 +300,12 @@ export function DatesDialog({ routine, ...p }: OpenProps & { routine: Routine })
             {draft && <Field label="Starts">{(a) => <DateField {...a} required value={start} onChange={setStart} />}</Field>}
             <Field label="Ends">{(a) => <DateField {...a} required value={end} onChange={setEnd} min={start} />}</Field>
           </div>
+          <PlanLockNote />
           <DialogActions>
             <Button variant="ghost" onClick={() => p.onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={locked}>
               Change
             </Button>
           </DialogActions>
@@ -306,6 +317,7 @@ export function DatesDialog({ routine, ...p }: OpenProps & { routine: Routine })
 
 /** Restarting = duplicating into a new draft: same entries (as they are now), new dates. */
 export function DuplicateDialog({ routine, onCreated, ...p }: OpenProps & { routine: Routine; onCreated: (id: string) => void }) {
+  const locked = usePlanLock() !== null;
   const repos = useRepos();
   const today = todayOf(useClock());
   const length = diffDays(routine.startDate, routine.endDate);
@@ -344,11 +356,12 @@ export function DuplicateDialog({ routine, onCreated, ...p }: OpenProps & { rout
             <Field label="Starts">{(a) => <DateField {...a} required value={start} onChange={setStart} />}</Field>
             <Field label="Ends">{(a) => <DateField {...a} required value={end} onChange={setEnd} min={start} />}</Field>
           </div>
+          <PlanLockNote />
           <DialogActions>
             <Button variant="ghost" onClick={() => p.onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={locked}>
               <CopyIcon />
               Duplicate
             </Button>
@@ -362,6 +375,7 @@ export function DuplicateDialog({ routine, onCreated, ...p }: OpenProps & { rout
 /* ── New protocol ─────────────────────────────────────────────────── */
 
 export function NewProtocolDialog({ open, onOpenChange, onCreated }: OpenProps & { onCreated: (id: string) => void }) {
+  const locked = usePlanLock() !== null;
   const repos = useRepos();
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string>();
@@ -389,11 +403,12 @@ export function NewProtocolDialog({ open, onOpenChange, onCreated }: OpenProps &
           <Field label="Title" error={error}>
             {(a) => <Input {...a} kind="title" autoFocus placeholder="Shower" value={title} onChange={(e) => setTitle(e.target.value)} />}
           </Field>
+          <PlanLockNote />
           <DialogActions>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={locked}>
               Create protocol
             </Button>
           </DialogActions>
@@ -429,6 +444,10 @@ function withStart(x: Slot, next: string): Slot {
  * published routine gets a new version from today on.
  */
 export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Routine; entry?: StoredEntry }) {
+  const locked = usePlanLock() !== null;
+  const settings = useSettings();
+  /** Without an account the reminder fields are hidden (and keep what they had). */
+  const reminders = hasAccount(useAccount());
   const repos = useRepos();
   const today = todayOf(useClock());
   const tagMap = useTagMap();
@@ -452,6 +471,8 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
   const [deadlineOpen, setDeadlineOpen] = useState(false);
   const [count, setCount] = useState("4");
   const [countDue, setCountDue] = useState("");
+  const [remindStart, setRemindStart] = useState(() => reminderDraft(undefined));
+  const [remindDue, setRemindDue] = useState(() => reminderDraft(undefined));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmRemove, setConfirmRemove] = useState(false);
 
@@ -492,6 +513,8 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
     setDeadlineOpen(per?.kind === "times" && per.times.some((t) => t.dueTime !== undefined));
     setCount(String(per?.kind === "count" ? per.count : 4));
     setCountDue(per?.kind === "count" ? (per.dueTime ?? "") : "");
+    setRemindStart(reminderDraft(v?.remindStart));
+    setRemindDue(reminderDraft(v?.remindDue));
     setErrors({});
     // Only when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -505,6 +528,10 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
       return monthBy === "day" ? { freq, interval: n, by: "day", day: Number(monthDay) } : { freq, interval: n, by: "weekday", n: nth, weekday: nthWeekday };
     return { freq, interval: n, month: yMonth, day: Number(yDay) };
   }
+
+  // Which moments its tasks have: a reminder field shows only for those.
+  const hasStart = perKind === "times" && slots.some((s) => s.startTime);
+  const hasDue = perKind === "times" ? deadlineOpen && slots.some((s) => s.dueTime) : countDue !== "";
 
   /** The form as a blueprint, or the first thing core can't read yet (a length, an end). */
   function build(): { b: EntryBlueprint } | { error: Record<string, string> } {
@@ -534,6 +561,12 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
       }
       perDay = { kind: "times", times };
     }
+    // A reminder whose field isn't on screen keeps what it had.
+    const last = entry?.versions[entry.versions.length - 1];
+    const start = hasStart ? readReminder(remindStart) : { setting: last?.remindStart };
+    const due = hasDue ? readReminder(remindDue) : { setting: last?.remindDue };
+    if ("error" in start) return { error: { remindStart: start.error } };
+    if ("error" in due) return { error: { remindDue: due.error } };
     return {
       b: {
         title,
@@ -541,6 +574,8 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
         tags: [],
         ...(minutes !== undefined ? { duration: minutes } : {}),
         ...(protocolId ? { protocolId } : {}),
+        ...(start.setting !== undefined ? { remindStart: start.setting } : {}),
+        ...(due.setting !== undefined ? { remindDue: due.setting } : {}),
         rule: rule(),
         perDay,
       },
@@ -818,6 +853,27 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
             </div>
           )}
 
+          {(hasStart || hasDue) &&
+            (reminders ? (
+              <div className="grid grid-cols-2 gap-3">
+                {hasStart && (
+                  <ReminderField moment="start" value={remindStart} onChange={setRemindStart} fallback={settings.beforeStart} error={errors.remindStart} />
+                )}
+                {hasDue && (
+                  <ReminderField
+                    moment="deadline"
+                    label="Deadline reminder"
+                    value={remindDue}
+                    onChange={setRemindDue}
+                    fallback={settings.beforeDue}
+                    error={errors.remindDue}
+                  />
+                )}
+              </div>
+            ) : (
+              <RemindersNeedAccount />
+            ))}
+
           <div className="flex flex-col gap-4 border-t border-ink-line-soft pt-4">
             <Field label="Tags">{(a) => <TagBox {...a} value={tags} onChange={setTags} known={[...tagMap.values()]} />}</Field>
             <Field label="Notes">{(a) => <Textarea {...a} className="min-h-[64px]" value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
@@ -841,9 +897,10 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
           )}
           {errors.form && <p className="m-0 font-ui text-[12px] text-error">{errors.form}</p>}
 
+          <PlanLockNote />
           <DialogActions>
             {entry && (
-              <Button variant="danger" className="mr-auto" onClick={() => (draft ? void remove() : setConfirmRemove(true))}>
+              <Button variant="danger" className="mr-auto" disabled={locked} onClick={() => (draft ? void remove() : setConfirmRemove(true))}>
                 <TrashIcon />
                 Remove entry
               </Button>
@@ -851,7 +908,7 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
             <Button variant="ghost" onClick={() => p.onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={locked}>
               {entry ? "Save entry" : "Add entry"}
             </Button>
           </DialogActions>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useUi } from "@/stores/ui";
+import { useSettings } from "./settings";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -9,7 +9,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
  * Re-renders every 15 s. Display only (title bar clock, sidebar, calendar now line).
  */
 export function useNow() {
-  const offset = useUi((s) => s.utcOffsetMinutes);
+  const { offset } = useSettings();
   const [ms, setMs] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setMs(Date.now()), 15_000);

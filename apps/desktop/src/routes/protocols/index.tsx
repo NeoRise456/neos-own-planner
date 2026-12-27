@@ -4,10 +4,12 @@ import { protocolStatus, sortByProtocolStatus, todayOf } from "@planner/core";
 import { useData, useLive } from "@planner/data/react";
 import { useClock } from "@/lib/clock";
 import { useRoutineModel } from "@/lib/data-hooks";
+import { usePlanLock } from "@/lib/plan-lock";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Loader } from "@/components/ui/bits";
 import { PlusIcon } from "@/components/ui/icons";
 import { NewProtocolDialog } from "@/components/app/dialogs";
+import { PlanLockNote } from "@/components/app/plan-lock";
 
 export const Route = createFileRoute("/protocols/")({ component: ProtocolsIndex });
 
@@ -19,6 +21,7 @@ function ProtocolsIndex() {
   const { routines, entries } = useRoutineModel();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const locked = usePlanLock() !== null;
   const first = useMemo(
     () => sortByProtocolStatus(protocols.map((p) => ({ protocol: p, status: protocolStatus(p.id, routines, entries, today) })))[0]?.protocol,
     [protocols, routines, entries, today],
@@ -41,12 +44,13 @@ function ProtocolsIndex() {
         title="No protocols yet"
         body="A protocol is a list of steps for doing something, like a shower or a gym warm-up. Tasks and routine entries can use one."
         actions={
-          <Button variant="primary" size="lg" onClick={() => setCreating(true)}>
+          <Button variant="primary" size="lg" disabled={locked} onClick={() => setCreating(true)}>
             <PlusIcon />
             New protocol
           </Button>
         }
       />
+      <PlanLockNote className="mx-auto w-fit" />
       <NewProtocolDialog open={creating} onOpenChange={setCreating} onCreated={(id) => navigate({ to: "/protocols/$protocolId", params: { protocolId: id } })} />
     </main>
   );

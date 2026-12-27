@@ -23,6 +23,7 @@ import { toast } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { toneHex, type Tone } from "@/lib/tones";
 import { FakeAccountPanel } from "@/components/app/fake-account-panel";
+import { ReminderField, reminderDraft } from "@/components/app/reminder-field";
 import { AccountRow, AccountSettings } from "@/components/app/account";
 
 export const Route = createFileRoute("/components")({ component: ComponentSheet });
@@ -44,6 +45,8 @@ function ComponentSheet() {
   const [time, setTime] = useState("18:30");
   const [ends, setEnds] = useState("");
   const [noTime, setNoTime] = useState("");
+  const [remind, setRemind] = useState(() => reminderDraft(undefined));
+  const [remindDue, setRemindDue] = useState(() => reminderDraft(45));
   const [shelf, setShelf] = useState(0);
   const [rowStates, setRowStates] = useState<VisualState[]>(["done", "todo", "missed", "cancelled"]);
 
@@ -164,6 +167,13 @@ function ComponentSheet() {
             </Field>
             <Field label="Ends (required)">{(a) => <DateField {...a} required value={ends} onChange={setEnds} min={day || undefined} placeholder="Pick a day" />}</Field>
             <Field label="Empty">{(a) => <TimeField {...a} value={noTime} onChange={setNoTime} />}</Field>
+          </div>
+        </Sec>
+
+        <Sec label="Reminders" width={414}>
+          <div className="grid grid-cols-2 gap-3">
+            <ReminderField moment="start" value={remind} onChange={setRemind} fallback={10} />
+            <ReminderField moment="deadline" label="Deadline reminder" value={remindDue} onChange={setRemindDue} fallback={30} />
           </div>
         </Sec>
 

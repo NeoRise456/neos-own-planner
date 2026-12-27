@@ -8,6 +8,8 @@ import { appDataDir } from "@tauri-apps/api/path";
 import { createRepositories, fillStateAt, schema } from "@planner/data";
 import type { DataContextValue } from "@planner/data/react";
 import { currentClock } from "./clock";
+import { currentSyncStatus } from "./plan-lock";
+import { followSettings } from "./settings";
 
 /**
  * VITE_DB_FILE=planner-test.db pnpm dev → a throwaway database for trying things. It also works
@@ -25,7 +27,9 @@ export async function openData(): Promise<DataContextValue> {
     const db = new PowerSyncTauriDatabase({ schema, database: { dbFilename: DB_FILE, dbLocationAsync: appDataDir } });
     await db.init();
     await fillStateAt(db);
-    return { db, repos: createRepositories(db, { clock: currentClock }) };
+    const repos = createRepositories(db, { clock: currentClock, syncStatus: currentSyncStatus });
+    await followSettings(db, repos);
+    return { db, repos };
   } catch (e) {
     console.error("Opening the database failed", e);
     return { db: null, repos: null, unavailable: `The database didn't open: ${e instanceof Error ? e.message : String(e)}` };

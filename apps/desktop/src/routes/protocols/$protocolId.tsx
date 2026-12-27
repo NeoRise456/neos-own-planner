@@ -5,6 +5,7 @@ import { useData, useLive } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import { useClock } from "@/lib/clock";
 import { act, useProtocolMap, useRoutineModel } from "@/lib/data-hooks";
+import { usePlanLock } from "@/lib/plan-lock";
 import { type Tone, toneHex } from "@/lib/tones";
 import { Chip, Label, Loader } from "@/components/ui/bits";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { CloseIcon, TrashIcon } from "@/components/ui/icons";
 import { ToneMark } from "@/components/ui/task-visuals";
 import { toast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/app/dialogs";
+import { PlanLockNote } from "@/components/app/plan-lock";
 
 export const Route = createFileRoute("/protocols/$protocolId")({ component: ProtocolPage });
 
@@ -20,6 +22,7 @@ export const Route = createFileRoute("/protocols/$protocolId")({ component: Prot
  * Protocol — screens/40-protocols, on real data. Steps are plain strings: click one to
  * edit it, hover it to remove it (with Undo). Status active / unused / past comes from the
  * routines (@planner/core `protocolUsage`); only an unused one can be deleted.
+ * Signed in and not connected it's read-only, with one line why.
  */
 function ProtocolPage() {
   const { protocolId } = Route.useParams();
@@ -32,6 +35,7 @@ function ProtocolPage() {
   const { data: oneOffs } = useLive(repos ? repos.protocols.oneOffUses(protocolId) : null);
   const [draft, setDraft] = useState("");
   const [delOpen, setDelOpen] = useState(false);
+  const locked = usePlanLock() !== null;
   const usage = useMemo(() => protocolUsage(protocolId, routines, entries, today), [protocolId, routines, entries, today]);
   const routineById = useMemo(() => new Map(routines.map((r) => [r.id, r])), [routines]);
 
@@ -63,7 +67,7 @@ function ProtocolPage() {
             <ToneMark tone={lit ?? "stone"} filled={usage.status === "active"} dim={usage.status === "past"} size={16} />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <TitleInput key={protocol.title} title={protocol.title} onSave={(t) => void act(repos.protocols.rename(protocol.id, t))} />
+            <TitleInput key={protocol.title} locked={locked} title={protocol.title} onSave={(t) => void act(repos.protocols.rename(protocol.id, t))} />
             {usage.active.length > 0 && <Uses label="Used by" uses={usage.active} routines={routineById} />}
             {usage.drafts.length > 0 && <Uses label="In drafts" uses={usage.drafts} routines={routineById} dim />}
             {usage.past.length > 0 && <Uses label="Used before by" uses={usage.past} routines={routineById} dim />}
@@ -74,6 +78,8 @@ function ProtocolPage() {
             )}
           </div>
         </div>
+
+        <PlanLockNote className="mt-6" />
 
         <div className="mt-[34px] flex items-center justify-between border-b border-ink-line-soft pb-1.5">
           <Label as="h2">Steps</Label>
@@ -89,16 +95,20 @@ function ProtocolPage() {
               className="group grid min-h-11 grid-cols-[34px_1fr_28px] items-center gap-2.5 rounded-btn border-b border-ink-line-faint px-1 hover:bg-ink-raised"
             >
               <span className="font-ui text-[11px] text-fg-label tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-              <StepText text={s} onSave={(t) => void act(repos.protocols.editStep(protocol.id, i, t))} />
+              <StepText locked={locked} text={s} onSave={(t) => void act(repos.protocols.editStep(protocol.id, i, t))} />
               <button
                 type="button"
+                disabled={locked}
                 aria-label={`Remove step ${i + 1}`}
                 onClick={() =>
                   void act(repos.protocols.removeStep(protocol.id, i), () =>
                     toast("Step removed.", { action: { label: "Undo", onClick: () => void act(repos.protocols.addStep(protocol.id, s, i)) } }),
                   )
                 }
-                className="inline-flex size-7 items-center justify-center rounded-btn text-fg-placeholder opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 hover:bg-ink-fill hover:text-danger focus-visible:opacity-100"
+                className={cn(
+                  "inline-flex size-7 items-center justify-center rounded-btn text-fg-placeholder opacity-0 transition-opacity duration-[120ms]",
+                  !locked && "group-hover:opacity-100 hover:bg-ink-fill hover:text-danger focus-visible:opacity-100",
+                )}
               >
                 <CloseIcon size={10} />
               </button>
@@ -107,6 +117,7 @@ function ProtocolPage() {
         </ol>
 
         <QuickAdd
+          disabled={locked}
           className="mt-4 min-[1280px]:max-w-[490px]"
           placeholder="Add a step"
           value={draft}
@@ -120,7 +131,7 @@ function ProtocolPage() {
         {/* Delete — only unused ones (SYSTEMS.md "Deleting a protocol"). */}
         <div className="mt-10 flex flex-wrap items-center gap-3 border-t border-ink-line-soft pt-5">
           {usage.status === "unused" ? (
-            <Button size="lg" variant="danger" className="ml-auto" onClick={() => setDelOpen(true)}>
+            <Button size="lg" variant="danger" className="ml-auto" disabled={locked} onClick={() => setDelOpen(true)}>
               <TrashIcon />
               Delete protocol
             </Button>
@@ -156,25 +167,26 @@ const STATUS_CHIP: Record<ProtocolStatus, string> = {
 };
 
 /** The protocol's title, editable in place (Enter or leaving saves, Escape puts it back). */
-function TitleInput({ title, onSave }: { title: string; onSave: (t: string) => void }) {
+function TitleInput({ title, locked, onSave }: { title: string; locked: boolean; onSave: (t: string) => void }) {
   const [value, setValue] = useState(title);
   useEffect(() => setValue(title), [title]);
   const save = () => (value.trim() && value.trim() !== title ? onSave(value) : setValue(title));
   return (
     <input
       aria-label="Protocol title"
-      title="Click to rename"
+      title={locked ? undefined : "Click to rename"}
+      readOnly={locked}
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onBlur={save}
       onKeyDown={(e) => blurOn(e, () => setValue(title))}
-      className={cn(inputBase, "read -ml-2.5 h-auto border-transparent bg-transparent py-0.5 text-[34px] leading-[38px] font-extrabold tracking-[-.02em] text-fg-white hover:border-ink-line")}
+      className={cn(inputBase, "read -ml-2.5 h-auto border-transparent bg-transparent py-0.5 text-[34px] leading-[38px] font-extrabold tracking-[-.02em] text-fg-white", !locked && "hover:border-ink-line")}
     />
   );
 }
 
 /** A step: plain text until clicked, then an input (Enter saves, Escape cancels). */
-function StepText({ text, onSave }: { text: string; onSave: (t: string) => void }) {
+function StepText({ text, locked, onSave }: { text: string; locked: boolean; onSave: (t: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(text);
   if (!editing)
@@ -185,7 +197,8 @@ function StepText({ text, onSave }: { text: string; onSave: (t: string) => void 
           setValue(text);
           setEditing(true);
         }}
-        className="read cursor-text py-2.5 text-left text-[15px] leading-[21px] text-fg"
+        disabled={locked}
+        className="read py-2.5 enabled:cursor-text text-left text-[15px] leading-[21px] text-fg"
       >
         {text}
       </button>

@@ -6,7 +6,11 @@ import { useRepos } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import { toneHex } from "@/lib/tones";
 import { currentClock, useClock } from "@/lib/clock";
+import { useAccount } from "@/lib/account";
 import { act, useProtocolMap } from "@/lib/data-hooks";
+import { hasAccount } from "@/lib/plan-lock";
+import { reminderLines } from "@/lib/reminder-view";
+import { useSettings } from "@/lib/settings";
 import { type Palette, panelLine, toneOf, visualState, type TaskView } from "@/lib/task-view";
 import { useUi } from "@/stores/ui";
 import { Button, RoundButton } from "@/components/ui/button";
@@ -222,6 +226,8 @@ export function TaskPanel({ task, palette }: { task: Task; palette: Palette }) {
   const [edit, setEdit] = useState(false);
   const [move, setMove] = useState(false);
   const state = visualState(task, clock);
+  const settings = useSettings();
+  const reminders = hasAccount(useAccount()) ? reminderLines(task, settings, clock) : [];
   const repos = useRepos();
   const taskTags = task.tags.map((id) => tags.get(id)).filter((t): t is Tag => t !== undefined);
 
@@ -249,6 +255,11 @@ export function TaskPanel({ task, palette }: { task: Task; palette: Palette }) {
                 {task.title}
               </h2>
               <span className="meta text-fg-label">{panelLine(task, clock)}</span>
+              {reminders.map((line) => (
+                <span key={line} className="meta leading-[15px] whitespace-normal text-fg-label">
+                  {line}
+                </span>
+              ))}
             </div>
             <RoundButton label="Close" onClick={close}>
               <CloseIcon />

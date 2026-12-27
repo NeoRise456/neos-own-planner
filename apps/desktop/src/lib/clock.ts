@@ -4,14 +4,14 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { type Clock, clockAt } from "@planner/core";
-import { useUi } from "@/stores/ui";
+import { currentSettings, useSettings } from "./settings";
 
 /** For actions (tick, cancel…): read at the moment they run. */
-export const currentClock = (): Clock => clockAt(Date.now(), useUi.getState().utcOffsetMinutes);
+export const currentClock = (): Clock => clockAt(Date.now(), currentSettings().offset);
 
 /** For rendering: a new Clock each minute (so tasks turn missed on time) or when the zone changes. */
 export function useClock(): Clock {
-  const offset = useUi((s) => s.utcOffsetMinutes);
+  const { offset } = useSettings();
   const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000));
   useEffect(() => {
     const id = window.setInterval(() => setMinute(Math.floor(Date.now() / 60_000)), 5_000);
