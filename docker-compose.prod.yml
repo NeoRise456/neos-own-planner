@@ -50,7 +50,7 @@ services:
   # ── Stage 2 (step 7.5): uncomment once the app's tables, the publication and the
   #    powersync.yaml File Mount exist (docs/SERVER-SETUP.md §5, §6.2) ─────────────────
   # powersync:
-  #   image: journeyapps/powersync-service:1.x.y   # pin an exact version, never `latest`
+  #   image: journeyapps/powersync-service:1.32.4  # an exact version, never `latest`
   #   restart: unless-stopped
   #   command: ["start", "-r", "unified"]          # API + replication in one process
   #   depends_on:
@@ -62,6 +62,9 @@ services:
   #     POWERSYNC_CONFIG_PATH: /config/powersync.yaml
   #     PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@postgres:5432/planner
   #     PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@postgres:5432/powersync_storage
+  #     PS_JWKS_URI: http://api:3000/api/auth/jwks   # see the ⚠️ in docs/SERVER-SETUP.md §5.2
+  #     PS_AUDIENCE: ${POWERSYNC_AUDIENCE}           # the same value the API signs with
+  #     PS_ADMIN_TOKEN: ${POWERSYNC_ADMIN_TOKEN}     # diagnostics API
   #   volumes:
   #     - ../files/powersync.yaml:/config/powersync.yaml:ro   # Dokploy File Mount
   #   expose:

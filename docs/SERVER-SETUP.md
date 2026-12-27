@@ -9,13 +9,12 @@ Architecture and decisions: PLAN.md §7 and §7a. Account edge cases: EDGE-CASES
 - ✅ **checked** against the current Dokploy / PowerSync / Better Auth docs (Context7, 2026-12-17)
   or against our own code in `apps/server`.
 - ⚠️ **assumption**: reasonable, not confirmed. Check it on the first deploy.
-- ⏳ **pending 7.5** (or 7.3): not in the repo yet. The content shown is a proposal.
+- ⏳ **pending**: not done yet.
 
-**What exists today:** `apps/server` (7.4 server side: Hono + Better Auth, `Dockerfile`,
-`migrate`, `user:create`, `user:password`, `user:signout`, `/health`) and the production compose
-file `docker-compose.prod.yml` at the repo root (stage 1 active, PowerSync commented out).
-**What doesn't:** the app's tables in Postgres, `/api/upload`, the PowerSync config, the reminder
-scheduler. So the setup goes in **two stages**:
+**What exists today:** `apps/server` (the server side of 7.4 and 7.5: accounts, the app's tables,
+`/api/upload`, the PowerSync config) and the production compose file `docker-compose.prod.yml` at
+the repo root (stage 1 active, PowerSync commented out). **What doesn't:** the desktop app's side
+of sync and the reminder scheduler (7.6). The setup goes in **two stages**:
 
 | Stage | When | What goes live |
 |---|---|---|
@@ -163,7 +162,7 @@ services:
 
   # ── Stage 2 (7.5) ───────────────────────────────────────────────
   # powersync:
-  #   image: journeyapps/powersync-service:1.x.y   # pin an exact version, never `latest`
+  #   image: journeyapps/powersync-service:1.32.4  # an exact version, never `latest`
   #   restart: unless-stopped
   #   command: ["start", "-r", "unified"]          # API + replication in one process
   #   depends_on:
@@ -175,6 +174,9 @@ services:
   #     POWERSYNC_CONFIG_PATH: /config/powersync.yaml
   #     PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@postgres:5432/planner
   #     PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@postgres:5432/powersync_storage
+  #     PS_JWKS_URI: http://api:3000/api/auth/jwks   # see the ⚠️ in docs/SERVER-SETUP.md §5.2
+  #     PS_AUDIENCE: ${POWERSYNC_AUDIENCE}           # the same value the API signs with
+  #     PS_ADMIN_TOKEN: ${POWERSYNC_ADMIN_TOKEN}     # diagnostics API
   #   volumes:
   #     - ../files/powersync.yaml:/config/powersync.yaml:ro   # Dokploy File Mount (§5)
   #   expose:
@@ -201,9 +203,8 @@ Notes:
   scratch, which is quick for one person's planner. Lower it if the VPS disk is small.
 - ⚠️ `build.context: .` assumes Dokploy runs compose from the repo root (where this file is).
   Check it with **Preview Compose** and the first build log.
-- ⏳ The API image today copies only `apps/server`. When the API starts using `@planner/core`
-  (7.5: `resolveUpload`, 7.6: reminders), the `Dockerfile` must also copy `packages/core` and
-  install with `--filter server...`.
+- ✅ The API image copies `packages/core` and `packages/data` too (the upload rules live there) and
+  installs with `--filter server...`.
 - ✅ Dokploy: files from the repo can't be mounted with `./…` paths (each deploy re-clones the
   repo and the mounts go empty). Config files go in **Advanced → Mounts → File Mount** and are
   mounted from `../files/…`. That's why the PowerSync config is a File Mount.
@@ -228,12 +229,12 @@ connection URLs (`DATABASE_URL`, `PS_SOURCE_URI`), where `/`, `+`, `@` or `=` wo
 | `SIGN_IN_PER_MINUTE` | api | `5` (default) | Login tries per IP per minute |
 | `POWERSYNC_REPL_PASSWORD` | powersync (stage 2) | random | Password of `powersync_role` |
 | `POWERSYNC_STORAGE_PASSWORD` | powersync (stage 2) | random | Password of `powersync_storage_user` |
+| `POWERSYNC_ADMIN_TOKEN` | powersync (stage 2) | random | Opens PowerSync's diagnostics API (§7.2). Only in Dokploy's Environment |
 
 `PORT` is fixed to 3000 in the compose file. ✅ PowerSync's `!env` tag only substitutes variables
-whose names start with `PS_`, which is why the compose file passes `PS_SOURCE_URI` and
-`PS_STORAGE_URI` to it.
+whose names start with `PS_`, which is why the compose file passes everything to it as `PS_…`.
 
-## 5. PowerSync (stage 2) ⏳ pending 7.5
+## 5. PowerSync (stage 2)
 
 ### 5.1 How it checks the app's JWT ✅
 
@@ -251,15 +252,20 @@ whose names start with `PS_`, which is why the compose file passes `PS_SOURCE_UR
 Writes never go through PowerSync: the app uploads its queue to the API's `/api/upload` (7.5),
 which stamps `owner_id` from the session and applies the rules (PLAN.md §7 "Write policy").
 
-### 5.2 The config file ⏳ (repo copy: `apps/server/powersync/powersync.yaml`; live copy: Dokploy File Mount `powersync.yaml`)
+### 5.2 The config file (`apps/server/powersync/powersync.yaml`)
+
+The Dokploy File Mount `powersync.yaml` is an **exact copy** of this file: what differs between
+machines, and every secret, comes from the `PS_…` variables in the compose file.
 
 ```yaml
-# PowerSync Service config for NeoPlanner (PLAN.md §7). Secrets come from PS_* variables.
+# PowerSync Service config (docs/PLAN.md §7, docs/SERVER-SETUP.md §5). It only sends rows
+# down to devices; uploads go through the API (/api/upload). Everything that differs between
+# machines comes from the environment: `!env` only reads variables that start with PS_.
 replication:
   connections:
     - type: postgresql
       uri: !env PS_SOURCE_URI
-      sslmode: disable          # only on Docker's internal network, never over the internet
+      sslmode: disable # only on Docker's internal network
 
 storage:
   type: postgresql
@@ -268,6 +274,8 @@ storage:
 
 port: 8080
 
+# A device gets its own account's rows and nothing else: auth.user_id() is the `sub` of the
+# JWT the API signed. A new synced table goes here, in the publication and in its grants.
 sync_config:
   content: |
     config:
@@ -284,14 +292,14 @@ sync_config:
           - SELECT * FROM settings WHERE owner_id = auth.user_id()
 
 client_auth:
-  jwks_uri: http://api:3000/api/auth/jwks
-  audience: ['https://sync.planner.neomaticlabs.com']   # = POWERSYNC_AUDIENCE
+  jwks_uri: !env PS_JWKS_URI # the API's /api/auth/jwks, over the internal network
+  audience:
+    - !env PS_AUDIENCE # exactly the API's POWERSYNC_AUDIENCE
 
-# Diagnostics API (POST /api/admin/v1/diagnostics). Write the real token only in the
-# Dokploy File Mount, never in the repo copy.
+# Diagnostics API (POST /api/admin/v1/diagnostics): replication state and errors.
 api:
   tokens:
-    - REPLACE_WITH_A_RANDOM_TOKEN
+    - !env PS_ADMIN_TOKEN
 
 telemetry:
   disable_telemetry_sharing: true
@@ -305,12 +313,13 @@ system:
 - ✅ Format (`replication`, `storage`, `sync_config`, `client_auth.jwks_uri` / `audience`,
   `api.tokens`, `telemetry`), `config: edition: 3`, `auto_subscribe` inside each stream, several
   `queries` in one stream, `auth.user_id()` = the JWT `sub`.
-- ⚠️ `http://api:3000` assumes the compose service name `api` resolves inside the isolated
-  network (normal Docker Compose behaviour). PowerSync has a `block_local_jwks` option; if it
-  refuses the internal address, set `client_auth.block_local_jwks: false` or point `jwks_uri` at
+- ⚠️ `PS_JWKS_URI: http://api:3000/…` assumes the compose service name `api` resolves inside the
+  isolated network (normal Docker Compose behaviour). **Not tried in Dokploy yet.** Locally,
+  PowerSync 1.32.4 accepted `http://host.docker.internal:…` (the dev compose) and, on 2026-12-26,
+  `http://api:3000` with this compose file. If it refuses the internal address, set
+  `client_auth.block_local_jwks: false` or point `PS_JWKS_URI` at
   `https://api.planner.neomaticlabs.com/api/auth/jwks`.
-- ⏳ The table list depends on 7.2/7.5 (`settings` doesn't exist yet). Every table listed here
-  must also be in the publication (§6.2).
+- Every table listed here must also be in the publication and its grants (§6.2).
 - After changing the File Mount, **redeploy** the compose so PowerSync restarts with the new
   config. A changed sync config makes PowerSync process the data again, while the old config
   keeps serving until that's done ✅.
@@ -322,7 +331,7 @@ system:
 1. **DNS** records from §1.
 2. **Dokploy:** the compose app from §3.1 with the stage-1 file and the stage-1 variables from §4.
    **Deploy.** The `api` container will fail and restart until step 3 is done: the role it
-   connects as doesn't exist yet.
+   connects as doesn't exist yet (the log says `password authentication failed for user "planner_api"`).
 3. **Create the API's database role.** Dokploy → the compose → service `postgres` →
    **Terminal** ⚠️ (or `docker exec -it <postgres container> sh` over SSH), then
    `psql -U postgres -d planner`:
@@ -331,10 +340,12 @@ system:
    ALTER DATABASE planner OWNER TO planner_api;
    ```
    In Postgres 15+ the `public` schema belongs to the database owner, so `planner_api` can create
-   tables there (Better Auth's and, in 7.5, the app's).
+   tables there: Better Auth's and the app's ✅ (this order rehearsed locally with this compose
+   file, 2026-12-26).
 4. **Restart `api`** (or redeploy). On start it runs `migrate` (Better Auth's tables: `user`,
-   `session`, `account`, `verification`, `jwks`, `rateLimit`), then the server ✅ (`Dockerfile`).
-   The log shows `create table …` the first time.
+   `session`, `account`, `verification`, `jwks`, `rateLimit`; then the app's, from
+   `apps/server/migrations/`), then the server ✅ (`Dockerfile`). The first time, the log shows
+   `create table …` and `ran 001_synced_tables.sql`; after that, `tables up to date`.
 5. **Domain** `api.planner.neomaticlabs.com` → service `api`, port 3000, HTTPS, Let's Encrypt.
    Redeploy. Give Traefik about 10 seconds to get the certificate ✅.
 6. **Your account.** Dokploy → service `api` → Terminal:
@@ -348,11 +359,12 @@ system:
    the account out everywhere and keeps the password.
 7. Run the stage-1 checks in §8.
 
-### 6.2 Stage 2 — sync ⏳ pending 7.5
+### 6.2 Stage 2 — sync
 
-1. **The app's tables.** The 7.5 migration creates `tasks`, `tags`, `routines`,
-   `routine_entries`, `protocols`, `settings` (each with `owner_id` → user and its single-row
-   checks; no foreign keys between synced tables, EDGE-CASES.md "Decided").
+Rehearsed locally on 2026-12-26 (this SQL, this compose file, two accounts); not on the VPS yet.
+
+1. **The app's tables:** nothing to do, the API makes them on start (§6.1, step 4). Check with `\dt`
+   that `tasks`, `tags`, `routines`, `routine_entries`, `protocols` and `settings` are there.
 2. **PowerSync's roles, publication and storage database** (`psql -U postgres -d planner`):
    ```sql
    -- Reads changes; may only SELECT the app's tables (never Better Auth's).
@@ -371,9 +383,9 @@ system:
    ✅ (PowerSync source and storage setup). There's no `FOR ALL TABLES` and no default
    privileges on purpose, so a **new synced table** later needs
    `ALTER PUBLICATION powersync ADD TABLE …;` and `GRANT SELECT ON … TO powersync_role;`.
-3. **File Mount** `powersync.yaml` (§5.2, with a real diagnostics token).
-4. Uncomment the `powersync` service in the compose file (pin the version), add the two stage-2
-   variables, **deploy**.
+3. **File Mount** `powersync.yaml`: paste `apps/server/powersync/powersync.yaml` as it is (§5.2).
+4. Uncomment the `powersync` service in the compose file, add the three stage-2 variables (§4),
+   **deploy**.
 5. **Domain** `sync.planner.neomaticlabs.com` → service `powersync`, port 8080, HTTPS, Let's
    Encrypt. Redeploy.
 6. Run the stage-2 checks in §8.
@@ -418,7 +430,7 @@ system:
 - **Disk:** Dokploy's Docker cleanup keeps old images from filling the disk; with
   `max_slot_wal_keep_size` a stopped PowerSync can't either.
 - Stage 2: PowerSync's diagnostics endpoint shows replication state and errors ✅:
-  `curl -X POST https://sync.planner.neomaticlabs.com/api/admin/v1/diagnostics -H "Authorization: Bearer <diagnostics token>"`.
+  `curl -X POST https://sync.planner.neomaticlabs.com/api/admin/v1/diagnostics -H "Authorization: Bearer <POWERSYNC_ADMIN_TOKEN>" -H "content-type: application/json" -d "{}"`.
 
 ### 7.3 Updates
 
@@ -453,7 +465,7 @@ From your PC (PowerShell: use `curl.exe`, not the `curl` alias). Replace `<…>`
 | Login limit | 6 sign-ins with a wrong password within a minute | the 6th gets `429`. Then a sign-in from **another network** (phone hotspot) still works: the limit counts per visitor, not for everyone (this confirms `TRUSTED_PROXIES` can stay empty) |
 | Sign out | `curl.exe -i -X POST https://api.planner.neomaticlabs.com/api/auth/sign-out -H "authorization: Bearer <session token>"`, then the JWT command again | the JWT command now gets `401` |
 
-**Stage 2** ⏳
+**Stage 2**
 
 | Check | How | Expected |
 |---|---|---|
