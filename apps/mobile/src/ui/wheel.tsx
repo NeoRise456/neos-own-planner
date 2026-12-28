@@ -15,7 +15,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { color, text } from "@/theme";
 
-export const WHEEL_ROW = 44;
+export const WHEEL_ROW = 40;
 /** Rows on each side of the middle one. */
 const AROUND = 2;
 export const WHEEL_HEIGHT = (AROUND * 2 + 1) * WHEEL_ROW;
