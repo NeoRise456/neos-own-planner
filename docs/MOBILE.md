@@ -185,6 +185,8 @@ Branches merge into **`phase-8-mobile`**, never straight into `main`. Nothing is
 
 ## Risks and edge cases
 
+How a person uses the phone (taps, keyboard, calls, midnight, lost phone…): [EDGE-CASES-MOBILE.md](EDGE-CASES-MOBILE.md), not approved yet.
+
 | Case | Answer |
 |---|---|
 | ColorOS closes apps and holds back notifications | Notifications Android draws itself, without waking the app; a guide to allow auto-launch and lift the battery limit. Measured in 8.6 |
