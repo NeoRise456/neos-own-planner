@@ -39,7 +39,7 @@ function Protocols({ value, onPick }: { value: string; onPick: (id: string) => v
         {rows.map((row) => (
           <Row key={row.protocol.id} title={row.protocol.title} note={protocolNote(row)} selected={row.protocol.id === value} onPress={() => pick(row.protocol.id)} />
         ))}
-        {rows.length === 0 && <Text style={[text.meta, styles.none]}>{query.trim() ? `No protocol matches “${query.trim()}”.` : "No protocols yet. They're made on the PC."}</Text>}
+        {rows.length === 0 && <Text style={[text.meta, styles.none]}>{query.trim() ? `No protocol matches “${query.trim()}”.` : "No protocols yet. They're made in Protocols."}</Text>}
       </View>
     </View>
   );
