@@ -296,6 +296,9 @@ async fn whole_states(db: &PowerSyncDatabase, changes: &mut [CrudEntry]) -> Resu
             for column in TASK_STATE {
                 data.entry(column).or_insert(Value::Null);
             }
+        } else {
+            // Its deletion comes next: half a state would only be refused, and shown as lost work.
+            data.retain(|column, _| !TASK_STATE.contains(&column.as_str()));
         }
     }
     Ok(())
@@ -690,7 +693,7 @@ mod tests {
             );
             assert_eq!(
                 sent(&changes, "gone")[1..],
-                [json!(["PATCH", { "done_at": "08:00", "logged_at": "08:00", "state_at": "08:00" }]), json!(["DELETE", null])]
+                [json!(["PATCH", {}]), json!(["DELETE", null])]
             );
             assert_eq!(
                 sent(&changes, "new"),
