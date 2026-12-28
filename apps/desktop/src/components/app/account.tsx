@@ -11,8 +11,20 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { create } from "zustand";
 import { useNavigate } from "@tanstack/react-router";
 import { useData } from "@planner/data/react";
-import { clockAt, momentLocal, nowMoment, splitDateTime, todayOf } from "@planner/core";
-import { type AccountState, type SignInResult, type SyncState, useAccount, useSettings } from "@planner/app";
+import {
+  type AccountState,
+  accountLine,
+  longStatus,
+  plural,
+  removeDataText,
+  shortStatus,
+  signInError,
+  signOutBlockedText,
+  signOutPendingText,
+  signOutStep,
+  useAccount,
+  useTimeLabel,
+} from "@planner/app";
 import { account } from "@/lib/account";
 import { cn } from "@/lib/cn";
 import { startupLocked, turnOffStartup, useStartup } from "@/lib/startup";
@@ -29,58 +41,6 @@ import { TitleBar } from "./title-bar";
 export const useAccountUi = create<{ dialog: "sign-in" | "sign-out" | null; open: (d: "sign-in" | "sign-out") => void; close: () => void }>(
   (set) => ({ dialog: null, open: (dialog) => set({ dialog }), close: () => set({ dialog: null }) }),
 );
-
-// ── Words ────────────────────────────────────────────────────────────────
-
-/** "14:02", or "Mon 14:02" on another day, in the time zone from Settings. */
-function useTimeLabel() {
-  const { offset } = useSettings();
-  return (iso: string) => {
-    const then = clockAt(Date.parse(iso), offset);
-    const { date, time } = splitDateTime(momentLocal(nowMoment(then)));
-    if (date === todayOf(clockAt(Date.now(), offset))) return time;
-    const day = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-    return `${day} ${time}`;
-  };
-}
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
-
-/** The short mark next to the name in the sidebar; "" when all is well. */
-function shortStatus(s: AccountState): string {
-  switch (s.status) {
-    case "signed-in": {
-      const { sync } = s;
-      if (sync.firstDownload !== "done") return "Syncing";
-      if (sync.connection === "offline") return "Not connected";
-      if (sync.connection === "connecting") return "Connecting";
-      if (sync.pending > 0) return `Catching up · ${sync.pending}`;
-      if (!sync.caughtUp) return "Catching up";
-      if (sync.rejected.length > 0) return `${sync.rejected.length} refused`;
-      return "";
-    }
-    case "expired":
-      return "Session ended";
-    case "signing-out":
-      return "Signing out";
-    case "confirm-upload":
-      return "Waiting";
-    default:
-      return "";
-  }
-}
-
-/** One plain sentence about the connection, for tooltips and Settings. */
-function longStatus(sync: SyncState, time: (iso: string) => string): string {
-  const last = sync.lastSyncedAt ? ` Last synced ${time(sync.lastSyncedAt)}.` : "";
-  if (sync.firstDownload !== "done") return "Getting your account from the server.";
-  if (sync.connection === "offline")
-    return `Not connected. Tasks work as always and upload when the connection is back; routines and protocols can't be edited, and no reminders arrive.${last}`;
-  if (sync.connection === "connecting") return `Connecting to the server.${last}`;
-  if (sync.pending > 0) return `Uploading ${plural(sync.pending, "change")}.`;
-  if (!sync.caughtUp) return "Getting the latest changes from the server.";
-  return sync.lastSyncedAt ? `Synced · ${time(sync.lastSyncedAt)}` : "Synced";
-}
 
 const OFFLINE_HINT = "Not connected: tasks work as always; routines and protocols can't be edited and no reminders arrive.";
 
@@ -112,7 +72,7 @@ export function AccountRow() {
   }
 
   const mark = shortStatus(state);
-  const tip = state.status === "signed-in" ? longStatus(state.sync, time) : state.status === "expired" ? "Your session ended. Sign in again to sync and get reminders." : mark;
+  const tip = state.status === "signed-in" ? longStatus(state.sync, time, "PC") : state.status === "expired" ? "Your session ended. Sign in again to sync and get reminders." : mark;
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -126,7 +86,7 @@ export function AccountRow() {
         <div className="flex flex-col gap-1 px-2.5 pt-2 pb-2.5">
           <span className="read text-[15px] font-extrabold text-fg-white">{state.user.username}</span>
           <span className="font-ui text-[11px] leading-[15px] text-fg-label">
-            {state.status === "signed-in" ? (state.sync.connection === "offline" ? OFFLINE_HINT : longStatus(state.sync, time)) : tip}
+            {state.status === "signed-in" ? (state.sync.connection === "offline" ? OFFLINE_HINT : longStatus(state.sync, time, "PC")) : tip}
           </span>
         </div>
         <MenuSeparator />
@@ -169,21 +129,6 @@ export function AccountLayer() {
 }
 
 // ── Sign in ──────────────────────────────────────────────────────────────
-
-function errorText(r: Exclude<SignInResult, { ok: true }>): string {
-  switch (r.reason) {
-    case "wrong-credentials":
-      return "Wrong username or password.";
-    case "rate-limited":
-      return `Too many tries. Try again in ${r.retryAfterSeconds} s.`;
-    case "unreachable":
-      return "Can't reach the server. Check your connection and try again.";
-    case "other-account":
-      return `This PC holds ${r.owner}'s data. Sign in as ${r.owner}, or remove that data first.`;
-    default:
-      return r.message ?? "Something went wrong. Try again.";
-  }
-}
 
 /**
  * Sign in, as a dialog over the app (there's no sign-in wall: without an account the app
@@ -283,7 +228,7 @@ function useSignIn() {
     const r = await account.signIn(username, password);
     if (r.ok) return;
     if (r.reason === "rate-limited") setBlockedUntil(Date.now() + r.retryAfterSeconds * 1000);
-    setError(errorText(r));
+    setError(signInError(r, "PC"));
   }
   const errorNow = wait > 0 && error?.startsWith("Too many") ? `Too many tries. Try again in ${wait} s.` : error;
   return { submit, error: errorNow, busy, blocked: wait > 0 };
@@ -373,9 +318,7 @@ function ContinueAs() {
     return (
       <DialogContent title="Use another account?" description={`This PC holds ${name}'s data.`} width={420}>
         <p className="m-0 font-ui text-[12px] leading-[18px] text-fg-secondary">
-          {pending > 0
-            ? `${plural(pending, "change")} from ${name} ${pending === 1 ? "hasn't" : "haven't"} reached the server. Sign in as ${name} to upload ${pending === 1 ? "it" : "them"} first, or remove ${name}'s data from this PC and lose ${pending === 1 ? "it" : "them"}.`
-            : `${name}'s data will be removed from this PC. It's safe on the server; signing in as ${name} again brings it back.`}
+          {removeDataText(name, pending, "PC")}
         </p>
         <DialogActions>
           <Button variant="ghost" size="lg" onClick={() => setSwitching(false)}>
@@ -632,7 +575,7 @@ function SignOutDialog() {
         <DialogContent title="Signing out" description={`Signed in as ${name}.`} width={420}>
           <ol className="m-0 flex list-none flex-col gap-3 p-0">
             <Step
-              state={stepState(state, "uploading")}
+              state={signOutStep(state, "uploading")}
               label={
                 started.forced
                   ? "Skip the changes not uploaded"
@@ -642,14 +585,14 @@ function SignOutDialog() {
               }
               detail={state.status === "signing-out" && state.step === "uploading" ? `${state.pending} left` : ""}
             />
-            <Step state={stepState(state, "server")} label="End the session" />
-            <Step state={stepState(state, "clearing")} label="Delete this PC's data" />
+            <Step state={signOutStep(state, "server")} label="End the session" />
+            <Step state={signOutStep(state, "clearing")} label="Delete this PC's data" />
           </ol>
         </DialogContent>
       ) : blocked !== null ? (
         <DialogContent title="Can't upload right now" description="No connection." width={420}>
           <p className="m-0 font-ui text-[12px] leading-[18px] text-fg-secondary">
-            {`${plural(blocked, "change")} on this PC ${blocked === 1 ? "hasn't" : "haven't"} reached the server. Connect and sign out again, or sign out now and lose ${blocked === 1 ? "it" : "them"} for good.`}
+            {signOutBlockedText(blocked, "PC")}
           </p>
           <DialogActions>
             <Button variant="ghost" size="lg" onClick={() => ui.close()}>
@@ -666,9 +609,7 @@ function SignOutDialog() {
             <p className="m-0">
               This PC's planner is deleted once it has reached the server. Your account keeps it: signing in again brings it back. Without an account this PC gets no reminders.
             </p>
-            {sync && sync.pending > 0 && (
-              <p className="m-0 text-fg">{sync.connection === "online" ? `${plural(sync.pending, "change")} ${sync.pending === 1 ? "uploads" : "upload"} first.` : `${plural(sync.pending, "change")} ${sync.pending === 1 ? "hasn't" : "haven't"} uploaded yet, and there's no connection.`}</p>
-            )}
+            {sync && sync.pending > 0 && <p className="m-0 text-fg">{signOutPendingText(sync)}</p>}
             {sync && sync.rejected.length > 0 && (
               <p className="m-0 text-fg">{`${plural(sync.rejected.length, "change")} the server refused will be lost too.`}</p>
             )}
@@ -687,14 +628,7 @@ function SignOutDialog() {
   );
 }
 
-type StepState = "done" | "now" | "next";
-const ORDER = ["uploading", "server", "clearing"] as const;
-function stepState(s: AccountState, step: (typeof ORDER)[number]): StepState {
-  if (s.status !== "signing-out") return s.status === "guest" ? "done" : "next";
-  const at = ORDER.indexOf(s.step);
-  const me = ORDER.indexOf(step);
-  return me < at ? "done" : me === at ? "now" : "next";
-}
+type StepState = ReturnType<typeof signOutStep>;
 
 function Step({ state, label, detail }: { state: StepState; label: string; detail?: string }) {
   return (
@@ -733,16 +667,7 @@ export function AccountSettings() {
   }
 
   const name = state.user.username;
-  const line =
-    state.status === "signed-in"
-      ? longStatus(state.sync, time)
-      : state.status === "expired"
-        ? state.pending > 0
-          ? `Session ended · ${plural(state.pending, "change")} waiting to upload`
-          : "Session ended"
-        : state.status === "signing-out"
-          ? "Signing out…"
-          : "Waiting for your answer";
+  const line = accountLine(state, time, "PC");
 
   return (
     <div className="flex flex-col">

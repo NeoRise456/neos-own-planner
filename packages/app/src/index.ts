@@ -7,6 +7,7 @@
 export * from "./account";
 export * from "./account-backend";
 export * from "./account-steps";
+export * from "./account-words";
 export * from "./actions";
 export * from "./clock";
 export * from "./data-hooks";
@@ -19,6 +20,7 @@ export * from "./reminder-draft";
 export * from "./reminder-view";
 export * from "./routine-view";
 export * from "./settings";
+export * from "./steady-rows";
 export * from "./sync-backend";
 export * from "./sync-server";
 export * from "./sync-status";

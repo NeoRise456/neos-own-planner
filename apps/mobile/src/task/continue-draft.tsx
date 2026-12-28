@@ -1,6 +1,7 @@
 /** The app was closed with a task half written: offers it, once, when Todo opens. Closing the question leaves it for the next time. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { useAccount } from "@planner/app";
 import { useRepos } from "@planner/data/react";
 import { usePathname } from "expo-router";
 import { act } from "@/lib/act";
@@ -15,10 +16,17 @@ export function ContinueDraft() {
   const [kept, setKept] = useState<KeptForm | null>(null);
   const onTodo = usePathname() === "/";
 
+  const { status } = useAccount();
+  /** Half a sign-out finishes when the app opens, and takes the draft with it. */
+  const settled = status !== "loading" && status !== "signing-out";
+
   // Only what was there when the app opened: from then on the form has it.
+  const asked = useRef(false);
   useEffect(() => {
+    if (!settled || asked.current) return;
+    asked.current = true;
     void act(drafts.get<KeptForm>(TASK_FORM)).then((found) => setKept(found ?? null));
-  }, [drafts]);
+  }, [settled, drafts]);
 
   if (!kept || !onTodo) return null;
   return (

@@ -1,4 +1,4 @@
-import { diffDays, addDays, todayOf } from "@planner/core";
+import { todayOf } from "@planner/core";
 import { useClock } from "@planner/app";
 import { useUi } from "@/stores/ui";
 import { MonthCalendar } from "@/ui/month-calendar";
@@ -15,14 +15,14 @@ export default function GoToDay() {
 
 function Days() {
   const today = todayOf(useClock());
-  const { dayOffset, set } = useUi();
+  const { day, set } = useUi();
   const close = useSheetClose();
   return (
     <MonthCalendar
-      value={addDays(today, dayOffset)}
+      value={day ?? today}
       today={today}
-      onPick={(day) => {
-        set({ dayOffset: diffDays(today, day) });
+      onPick={(picked) => {
+        set({ day: picked === today ? null : picked });
         close();
       }}
     />

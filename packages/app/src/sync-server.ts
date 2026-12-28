@@ -39,8 +39,8 @@ export function refusal(status: number, retryAfter: string | null): Exclude<Sign
     const seconds = retryAfter?.trim() ?? "";
     return { result: "rate-limited", retryAfterSeconds: /^\d+$/.test(seconds) ? Number(seconds) : DEFAULT_RETRY_AFTER };
   }
-  // The proxy answers, our server doesn't.
-  if (status === 502 || status === 503 || status === 504) return { result: "unreachable" };
+  // The proxy answers, our server doesn't. 511 = a public Wi-Fi that wants its page accepted.
+  if (status === 502 || status === 503 || status === 504 || status === 511) return { result: "unreachable" };
   return { result: "unknown", message: answeredWith(status) };
 }
 
