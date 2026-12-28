@@ -30,7 +30,9 @@ export default function Home() {
 
   const problem = unavailable ?? tasks.error?.message ?? error;
   return (
-    <KeyboardAvoidingView behavior="padding" style={[styles.screen, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 8 }]}>
+    // Its "padding" replaces the bottom padding of its own style, so the screen's goes inside.
+    <KeyboardAvoidingView behavior="padding" style={styles.keyboard} keyboardVerticalOffset={-insets.bottom}>
+      <View style={[styles.screen, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 8 }]}>
       <Text style={text.label}>{today}</Text>
       <Text style={text.title}>Todo</Text>
       <Text style={text.meta}>{`${tasks.data.length} tasks on this phone`}</Text>
@@ -66,12 +68,14 @@ export default function Home() {
         />
         <Button label="Add" variant="primary" onPress={add} disabled={!title.trim()} />
       </View>
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.bg, paddingHorizontal: 16, gap: 6 },
+  keyboard: { flex: 1, backgroundColor: color.bg },
+  screen: { flex: 1, paddingHorizontal: 16, gap: 6 },
   list: { flex: 1, marginTop: 12 },
   row: { flexDirection: "row", alignItems: "center", minHeight: TOUCH + 8, borderBottomWidth: 1, borderBottomColor: color.lineFaint },
   rowTitle: { flex: 1 },
