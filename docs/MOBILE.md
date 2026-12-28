@@ -158,10 +158,9 @@ the task; the summary opens Todo.
   account on this phone, whatever the answer; from then on it's in Settings.
 - **Settings → Reminders** (`notifications/settings.tsx`) says what Android holds back, with a button to its page.
 - **A tap** (`open.ts`) waits for the database and for the account's screens to leave, then opens over whatever is
-  open, once: Android gives the same tap again when it rebuilds the screen or reopens the app from the recent ones.
-  Without an account it only opens the app. The summary goes over a half-written form, and otherwise closes what's over Todo.
-- **`expo-notifications` draws them all**, with the app open or closed, on their channel, with its sound, and with
-  `data.tag` as their tag, so the same one is never there twice.
+  open, once. Without an account it only opens the app. The summary goes over a half-written form, and otherwise closes what's over Todo.
+- **`expo-notifications` draws them** on their channel, with its sound, and with `data.tag` as their tag, so the same one
+  is never there twice. Not with the app in front: it skips messages with only data, and the app draws those (`in-front.ts`).
 - **Tidying up** (`tidy.ts`): the tag is core's key for the reminder, readable, and says what each one is about. It leaves when its task is done, cancelled, moved or gone, or ran out of time; the summary, the
   next day. A task that isn't here may not have come down yet: its reminder waits until the phone is in step.
 
