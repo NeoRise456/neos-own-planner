@@ -80,12 +80,22 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   touched isn't stored.
 - **`<Sheet>`** (`ui/sheet.tsx`) is a whole route. Inside it, close with `useSheetClose()`, never `goBack()`:
   it animates out and then runs what you give it (going to another screen, for example).
+- **A sheet about one task** draws its content inside `<RouteTask>` (`task/task-state.tsx`), which handles loading, unreadable
+  and gone (deleted here or on another device). The panel is `task/task-panel.tsx`.
+- **`<FormScroll>`** (`ui/scroll.tsx`) is the scroll view of sheets and forms. A field that opens a list under itself calls
+  `useHoldInSight(block, open)`, so the keyboard never covers it. `<TagBox>` (`task/tag-box.tsx`) does; its logic is shared
+  with the desktop's (`tag-picker.ts` in `packages/app`).
 - **`act()` / `actOk()`** (`lib/act.ts`) run every write; `showMessage(text, action?)` (`ui/snackbar.tsx`) says it.
   What can be done to a task is in `task/use-task-actions.ts`.
 - **Look:** `theme/index.ts` holds the values of `tokens.css` as `color`, `radius`, `font`, `text` and `TOUCH`. Plain
   `StyleSheet`; don't invent colors, radii or fonts. Weights are families (`font.*`), never `fontWeight`. The
   small pieces are in `ui/`: `Button`, `RoundButton`, `Check`, `Label`, `SectionHeader`, `Progress`, `ToneMark`,
   `EmptyState`, `Loader`, `MonthCalendar`, the icons.
+- **Forms:** `<FormScreen>` (`ui/form-screen.tsx`) is a full-screen form: ✕ and title at the top, its actions fixed above the
+  keyboard. Fields are `Input`, `DateField`, `TimeField` and `Select` (`ui/`), all with `label`, `help` and `error`.
+- **What a field opens** (a month, the time wheels, a list) goes in `<Picker>` (`ui/sheet.tsx`): the sheet's panel without a
+  route, drawn by `<OverlayHost>` over every screen, so a field works the same in a form and in a sheet. Never Android's `Modal`.
+- **The time wheels** (`ui/wheel.tsx`) turn on the UI thread. The time changes only with Set; any other way out keeps it.
 - **Touch:** at least 48 (`TOUCH`), or a `hitSlop` that reaches it. There is no hover: what the desktop shows on hover
   is a button here. Every control has a role and a label.
 - **Keyboard:** `KeyboardAvoidingView` "padding" replaces its own bottom padding, so the safe-area padding goes on a

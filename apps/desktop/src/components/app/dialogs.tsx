@@ -34,14 +34,18 @@ import { useRepos } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import {
   dayShort,
+  type FormTag,
   hasAccount,
   isCustomTone,
   luminance,
   MONTHS,
   nextDays,
+  readReminder,
+  reminderDraft,
   type Tone,
   TONE_NAMES,
   toneHex,
+  toTagRefs,
   useAccount,
   useClock,
   usePlanLock,
@@ -62,8 +66,8 @@ import { ColorPicker } from "@/components/ui/color-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import { PlanLockNote } from "./plan-lock";
 import { ProtocolPicker } from "./protocol-picker";
-import { ReminderField, RemindersNeedAccount, readReminder, reminderDraft } from "./reminder-field";
-import { type FormTag, TagBox, toTagRefs } from "./tag-box";
+import { ReminderField, RemindersNeedAccount } from "./reminder-field";
+import { TagBox } from "./tag-box";
 
 type OpenProps = { open: boolean; onOpenChange: (o: boolean) => void };
 

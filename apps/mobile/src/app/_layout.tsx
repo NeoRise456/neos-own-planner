@@ -7,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { openData } from "@/data/db";
 import { color } from "@/theme";
+import { OverlayHost } from "@/ui/overlay";
 import { Snackbar } from "@/ui/snackbar";
 
 SplashScreen.preventAutoHideAsync();
@@ -46,6 +47,7 @@ export default function RootLayout() {
           <Stack.Screen name="settings" />
           <Stack.Screen name="sign-in" options={FORM} />
         </Stack>
+        <OverlayHost />
         <Snackbar />
       </DataProvider>
     </GestureHandlerRootView>

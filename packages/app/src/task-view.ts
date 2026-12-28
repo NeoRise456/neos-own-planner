@@ -34,6 +34,8 @@ import type { Tone } from "./tones";
 
 /** "Fri 6 Nov" */
 export const dayShort = (d: LocalDate) => format(parseISO(d), "EEE d MMM");
+/** What a date field says: "Fri 6 Nov", with the year when it isn't this one. */
+export const dayLabel = (d: LocalDate, today: LocalDate) => (d.slice(0, 4) === today.slice(0, 4) ? dayShort(d) : format(parseISO(d), "EEE d MMM yyyy"));
 /** "Fri" */
 const weekday = (d: LocalDate) => format(parseISO(d), "EEE");
 
@@ -90,6 +92,12 @@ function scheduleLabel(task: Task, day: LocalDate): string {
 export function doneLabel(doneAt: Moment, day: LocalDate): string {
   const { date, time } = splitDateTime(momentLocal(doneAt));
   return date === day ? `done ${time}` : `done ${dayShort(date)} ${time}`;
+}
+
+/** "Fri 6 Nov 23:59": when it was done or ticked, and the choices of a late tick. */
+export function momentLabel(moment: Moment): string {
+  const { date, time } = splitDateTime(momentLocal(moment));
+  return `${dayShort(date)} ${time}`;
 }
 
 /** "Missed · 09:00" (today) or "Missed · Fri 6 Nov". */
