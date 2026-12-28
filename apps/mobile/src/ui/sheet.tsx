@@ -8,7 +8,7 @@
  * `<Picker>` is the same panel without a route, for what a field opens (a date, a time, a list).
  */
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef } from "react";
-import { BackHandler, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useIsFocused } from "expo-router";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -18,6 +18,7 @@ import { goBack } from "@/lib/nav";
 import { color, radius } from "@/theme";
 import { Label } from "./bits";
 import { Overlay } from "./overlay";
+import { FormScroll } from "./scroll";
 
 type Close = (then?: () => void) => void;
 
@@ -113,9 +114,9 @@ function Panel({ label, active, onClosed, children }: { label: string; active: b
               <View style={styles.handle} />
             </View>
           </GestureDetector>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20 }}>
+          <FormScroll contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20 }}>
             {children}
-          </ScrollView>
+          </FormScroll>
         </Animated.View>
       </KeyboardAvoidingView>
     </SheetContext>
