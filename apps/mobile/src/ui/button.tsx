@@ -34,7 +34,7 @@ export function Button({
       {...props}
     >
       {Icon && <Icon color={ink} />}
-      <Text style={[text.ui, { color: ink }]} numberOfLines={1}>
+      <Text style={[text.ui, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
         {label}
       </Text>
     </Pressable>
@@ -68,7 +68,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  grow: { flex: 1 },
+  /** Three share a row: less padding, so "Cancel" fits with large text. */
+  grow: { flex: 1, paddingHorizontal: 8 },
   round: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: color.line, alignItems: "center", justifyContent: "center" },
   plain: { borderColor: "transparent" },
 });

@@ -256,5 +256,5 @@ const styles = StyleSheet.create({
   words: { color: color.secondary, lineHeight: 20 },
   who: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: radius.card, backgroundColor: color.well },
   name: { fontFamily: font.readHeavy, fontSize: 16, lineHeight: 20, color: color.white, includeFontPadding: false },
-  show: { minWidth: 56, height: TOUCH - 2, alignItems: "center", justifyContent: "center" },
+  show: { minWidth: 56, paddingRight: 12, paddingLeft: 4, height: TOUCH - 2, alignItems: "center", justifyContent: "center" },
 });
