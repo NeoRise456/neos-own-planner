@@ -21,7 +21,7 @@ import {
   validateTask,
 } from "@planner/core";
 import { useRepos } from "@planner/data/react";
-import { type FormTag, currentClock, formSummary, hasAccount, toTagRefs, useAccount, useSettings, useTagMap } from "@planner/app";
+import { type FormTag, currentClock, formSummary, hasAccount, readReminder, reminderDraft, toTagRefs, useAccount, useSettings, useTagMap } from "@planner/app";
 import { act } from "@/lib/act";
 import { useUi } from "@/stores/ui";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ import { TimeField } from "@/components/ui/time-picker";
 import { CloseIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { toast } from "@/components/ui/toast";
 import { ProtocolPicker } from "./protocol-picker";
-import { ReminderField, RemindersNeedAccount, readReminder, reminderDraft } from "./reminder-field";
+import { ReminderField, RemindersNeedAccount } from "./reminder-field";
 import { TagBox } from "./tag-box";
 
 type OpenProps = { open: boolean; onOpenChange: (o: boolean) => void };

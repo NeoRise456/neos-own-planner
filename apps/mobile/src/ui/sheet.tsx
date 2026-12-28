@@ -4,16 +4,20 @@
  *
  * Closes with a tap outside, a drag down from its top edge, or Android's Back. From inside,
  * `useSheetClose()` closes it with its animation (and then runs something, if given).
+ *
+ * `<Picker>` is the same panel without a route, for what a field opens (a date, a time, a list).
  */
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef } from "react";
-import { BackHandler, KeyboardAvoidingView, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { BackHandler, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useIsFocused } from "expo-router";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { goBack } from "@/lib/nav";
 import { color, radius } from "@/theme";
+import { Label } from "./bits";
+import { Overlay } from "./overlay";
 import { FormScroll } from "./scroll";
 
 type Close = (then?: () => void) => void;
@@ -24,6 +28,30 @@ export const useSheetClose = () => useContext(SheetContext);
 const SNAP = Easing.bezier(0.2, 0.8, 0.2, 1);
 
 export function Sheet({ label, children }: { /** Read aloud when it opens. */ label: string; children: ReactNode }) {
+  // Android's Back is its own only while it's the screen on top.
+  return (
+    <Panel label={label} active={useIsFocused()} onClosed={goBack}>
+      {children}
+    </Panel>
+  );
+}
+
+/** Opened by a field: draw it while it's open, and stop in `onClosed`. Its label is its heading. */
+export function Picker({ label, onClosed, children }: { label: string; onClosed: () => void; children: ReactNode }) {
+  useEffect(() => Keyboard.dismiss(), []);
+  return (
+    <Overlay>
+      <Panel label={label} active onClosed={onClosed}>
+        <View style={styles.heading}>
+          <Label>{label}</Label>
+        </View>
+        {children}
+      </Panel>
+    </Overlay>
+  );
+}
+
+function Panel({ label, active, onClosed, children }: { label: string; active: boolean; /** After it slid out. */ onClosed: () => void; children: ReactNode }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   /** How far down it is: 0 = open. */
@@ -39,24 +67,27 @@ export function Sheet({ label, children }: { /** Read aloud when it opens. */ la
       if (closing.current) return;
       closing.current = true;
       const leave = () => {
-        goBack();
+        onClosed();
         then?.();
       };
       y.value = withTiming(height, { duration: 180, easing: Easing.in(Easing.quad) }, () => scheduleOnRN(leave));
     },
-    [height, y],
+    [height, y, onClosed],
   );
 
-  // Only while it's the screen on top: a form over it has its own Back.
-  useFocusEffect(
-    useCallback(() => {
-      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-        close();
-        return true;
-      });
-      return () => sub.remove();
-    }, [close]),
-  );
+  // The last one to listen is asked first, so a picker over a sheet closes before it.
+  const latestClose = useRef(close);
+  useEffect(() => {
+    latestClose.current = close;
+  });
+  useEffect(() => {
+    if (!active) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      latestClose.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, [active]);
 
   const drag = usePanGesture({
     onUpdate: (e) => {
@@ -107,5 +138,6 @@ const styles = StyleSheet.create({
     borderColor: color.line,
   },
   grip: { height: 32, alignItems: "center", justifyContent: "center" },
+  heading: { paddingBottom: 12 },
   handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.lineDash },
 });
