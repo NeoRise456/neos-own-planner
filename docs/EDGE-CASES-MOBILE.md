@@ -298,7 +298,7 @@ A case that isn't here hasn't been tried.
 | P66, P67, P71, P72 | Hold with made-up answers and a blocked sync address; P66 **fixed**. No real café, plan or VPN |
 | P62, P68, P69, P74, P135 | Hold in the automated tests; P74 **fixed**. Not with a real network change |
 | P75 | The line that explains it is there. Reading it on a bus wasn't tried |
-| P82 | Holds with a link to a task that doesn't exist. Not from a real reminder |
+| P82 | Holds with a link to a task that doesn't exist. From a real reminder, below |
 | P97, P98 | **Fixed.** The other device was simulated |
 | P100 | 0.7 s from a tap to the server, 1.1-1.7 s from the server to the other screen (local server, over the cable) |
 | P101 | Holds with a real server: the open panel changes to "done" by itself |
@@ -325,13 +325,39 @@ A case that isn't here hasn't been tried.
 | P45 | **Fixed.** With the keyboard open in half a screen, the add bar was behind it and you typed blind. The summary and the progress bar leave below 400 dp, and the day below 300. Tried by shortening the screen, not in ColorOS's floating window |
 | P56 | Holds: ticked at 23:59:58, it's in Monday's Done at 23:59 |
 | P59 | **Fixed.** `Date` in Hermes keeps the time zone the app started with, so Todo stayed on the old day until a restart. Now it changes within a minute |
-| P90 | Without signal, not off: of three sent in airplane mode, only the last arrived. **Fixed**, now all three do. Not tried: that the ones whose time passed don't |
+| P90 | Without signal, not off: of three sent in airplane mode, only the last arrived. **Fixed**, now all three do. After 4 minutes, the three whose time had passed didn't arrive, and one still ahead did |
 | P105 | At 200% everything can be reached. **Fixed:** "Canc…" in the task panel, and "Show" against the edge of the password box |
 | P108 | Holds: panels open and close with animations off |
 | P110 | Holds with gestures, with the three buttons and with a tall cutout |
 | P126 | The words stay in the box. **Fixed:** it said SQLite's own words, cut; now "Not saved: there's no storage left. Free up some space and try again." It opens and reads with the storage full |
 | P148 | Doesn't hold: only the first finger's check is ticked. Same cause as P17. Accepted |
 | P150 | Holds: 15 April 2090, reached with 760 taps on the arrow, and a task added there |
+
+**Reminders** (step 8.6), same emulator with a local server and real messages through Google, 2026-12-28:
+
+| # | Result |
+|---|---|
+| On time | Four sent by the scheduler with the app closed and the screen locked: on screen 2-3 s after the minute. One more waited two minutes for the emulator's dead connection (below) |
+| Changed to a later time | It arrives again, sounds again, and there's still one notification. The first one stays until then |
+| P77 | Holds. "Not now" or Back isn't asked again, and Settings offers "Turn on". After two refusals, "Notifications are off" and the button opens Android's page; allowed there, the phone registers by itself. Closing Android's question with Back counts as a refusal for the app |
+| P78 | Holds for each kind and for both; the notice goes on coming back. With both off, Android's page keeps them under "Other" |
+| P80 | Holds. Done, cancelled, moved or deleted here: it goes, the others stay. Changed on another device: about 3 s with the app open, else on opening it. Yesterday's summary goes, today's stays. Signing out takes them all |
+| P81 | Holds for a routine's task. Yesterday's summary opens Todo on that day. Not tried after an hour away |
+| P82 | Holds: "This task no longer exists", and Back to Todo |
+| P83 | Holds with the keyboard open and with the day picker open: Back returns to each, in order, with everything in it. The summary too |
+| P84 | Holds, also from the lock screen. Back goes to Todo, and only then leaves. Opening the app again, from recents or after a change of text size doesn't open the task again |
+| P89 | Holds for five at once with the app open: one sound, and Android's group names the tasks |
+| With the app in front | Shown once, on its channel. The same one sent twice is one notification |
+| Without an account | A tap only opens the app. Over "You're signed in" it waits, and opens the task afterwards |
+| After updating | Someone already signed in is asked once; without an account, never. At 200% the question can be read and answered |
+| Half-written task and the question at once | **Fixed.** "Not saved yet" opened under the question: the first Back closed it unseen, and it wasn't offered until the next start. Now it waits for the answer |
+
+Not tried: TalkBack, a tap during the first download (same rule as "You're signed in"), and nothing of this on a real phone.
+A reminder Google delivers after signing out, with the app at the back, is still drawn; it goes on opening the app.
+
+**A trap when testing reminders on the emulator:** its idle connection to Google dies without a word, and a reminder can
+take 10 minutes. Turn the Wi-Fi off and on just before. `dumpsys activity service com.google.android.gms/.gcm.GcmService`
+says when each one was received.
 
 **Phone, API, Postgres and PowerSync for real** (all local, a test account, the PC played by a script on the same
 upload address), same phone:
