@@ -6,7 +6,7 @@
  * `useSheetClose()` closes it with its animation (and then runs something, if given).
  */
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef } from "react";
-import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, KeyboardAvoidingView, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { goBack } from "@/lib/nav";
 import { color, radius } from "@/theme";
+import { FormScroll } from "./scroll";
 
 type Close = (then?: () => void) => void;
 
@@ -82,9 +83,9 @@ export function Sheet({ label, children }: { /** Read aloud when it opens. */ la
               <View style={styles.handle} />
             </View>
           </GestureDetector>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20 }}>
+          <FormScroll contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20 }}>
             {children}
-          </ScrollView>
+          </FormScroll>
         </Animated.View>
       </KeyboardAvoidingView>
     </SheetContext>
