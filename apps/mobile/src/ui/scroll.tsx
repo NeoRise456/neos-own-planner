@@ -26,12 +26,18 @@ export function FormScroll({ children, pull, ...props }: Omit<ScrollViewProps, "
   const top = useRef(0);
   const height = useRef(0);
   const held = useRef<HostInstance | null>(null);
+  /** Where the held block was when it was last looked at. */
+  const place = useRef({ y: -1, h: -1 });
 
   const { hold, reveal } = useMemo(() => {
-    function reveal() {
+    /** `ifMoved`: something else growing under it isn't a reason to go back to it. */
+    function reveal(ifMoved = false) {
       const inner = scroll.current?.getInnerViewRef();
       if (!held.current || !inner) return;
       held.current.measureLayout(inner, (_x, y, _w, h) => {
+        const still = place.current.y === y && place.current.h === h;
+        place.current = { y, h };
+        if (ifMoved && still) return;
         const lowest = y - MARGIN;
         const needed = y + h + MARGIN - height.current;
         // Its top wins when the whole block doesn't fit.
@@ -82,7 +88,7 @@ export function FormScroll({ children, pull, ...props }: Omit<ScrollViewProps, "
         height.current = e.nativeEvent.layout.height;
         reveal();
       }}
-      onContentSizeChange={reveal}
+      onContentSizeChange={() => reveal(true)}
     >
       {children}
     </ScrollView>
