@@ -14,6 +14,14 @@ export interface Actions {
   actOk(action: Promise<unknown>, onDone?: string): Promise<boolean>;
 }
 
+/** What happened, in words. SQLite's own text is only for what nobody foresaw. */
+export function failureText(e: unknown): string {
+  const said = e instanceof Error ? e.message : String(e);
+  if (isDataError(e)) return said;
+  if (/disk is full|SQLITE_FULL|ENOSPC/i.test(said)) return "Not saved: there's no storage left. Free up some space and try again.";
+  return `Something went wrong: ${said}`;
+}
+
 export function createActions(show: ShowMessage): Actions {
   async function act<T>(action: Promise<T>, onDone?: string | ((value: T) => void)): Promise<T | undefined> {
     try {
@@ -23,7 +31,7 @@ export function createActions(show: ShowMessage): Actions {
       return value;
     } catch (e) {
       console.error(e);
-      show(isDataError(e) ? e.message : `Something went wrong: ${e instanceof Error ? e.message : String(e)}`);
+      show(failureText(e));
       return undefined;
     }
   }
