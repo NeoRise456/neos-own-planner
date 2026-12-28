@@ -161,6 +161,7 @@ connection URLs (`DATABASE_URL`, `PS_SOURCE_URI`), where `/`, `+`, `@` or `=` wo
 | `TRUSTED_ORIGINS` | api | leave empty (default `http://tauri.localhost,http://localhost:1420`) | Only matters for requests from the webview. Sign-in is planned to go through Rust (PLAN.md 7.4), where CORS doesn't apply |
 | `TRUSTED_PROXIES` | api | leave empty | ⚠️ Traefik is the only proxy and replaces any `X-Forwarded-For` a visitor sends. Confirm with the rate-limit test in §8 |
 | `SIGN_IN_PER_MINUTE` | api | `5` (default) | Login tries per IP per minute |
+| `FCM_SERVICE_ACCOUNT` | api | leave empty until the phone app has reminders | **Secret.** Google's credential for the phone's reminders (MOBILE.md, Firebase). Empty: the server runs without them; a malformed one stops it from starting |
 | `POWERSYNC_REPL_PASSWORD` | sync-setup, powersync | random, hex only | Password of `powersync_role`. To change it: edit it here and deploy |
 | `POWERSYNC_STORAGE_PASSWORD` | sync-setup, powersync | random, hex only | Password of `powersync_storage_user`. Same |
 | `POWERSYNC_ADMIN_TOKEN` | powersync | random | Opens PowerSync's diagnostics API (§7.2). Only in Dokploy's Environment |
