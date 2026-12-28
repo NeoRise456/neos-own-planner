@@ -11,6 +11,7 @@ import { actOk } from "@/lib/act";
 import { goBack, nav } from "@/lib/nav";
 import { BatteryHelp, PushNoticeRow } from "@/notifications/settings";
 import { LeadSetting, RemindersNeedAccount } from "@/task/reminder-field";
+import { TagsSetting } from "@/tags/tags-setting";
 import { color, font, radius, text } from "@/theme";
 import { RoundButton } from "@/ui/button";
 import { PickField } from "@/ui/field";
@@ -32,6 +33,12 @@ export default function Settings() {
         <AccountSection />
         <RemindersSection />
         <TimeZoneSection />
+        <Section
+          title="Tags"
+          description="Rename a tag and every task with it follows. Give it a name another tag has and you can merge the two. Deleting a tag takes it off its tasks; the tasks stay."
+        >
+          <TagsSetting />
+        </Section>
         <Section title="About">
           <View style={styles.between}>
             <Text style={text.ui}>{Constants.expoConfig?.name ?? "NeoPlanner"}</Text>
