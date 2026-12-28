@@ -120,6 +120,7 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
 - Business rules stay in `core`, labels and hooks in `@planner/app`: a screen here only draws them.
 - Never import `@planner/data/powersync-schema`: it brings the desktop's PowerSync version.
 - Metro must be restarted after `pnpm install`.
+- Restart the app after editing `packages/*` or `src/data`: Fast Refresh leaves the screens watching the old database.
 
 ## Versions (checked in Context7 and npm, 2026-12-27)
 
@@ -230,7 +231,8 @@ Branches merge into **`phase-8-mobile`**, never straight into `main`. Nothing is
 
 ## Risks and edge cases
 
-How a person uses the phone (taps, keyboard, calls, midnight, lost phone…): [EDGE-CASES-MOBILE.md](EDGE-CASES-MOBILE.md), not approved yet.
+How a person uses the phone (taps, keyboard, calls, midnight, lost phone…): [EDGE-CASES-MOBILE.md](EDGE-CASES-MOBILE.md). Its "Code" rows are approved, except P60, P61, P111 and P112, which come after the
+first version; "Decide" rows aren't.
 
 | Case | Answer |
 |---|---|

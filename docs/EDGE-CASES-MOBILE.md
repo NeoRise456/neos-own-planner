@@ -269,7 +269,7 @@ A case that isn't here hasn't been tried.
 | P2 | **Fixed.** Undo brought back the same time |
 | P3 | **Fixed.** Slide, white "Tomorrow", "Done, for tomorrow" with Undo. Open: a task with only a deadline, ticked from tomorrow's list, leaves it with no message |
 | P4 | **Fixed.** A double tap on Add adds one and opens nothing |
-| P5 | **Fixed** for a task, the month and "+". Not tried on Settings or on the panel's Edit since the fix |
+| P5 | **Fixed** for a task, the month, "+" and Settings. Not tried on the panel's Edit since the fix |
 | P6 | **Fixed.** Three taps move once |
 | P14 | **Fixed.** Every sheet closes that way; the wheels and the tag list don't close it |
 | P15 | **Fixed.** Set waits and keeps the number it stops on |
@@ -277,27 +277,57 @@ A case that isn't here hasn't been tried.
 | P21 | **Fixed.** The list moves to the new row with the keyboard open. The glow wasn't caught in a picture |
 | P25 | **Fixed.** 200 characters, the rest goes to the notes. Routines' titles aren't limited |
 | P26 | Holds in titles. Not tried in a tag's name |
+| P31 | A space around the username is ignored. No password manager tried |
 | P32 | As described: "6" is 06:00 |
 | P34 | **Fixed.** The right addresses are asked for; no other app was really opened |
-| P36 | **Fixed**, also for an edit and for a task deleted meanwhile. Signing out wasn't tried |
+| P36 | **Fixed**, also for an edit and for a task deleted meanwhile. Signing out deletes the drafts too |
 | P37 | **Fixed.** Half a title was there after killing the app |
 | P39 | Holds going to the background and back. No real call |
 | P40, P46 | Hold after 45 s in the background: the late tick saved the new time. Not with the screen locked, nor a day later |
+| P43 | **Fixed.** One database per process. 40 of 40 cold starts opened it, the slowest in 0.53 s |
 | P47 | As described (read only) |
 | P48 | **Fixed** for deletes. Cancels share one Undo too, not tried |
 | P49, P50, P51 | Hold; P50 **fixed** |
 | P53, P57 | **Fixed** in the code. Not tried across a real midnight |
 | P54, P55 | **Fixed.** Tried with the hour shortened to 5 s |
 | P63 | Holds: 22:00 to 02:00 is refused |
+| P64 | **Fixed.** "Getting your account" can be left while nothing has been uploaded |
+| P65 | Half: the screen is kept on while it lasts. Not tried with the screen locked |
+| P66, P67, P71, P72 | Hold with made-up answers and a blocked sync address; P66 **fixed**. No real café, plan or VPN |
+| P62, P68, P69, P74, P135 | Hold in the automated tests; P74 **fixed**. Not with a real network change |
+| P75 | The line that explains it is there. Reading it on a bus wasn't tried |
 | P82 | Holds with a link to a task that doesn't exist. Not from a real reminder |
 | P97, P98 | **Fixed.** The other device was simulated |
-| P101 | Holds, simulated: Done turns into Undo |
+| P100 | 0.7 s from a tap to the server, 1.1-1.7 s from the server to the other screen (local server, over the cable) |
+| P101 | Holds with a real server: the open panel changes to "done" by itself |
+| P102 | "Synced 23:45" is in Settings |
 | P118 | **Fixed.** The flag that keeps the screen on was read; nobody waited for it |
 | P129 | "Dev" beside the day: **fixed**. The icon needs a new build |
 | P137 | **Fixed.** With more than 100 rows, 4 of 226 frames were late while scrolling |
 | P142 | Holds: one tap per copy |
 | P146 | Holds in the list. Not tried in the panel |
 | P149 | Holds on the phone. Now a second tap within 0.6 s doesn't count |
+
+**Phone, API, Postgres and PowerSync for real** (all local, a test account, the PC played by a script on the same
+upload address), same phone:
+
+| What | Result |
+|---|---|
+| First upload | 433 changes in a few seconds. Six were refused, rightly: a test had written half a state by hand |
+| Offline: three ticks, three new titles, then the app killed | "Not connected" at once, all there on reopening, uploaded 9 s after the connection came back |
+| Cancelled on the PC after the tick / before it | Cancelled / done: the latest action wins |
+| Title here, notes there | Both stay |
+| The same title on both | The one that arrives last |
+| Edited here, deleted there | Deleted, and nothing shown as refused |
+| Session ended on the server | "Session ended", nothing deleted, "1 change waiting"; it goes up after signing in again. Wrong password says so |
+| Sign out with a change waiting, connected | It uploads first, then the phone is empty and the session gone |
+| The same, offline | "Can't upload right now", with "Not now". It deletes only with "Sign out and lose 1 change" |
+| Sign in with a task on the phone | It asks. Cancel: nothing uploaded, no session left. Upload: it joins the account |
+| PowerSync stopped 15 s | "Not connected" in 3 s; back by itself 15 s after it started |
+| At the end | All 41 rows the same on the phone and in Postgres |
+
+**A trap when developing:** after editing shared code (`packages/*`, `src/data`) with the app open, restart it. Fast Refresh
+builds a second database that the screens don't watch, so what sync brings isn't shown. The installed app has no Fast Refresh.
 
 Also found and fixed: in the development build a tick took 0.8-1 s to show, because the list waited for the database,
 and a second tap in that time failed with "It's already done.". The check now changes at once.
