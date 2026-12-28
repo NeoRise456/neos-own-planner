@@ -27,7 +27,7 @@ import { useRepos } from "@planner/data/react";
 import { useKeepAwake } from "expo-keep-awake";
 import { act } from "@/lib/act";
 import { nav } from "@/lib/nav";
-import { color, font, text } from "@/theme";
+import { color, font, radius, text, TOUCH } from "@/theme";
 import { MiniSquare, SectionHeader, ToneMark } from "@/ui/bits";
 import { Button } from "@/ui/button";
 import { CheckIcon, ChevronRightIcon } from "@/ui/icons";
@@ -91,13 +91,21 @@ export function TaskPanel({ task, day }: { task: Task; day: LocalDate }) {
       {routine && (
         <View style={styles.section}>
           <SectionHeader label="Routine" />
-          <View style={styles.routine}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Opens the routine"
+            onPress={() => nav.routine(routine.id)}
+            style={({ pressed }) => [styles.routine, pressed && { backgroundColor: color.fill }]}
+          >
             <View style={[styles.dot, { backgroundColor: toneHex(tone) }]} />
             <View style={styles.titles}>
               <Text style={[text.body, { color: color.white }]}>{routine.title}</Text>
               {!!routine.purpose && <Text style={[styles.read, { color: color.secondary }]}>{routine.purpose}</Text>}
             </View>
-          </View>
+            <View style={styles.go}>
+              <ChevronRightIcon color={color.label} />
+            </View>
+          </Pressable>
         </View>
       )}
 
@@ -252,7 +260,9 @@ const styles = StyleSheet.create({
   actions: { gap: 8 },
   row: { flexDirection: "row", gap: 8 },
   section: { gap: 12 },
-  routine: { flexDirection: "row", gap: 10 },
+  // Its text stays in line with the rest; what lights up when it's touched is wider.
+  routine: { minHeight: TOUCH, flexDirection: "row", gap: 10, marginHorizontal: -10, marginVertical: -8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radius.card },
+  go: { paddingTop: 4 },
   dot: { width: 8, height: 8, borderRadius: 2, marginTop: 7 },
   read: { fontFamily: font.readRegular, fontSize: 15, lineHeight: 21, color: color.fg, includeFontPadding: false },
   protocol: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 6 },
