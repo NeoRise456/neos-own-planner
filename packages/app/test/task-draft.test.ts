@@ -1,6 +1,6 @@
 import { type Task, createTask } from "@planner/core";
 import { expect, test } from "vitest";
-import { draftSummary, readTaskDraft, taskDraft, withDueDate, withStartDate, withStartTime } from "../src/index";
+import { type TaskDraft, changedTags, draftSummary, readTaskDraft, taskDraft, withDueDate, withStartDate, withStartTime } from "../src/index";
 
 const dentist = { title: "Dentist", startDate: "2026-11-12", startTime: "15:00", duration: 60 };
 const made = (fields: Parameters<typeof createTask>[1]): Task => {
@@ -8,6 +8,9 @@ const made = (fields: Parameters<typeof createTask>[1]): Task => {
   if (!result.ok) throw new Error(result.errors[0].message);
   return result.value;
 };
+
+/** Opens the form on `task`, changes it, and saves when the task is already `now`. */
+const edit = (task: Task, change: (d: TaskDraft) => TaskDraft, now = task) => readTaskDraft(change(taskDraft(task)), { task: now, opened: taskDraft(task) });
 
 test("a task goes into the form and comes out the same", () => {
   const draft = taskDraft(dentist);
@@ -47,13 +50,45 @@ test("what's wrong shows under its field", () => {
 test("a routine task has to stay on a day", () => {
   const gym = made({ title: "Gym", startDate: "2026-11-09", tags: [] });
   const copy: Task = { ...gym, routineEntryId: "e1", occurrenceDate: "2026-11-09", occurrenceSlot: 1 };
-  expect(readTaskDraft(withStartDate(taskDraft(copy), ""), copy)).toHaveProperty("errors");
-  expect(readTaskDraft({ ...taskDraft(copy), notes: "Legs" }, copy)).toHaveProperty("fields.notes", "Legs");
+  expect(edit(copy, (d) => withStartDate(d, ""))).toHaveProperty("errors");
+  expect(edit(copy, (d) => ({ ...d, notes: "Legs" }))).toEqual({ fields: { notes: "Legs" } });
 });
 
 test("a reminder whose time was removed keeps what it had", () => {
   const task = made({ ...dentist, remindStart: 30, tags: [] });
-  expect(readTaskDraft(withStartTime(taskDraft(task), ""), task)).toHaveProperty("fields.remindStart", 30);
+  expect(edit(task, (d) => withStartTime(d, ""))).toEqual({ fields: { startTime: undefined } });
+});
+
+test("saving sends only what was changed: a change made meanwhile elsewhere is kept", () => {
+  const task = made({ ...dentist, notes: "Bring the x-ray", remindStart: 30, tags: [] });
+  expect(edit(task, (d) => d)).toEqual({ fields: {} });
+  // The PC moved it to 17:00 while the notes were being written here.
+  expect(edit(task, (d) => ({ ...d, notes: "Bring the card" }), { ...task, startTime: "17:00" })).toEqual({ fields: { notes: "Bring the card" } });
+  // Moving the start keeps the length, so the length isn't sent.
+  expect(edit(task, (d) => withStartTime(d, "16:00"))).toEqual({ fields: { startTime: "16:00" } });
+  expect(edit(task, (d) => ({ ...d, notes: "" }))).toEqual({ fields: { notes: "" } });
+  expect(edit(task, (d) => ({ ...d, remindStart: { choice: "off", amount: "", unit: 1 } }))).toEqual({ fields: { remindStart: "off" } });
+  // A block that stops at midnight has a shorter end on screen: not a change.
+  expect(edit(made({ ...dentist, startTime: "23:30", tags: [] }), (d) => d)).toEqual({ fields: {} });
+});
+
+test("a date and its time go together, whatever changed meanwhile", () => {
+  const { startTime: _, ...noTime } = dentist;
+  const floating = made({ ...noTime, tags: [] });
+  // A time was set on the PC; here the day is cleared.
+  expect(edit(floating, (d) => withStartDate(d, ""), { ...floating, startTime: "17:00" })).toEqual({ fields: { startDate: undefined, startTime: undefined } });
+  // The day was cleared on the PC; here a time is set.
+  const { startDate: __, ...anytime } = floating;
+  expect(edit(floating, (d) => withStartTime(d, "10:00"), anytime)).toEqual({ fields: { startDate: "2026-11-12", startTime: "10:00" } });
+  // The day was moved on the PC: a new time here stays on the new day.
+  expect(edit(floating, (d) => withStartTime(d, "10:00"), { ...floating, startDate: "2026-11-20" })).toEqual({ fields: { startTime: "10:00" } });
+});
+
+test("tags are sent only when they changed", () => {
+  const uni = { id: "g1", name: "Uni", color: "sky" };
+  expect(changedTags([uni], [uni])).toBeUndefined();
+  expect(changedTags([], [uni])).toEqual([]);
+  expect(changedTags([uni, { name: "home", color: "rose" }], [uni])).toEqual([{ id: "g1" }, { name: "home", color: "rose" }]);
 });
 
 test("the summary follows the form, and waits while something can't be read", () => {

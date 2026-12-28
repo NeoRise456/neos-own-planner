@@ -11,6 +11,7 @@ import {
   type FormTag,
   type TaskDraft,
   type TaskDraftErrors,
+  changedTags,
   currentClock,
   draftLength,
   draftSummary,
@@ -64,6 +65,8 @@ function TaskForm({
   const reminders = hasAccount(useAccount());
   const [draft, setDraft] = useState(() => taskDraft({}));
   const [tags, setTags] = useState<FormTag[]>([]);
+  /** What it opened with: only what's different from this is saved. */
+  const [opened, setOpened] = useState<{ draft: TaskDraft; tags: FormTag[] }>({ draft, tags });
   /** The deadline row shows once asked for (or when the task has one); the protocol too. */
   const [deadlineOpen, setDeadlineOpen] = useState(false);
   const [protocolOpen, setProtocolOpen] = useState(false);
@@ -73,25 +76,29 @@ function TaskForm({
   useEffect(() => {
     if (!p.open) return;
     const f: Partial<TaskFields> = task ?? initial ?? {};
-    setDraft(taskDraft(f));
-    setTags((f.tags ?? []).map((id) => tagMap.get(id)).filter((t): t is Tag => !!t));
+    const start = { draft: taskDraft(f), tags: (f.tags ?? []).map((id) => tagMap.get(id)).filter((t): t is Tag => !!t) };
+    setOpened(start);
+    setDraft(start.draft);
+    setTags(start.tags);
     setDeadlineOpen(f.dueDate !== undefined);
     setProtocolOpen(f.protocolId !== undefined);
     setErrors({});
-    // Only when the dialog opens — not when tags change while it's open.
+    // Only when the dialog opens — not when the task or the tags change while it's open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.open, task]);
+  }, [p.open, task?.id]);
 
   const { startDate, startTime, dueDate, dueTime } = draft;
   const length = draftLength(draft);
   const summary = draftSummary(draft);
 
   async function save() {
-    const read = readTaskDraft(draft, task);
+    const read = readTaskDraft(draft, task && { task, opened: opened.draft });
     if ("errors" in read) return setErrors(read.errors);
     // New tag names are created in the same write as the task: all or nothing.
     const saved = await act(
-      task ? repos.tasks.edit(task, read.fields, toTagRefs(tags)) : repos.tasks.create({ ...read.fields, tags: [] }, toTagRefs(tags)),
+      task
+        ? repos.tasks.edit(task, read.fields, changedTags(tags, opened.tags))
+        : repos.tasks.create({ ...read.fields, title: draft.title, tags: [] }, toTagRefs(tags)),
     );
     if (!saved) return;
     p.onOpenChange(false);

@@ -16,7 +16,9 @@ import {
   minutesBetween,
   parseDuration,
 } from "@planner/core";
+import type { TagRef } from "@planner/data";
 import { type ReminderDraft, readReminder, reminderDraft } from "./reminder-draft";
+import { type FormTag, toTagRefs } from "./tag-picker";
 import { formSummary } from "./task-view";
 
 /** Every field as it's written; "" = empty. */
@@ -99,22 +101,70 @@ function fieldsOf(d: TaskDraft, minutes: number | undefined) {
   };
 }
 
-/** What to save, checked by the rules, or what's wrong with each field. `task`: the one being edited. */
-export function readTaskDraft(d: TaskDraft, task?: Task): { fields: Partial<TaskFields> & { title: string } } | { errors: TaskDraftErrors } {
+/** Everything the form says, as a task's fields, or what's wrong. A reminder whose field isn't on screen (no start time, no deadline time) isn't there. */
+function readFields(d: TaskDraft): { fields: Partial<TaskFields> & { title: string } } | { errors: TaskDraftErrors } {
   const length = readLength(d);
   if ("errors" in length) return length;
-  // A reminder whose field isn't on screen (no start time, no deadline time) keeps what it had.
-  const start = d.startTime ? readReminder(d.remindStart) : { setting: task?.remindStart };
-  const due = d.dueTime ? readReminder(d.remindDue) : { setting: task?.remindDue };
-  if ("error" in start || "error" in due) {
-    return { errors: { ...("error" in start && { remindStart: start.error }), ...("error" in due && { remindDue: due.error }) } };
+  const start = d.startTime ? readReminder(d.remindStart) : null;
+  const due = d.dueTime ? readReminder(d.remindDue) : null;
+  const errors: TaskDraftErrors = {
+    ...(start && "error" in start && { remindStart: start.error }),
+    ...(due && "error" in due && { remindDue: due.error }),
+  };
+  if (Object.keys(errors).length) return { errors };
+  return {
+    fields: {
+      ...fieldsOf(d, length.minutes),
+      ...(start && "setting" in start && { remindStart: start.setting }),
+      ...(due && "setting" in due && { remindDue: due.setting }),
+    },
+  };
+}
+
+const settingOf = (d: ReminderDraft) => {
+  const read = readReminder(d);
+  return "setting" in read ? read.setting : undefined;
+};
+
+/**
+ * Only what was changed since the form opened, so a change made meanwhile on another device
+ * isn't undone (TASK.md "On two devices": different fields, both kept). A date and its time still
+ * go together: clearing the day clears a time set meanwhile, and a new time brings its day back.
+ */
+function changedFields(now: Partial<TaskFields>, opened: TaskDraft, task: Task): Partial<TaskFields> {
+  const length = readLength(opened);
+  const before: Partial<TaskFields> = {
+    ...fieldsOf(opened, "errors" in length ? undefined : length.minutes),
+    remindStart: settingOf(opened.remindStart),
+    remindDue: settingOf(opened.remindDue),
+  };
+  const out = Object.fromEntries(Object.entries(now).filter(([key, value]) => value !== before[key as keyof TaskFields])) as Partial<TaskFields>;
+  for (const [date, time] of [["startDate", "startTime"], ["dueDate", "dueTime"]] as const) {
+    if (date in out && out[date] === undefined) out[time] = undefined;
+    if (out[time] !== undefined && task[date] === undefined) out[date] = now[date];
   }
-  const fields = { ...fieldsOf(d, length.minutes), remindStart: start.setting, remindDue: due.setting };
-  const checked = task ? editTask(task, fields) : createTask("preview", { ...fields, tags: [] });
+  return out;
+}
+
+/**
+ * What to save, checked by the rules, or what's wrong with each field. Editing: `task` as it is
+ * now, and the draft the form opened with; only what was changed comes back.
+ */
+export function readTaskDraft(d: TaskDraft, edit?: { task: Task; opened: TaskDraft }): { fields: Partial<TaskFields> } | { errors: TaskDraftErrors } {
+  const read = readFields(d);
+  if ("errors" in read) return read;
+  const fields = edit ? changedFields(read.fields, edit.opened, edit.task) : read.fields;
+  const checked = edit ? editTask(edit.task, fields) : createTask("preview", { ...read.fields, tags: [] });
   if (checked.ok) return { fields };
   const errors: TaskDraftErrors = {};
   for (const { field, message } of checked.errors) errors[field && field in d ? (field as keyof TaskDraft) : "form"] ??= message;
   return { errors };
+}
+
+/** The tags to save, or undefined when they're the ones the form opened with. */
+export function changedTags(tags: FormTag[], opened: FormTag[]): TagRef[] | undefined {
+  const refs = toTagRefs(tags);
+  return JSON.stringify(refs) === JSON.stringify(toTagRefs(opened)) ? undefined : refs;
 }
 
 /** What the task will do, as it's filled in; null while something can't be read. */
