@@ -10,7 +10,7 @@
  * - This file puts both together, and orders the steps so that closing the app at any point
  *   never mixes two accounts or leaves half a sign-out (EDGE-CASES.md C1–C13).
  */
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type Db, type LocalAccount, type RefusedChange, localAccount } from "@planner/data";
 import type { DataContextValue, WatchDb } from "@planner/data/react";
@@ -41,6 +41,17 @@ type AccountDb = Db & WatchDb & { rustHandle: number; disconnectAndClear(): Prom
 /** Signing out gives up when the server takes nothing more for this long. */
 const UPLOAD_STUCK_MS = 30_000;
 
+/**
+ * With an account the app stays in the tray when its window closes, and signed in it waits for
+ * reminders there (`Mode` in background.rs). The states in between change nothing.
+ */
+const BACKGROUND: Partial<Record<AccountState["status"], "off" | "expired" | "on">> = {
+  guest: "off",
+  "confirm-upload": "off",
+  expired: "expired",
+  "signed-in": "on",
+};
+
 const NOTHING_YET: SyncReport = { connection: "connecting", caughtUp: false, synced: false, progress: null, pending: 0, lastSyncedAt: null };
 
 const KIND: Record<string, string> = {
@@ -61,7 +72,18 @@ const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function createLiveAccount(store: { get(): AccountState; set(state: AccountState): void }): AccountActions {
-  const { get, set } = store;
+  const { get } = store;
+  /** What Rust was last told about staying in the tray. */
+  let mode: string | undefined;
+
+  function set(state: AccountState) {
+    store.set(state);
+    const next = BACKGROUND[state.status];
+    if (!next || next === mode || !isTauri()) return;
+    mode = next;
+    invoke("background", { mode }).catch((e) => console.error("Staying in the background failed", e));
+  }
+
   let attached = false;
   let db: AccountDb | null = null;
   let local: LocalAccount | null = null;
