@@ -6,7 +6,7 @@
  * (docs/MOBILE.md, "Shared code").
  */
 import { column, PowerSyncDatabase, Schema, Table } from "@powersync/react-native";
-import { openRepositories } from "@planner/app";
+import { type SyncEngine, openRepositories } from "@planner/app";
 import { type ColumnType, type Db, LOCAL_TABLES, TABLES } from "@planner/data";
 import type { DataContextValue, WatchDb } from "@planner/data/react";
 import { randomUUID } from "expo-crypto";
@@ -19,12 +19,14 @@ const schema = new Schema({
   ...Object.fromEntries(Object.entries(LOCAL_TABLES).map(([name, cols]) => [name, new Table(columnsOf(cols), { localOnly: true })])),
 });
 
+export const DATABASE = "planner.db";
+
 export async function openData(): Promise<DataContextValue> {
   try {
-    const powersync = new PowerSyncDatabase({ schema, database: { dbFilename: "planner.db" } });
+    const powersync = new PowerSyncDatabase({ schema, database: { dbFilename: DATABASE } });
     await powersync.init();
     // The shared code is typed against the desktop's PowerSync 2.0.0; what it uses is the same in 2.5.
-    const db = powersync as unknown as Db & WatchDb;
+    const db = (powersync satisfies SyncEngine) as unknown as Db & WatchDb;
     return { db, repos: await openRepositories(db, { newId: randomUUID }) };
   } catch (e) {
     console.error("Opening the database failed", e);
