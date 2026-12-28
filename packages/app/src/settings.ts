@@ -51,3 +51,15 @@ export function formatOffset(min: OffsetMinutes) {
   const a = Math.abs(min);
   return `UTC${sign}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
 }
+
+/** The offsets offered: UTC−12:00 … UTC+14:00 in 30-minute steps. */
+export const OFFSETS: OffsetMinutes[] = Array.from({ length: (14 + 12) * 2 + 1 }, (_, i) => -12 * 60 + i * 30);
+
+/** Finds an offset however it's typed: "-5", "−05:00", "utc+5:30", "+530". Without a sign, both. */
+export function matchesOffset(typed: string, offset: OffsetMinutes): boolean {
+  const plain = (s: string) => s.toLowerCase().replace(/utc|gmt|[\s:]/g, "").replace(/[−–]/g, "-");
+  const query = plain(typed);
+  const full = plain(formatOffset(offset)); // "-0500"
+  const short = full.replace(/^([+-])0/, "$1"); // "-500"
+  return [full, short, full.slice(1), short.slice(1)].some((form) => form.startsWith(query));
+}
