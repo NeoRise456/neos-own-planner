@@ -141,16 +141,18 @@ function TaskForm({
   }, [keeper, changed, saving, task?.id, day, draft, tags, opened]);
   const discard = () => {
     void keeper.drop();
-    goBack();
+    leave();
   };
 
   const length = draftLength(draft);
   const summary = draftSummary(draft);
 
+  /** A deleted task's panel is still under its form, with nothing to show. */
+  const leave = gone ? closeAll : goBack;
   const close = useCallback(() => {
     if (changed) setLeaving(true);
-    else goBack();
-  }, [changed]);
+    else leave();
+  }, [changed, leave]);
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -181,7 +183,7 @@ function TaskForm({
     );
     if (!saved) return setSaving(false);
     void keeper.drop();
-    goBack();
+    leave();
     const warning = validateTask(saved).warnings[0];
     showMessage([task && !asNew ? "Saved." : `Added “${saved.title}”.`, warning?.message].filter(Boolean).join(" "));
   }
