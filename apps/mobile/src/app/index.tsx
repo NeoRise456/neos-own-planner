@@ -8,6 +8,7 @@ import { format, parseISO } from "date-fns";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { AccountAlert } from "@/account/alert";
 import { nav } from "@/lib/nav";
 import { useUi } from "@/stores/ui";
 import { QuickAdd } from "@/task/quick-add";
@@ -103,6 +104,7 @@ export default function Todo() {
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
         <View style={styles.bar}>
           <Label>{dayLabel}</Label>
+          <AccountAlert />
           <RoundButton plain label="Settings" icon={SettingsIcon} onPress={nav.settings} />
         </View>
         <View style={styles.dayRow}>

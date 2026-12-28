@@ -5,6 +5,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { AccountLayer } from "@/account/layer";
 import { openData } from "@/data/db";
 import { color } from "@/theme";
 import { OverlayHost } from "@/ui/overlay";
@@ -37,17 +38,20 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <DataProvider value={data}>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="go-to-day" options={SHEET} />
-          <Stack.Screen name="task" options={SHEET} />
-          <Stack.Screen name="late-tick" options={SHEET} />
-          <Stack.Screen name="task-form" options={FORM} />
-          <Stack.Screen name="move" options={FORM} />
-          <Stack.Screen name="settings" />
-          <Stack.Screen name="sign-in" options={FORM} />
-        </Stack>
-        <OverlayHost />
+        <AccountLayer>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="go-to-day" options={SHEET} />
+            <Stack.Screen name="task" options={SHEET} />
+            <Stack.Screen name="late-tick" options={SHEET} />
+            <Stack.Screen name="task-form" options={FORM} />
+            <Stack.Screen name="move" options={FORM} />
+            <Stack.Screen name="settings" />
+            <Stack.Screen name="sign-in" options={FORM} />
+            <Stack.Screen name="time-zone" options={FORM} />
+          </Stack>
+          <OverlayHost />
+        </AccountLayer>
         <Snackbar />
       </DataProvider>
     </GestureHandlerRootView>
