@@ -128,4 +128,5 @@ confuses, then the rare ones.
 | L6 | **Old app, new server.** Used without an account on an old version, updated, then signed in: the server expects fields that database never had. |
 | L7 | **New app, old server.** The app uploads fields the server doesn't know yet. |
 
-The phone's own cases are in [MOBILE.md](MOBILE.md) "Risks and edge cases".
+The phone's own cases are in [MOBILE.md](MOBILE.md) "Risks and edge cases", and those of using it day to day in
+[EDGE-CASES-MOBILE.md](EDGE-CASES-MOBILE.md).

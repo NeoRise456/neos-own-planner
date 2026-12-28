@@ -160,6 +160,45 @@ describe("a task's state: the latest action wins", () => {
   });
 });
 
+/**
+ * PowerSync's queue holds only the columns that changed (`sync.rs`'s test sees it in the real
+ * one), and it has held every change since long before there was an account.
+ */
+describe("a device's old queue", () => {
+  const queue = (...changes: UploadedChange[]) => [put("tasks", "t1", { title: "Gym" }), ...changes];
+  const state = async () => {
+    const [{ done_at, logged_at, cancelled_at, state_at }] = (await rows("tasks")) as [Record<string, unknown>];
+    return { done_at, logged_at, cancelled_at, state_at };
+  };
+  const tick = patch("tasks", "t1", { done_at: T1, logged_at: T1, state_at: T1 });
+  const untick = { done_at: null, logged_at: null }; // the same minute: `state_at` didn't change
+  const open = { done_at: null, logged_at: null, cancelled_at: null, state_at: T1 };
+
+  it("as it is, loses an untick made in the same minute", async () => {
+    await upload(neo, ...queue(tick, patch("tasks", "t1", untick)));
+    expect(await state()).toEqual(done(T1));
+  });
+
+  it("with the state whole, as devices send it, ends like the device", async () => {
+    const changes = queue(patch("tasks", "t1", open), patch("tasks", "t1", open));
+    expect(statuses(await upload(neo, ...changes))).toEqual(["applied", "applied", "applied"]);
+    expect(await state()).toEqual(open);
+    // Cut off and sent again: the same.
+    await upload(neo, ...changes);
+    expect(await state()).toEqual(open);
+  });
+
+  it("a tick after another device's cancel needs to say that it isn't cancelled", async () => {
+    const elsewhere = queue(patch("tasks", "t1", cancelled(T1)));
+    await upload(neo, ...elsewhere);
+    const { cancelled_at: _, ...partial } = done(T2);
+    await upload(neo, patch("tasks", "t1", partial));
+    expect(await state()).toEqual(cancelled(T1));
+    await upload(neo, patch("tasks", "t1", done(T2)));
+    expect(await state()).toEqual(done(T2));
+  });
+});
+
 describe("settings", () => {
   it("a device's first write adds its choices and keeps the account's", async () => {
     await upload(neo, put("settings", "settings", { utc_offset: -300, before_start: 10 }));
