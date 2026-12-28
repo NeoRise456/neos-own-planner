@@ -4,6 +4,7 @@
  *
  *   showMessage("Saved.")
  *   showMessage("Cancelled “Run”.", { label: "Undo", onPress })
+ *   showMessage("Task deleted.", { label: "Undo", onPress }, { key: "deleted", many: (n) => `${n} tasks deleted.` })
  */
 import { useEffect, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text } from "react-native";
@@ -17,17 +18,36 @@ export interface MessageAction {
   onPress: () => void;
 }
 
+/** Messages of the same kind in a row become one ("2 tasks deleted"), and its action does them all. */
+export interface MessageGroup {
+  key: string;
+  many: (n: number) => string;
+}
+
 interface Message {
   id: number;
   text: string;
   action?: MessageAction;
+  group?: MessageGroup;
+  count: number;
 }
 
 const useMessage = create<{ message: Message | null }>(() => ({ message: null }));
 let seq = 0;
 
-export function showMessage(body: string, action?: MessageAction) {
-  useMessage.setState({ message: { id: ++seq, text: body, action } });
+export function showMessage(body: string, action?: MessageAction, group?: MessageGroup) {
+  const before = useMessage.getState().message;
+  const id = ++seq;
+  if (!group || !action || !before?.action || before.group?.key !== group.key) {
+    return useMessage.setState({ message: { id, text: body, action, group, count: 1 } });
+  }
+  const count = before.count + 1;
+  const undoBefore = before.action.onPress;
+  const both = () => {
+    action.onPress();
+    undoBefore();
+  };
+  useMessage.setState({ message: { id, text: group.many(count), action: { ...action, onPress: both }, group, count } });
 }
 
 function dismiss(id: number) {
@@ -67,7 +87,7 @@ export function Snackbar() {
       accessibilityLiveRegion="polite"
       style={[styles.bar, { bottom: insets.bottom + keyboard + TOUCH + 24 }]}
     >
-      <Text style={[text.ui, styles.text]}>{message.text}</Text>
+      <Text style={[text.ui, styles.text]} numberOfLines={2}>{message.text}</Text>
       {message.action && (
         <Pressable
           accessibilityRole="button"

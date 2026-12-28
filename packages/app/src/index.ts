@@ -19,6 +19,7 @@ export * from "./reminder-draft";
 export * from "./reminder-view";
 export * from "./routine-view";
 export * from "./settings";
+export * from "./steady-rows";
 export * from "./sync-backend";
 export * from "./sync-server";
 export * from "./sync-status";
