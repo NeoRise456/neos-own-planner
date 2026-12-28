@@ -2,9 +2,9 @@
  * What a task's panel shows: mark · title · when · its reminders · actions · when it was done ·
  * its routine · tags · notes · its protocol's steps (a reminder, nothing to tick).
  */
-import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { type LocalDate, type Tag, type Task, countProgress, inMissedList, momentLocal } from "@planner/core";
+import { useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { type LocalDate, type Moment, type Tag, type Task, countProgress, inMissedList, momentLocal } from "@planner/core";
 import {
   type Palette,
   countKeyOf,
@@ -30,6 +30,7 @@ import { color, font, text } from "@/theme";
 import { MiniSquare, SectionHeader, ToneMark } from "@/ui/bits";
 import { Button } from "@/ui/button";
 import { CheckIcon } from "@/ui/icons";
+import { MomentForm } from "./moment-form";
 import { TagBox } from "./tag-box";
 import { useTaskActions } from "./use-task-actions";
 
@@ -166,17 +167,37 @@ function Copies({ task, day, palette }: { task: Task; day: LocalDate; palette: P
   );
 }
 
-/** When it was done, and when it was ticked in the app if that was another moment. */
+/** When it was done (it can be changed), and when it was ticked in the app if that was another moment. */
 function DoneAt({ task }: { task: Task }) {
+  const { tasks } = useRepos();
+  const [editing, setEditing] = useState(false);
   const doneAt = task.doneAt!;
   const ticked = task.loggedAt && momentLocal(task.loggedAt) !== momentLocal(doneAt) ? momentLabel(task.loggedAt) : null;
+
+  async function save(at: Moment) {
+    if (await act(tasks.setDoneAt(task, at), "Done time changed.")) setEditing(false);
+  }
+
   return (
     <View style={styles.section}>
-      <SectionHeader label="Done" />
-      <View style={styles.facts}>
-        <Fact name="Done" value={momentLabel(doneAt)} />
-        {ticked && <Fact name="Ticked" value={ticked} dim />}
-      </View>
+      <SectionHeader
+        label="Done"
+        right={
+          !editing && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Change when it was done" hitSlop={{ top: 16, bottom: 16, left: 20, right: 20 }} onPress={() => setEditing(true)}>
+              {({ pressed }) => <Text style={[text.meta, { color: pressed ? color.white : color.label }]}>Change</Text>}
+            </Pressable>
+          )
+        }
+      />
+      {editing ? (
+        <MomentForm start={doneAt} submit="Save" onSubmit={(at) => void save(at)} onCancel={() => setEditing(false)} />
+      ) : (
+        <View style={styles.facts}>
+          <Fact name="Done" value={momentLabel(doneAt)} />
+          {ticked && <Fact name="Ticked" value={ticked} dim />}
+        </View>
+      )}
     </View>
   );
 }

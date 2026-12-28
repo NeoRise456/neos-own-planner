@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { type Moment, type Task, momentLocal, splitDateTime, tickOptions } from "@planner/core";
 import { currentClock, momentLabel } from "@planner/app";
 import { color, radius, text, TOUCH } from "@/theme";
 import { Label } from "@/ui/bits";
 import { Button } from "@/ui/button";
+import { ChevronRightIcon } from "@/ui/icons";
 import { useSheetClose } from "@/ui/sheet";
+import { MomentForm } from "./moment-form";
 import { useTaskActions } from "./use-task-actions";
 
 /** The choices are worked out once, when it opens (@planner/core `tickOptions`). */
@@ -13,6 +15,8 @@ export function LateTickOptions({ task }: { task: Task }) {
   const actions = useTaskActions(task);
   const close = useSheetClose();
   const [options] = useState(() => tickOptions(task, currentClock()));
+
+  const [picking, setPicking] = useState(false);
 
   function done(at: Moment) {
     void actions.tick(at);
@@ -25,10 +29,13 @@ export function LateTickOptions({ task }: { task: Task }) {
         <Label>{options ? "Missed" : "Not missed any more"}</Label>
         <Text style={[text.body, { color: color.white }]}>{task.title}</Text>
       </View>
-      {options ? (
+      {options && picking ? (
+        <MomentForm start={options.onTime} submit="Done" onSubmit={done} onCancel={() => setPicking(false)} />
+      ) : options ? (
         <View>
           <Option label="Done now" note={splitDateTime(momentLocal(options.doneNow)).time} onPress={() => done(options.doneNow)} />
           <Option label="Done on time" note={momentLabel(options.onTime)} onPress={() => done(options.onTime)} />
+          <Option label="Pick a time…" note={<ChevronRightIcon color={color.label} />} onPress={() => setPicking(true)} />
         </View>
       ) : (
         // Ticked, moved or cancelled on another device in the meantime.
@@ -38,11 +45,11 @@ export function LateTickOptions({ task }: { task: Task }) {
   );
 }
 
-function Option({ label, note, onPress }: { label: string; note: string; onPress: () => void }) {
+function Option({ label, note, onPress }: { label: string; note: ReactNode; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${note}`} onPress={onPress} style={({ pressed }) => [styles.option, pressed && { backgroundColor: color.fill }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={typeof note === "string" ? `${label}, ${note}` : label} onPress={onPress} style={({ pressed }) => [styles.option, pressed && { backgroundColor: color.fill }]}>
       <Text style={text.ui}>{label}</Text>
-      <Text style={[text.meta, { color: color.label }]}>{note}</Text>
+      {typeof note === "string" ? <Text style={[text.meta, { color: color.label }]}>{note}</Text> : note}
     </Pressable>
   );
 }
