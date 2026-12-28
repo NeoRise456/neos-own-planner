@@ -8,8 +8,10 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use powersync::PowerSyncDatabase;
-use reqwest::StatusCode;
+use reqwest::header::HeaderMap;
+use reqwest::{RequestBuilder, StatusCode, redirect};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::{AppHandle, State};
 
 use crate::sync;
@@ -57,6 +59,8 @@ impl Account {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
+            // Our server never sends anyone elsewhere; a public Wi-Fi does, and would get the password.
+            .redirect(redirect::Policy::custom(|attempt| attempt.error("Sent to another page.")))
             .build()
             .expect("the HTTP client should build");
         Self { http, current: Mutex::default() }
@@ -119,6 +123,37 @@ impl Account {
     }
 }
 
+/// What our server answered.
+pub struct Answer {
+    pub status: StatusCode,
+    headers: HeaderMap,
+    /// None when it wasn't JSON (a proxy's page).
+    pub body: Option<Value>,
+}
+
+impl Answer {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name)?.to_str().ok()
+    }
+}
+
+/// Sends a request to our server; the error says why there's no answer from it.
+///
+/// Our server always answers in JSON. Something else did when it isn't: a public Wi-Fi asking to
+/// accept its page first, which is having no connection, whatever its status says. Only these are
+/// worth believing from the proxy in front of our server: too large, too many tries, and down.
+pub async fn ask(request: RequestBuilder) -> Result<Answer, String> {
+    let response = request.send().await.map_err(|e| e.to_string())?;
+    let (status, headers) = (response.status(), response.headers().clone());
+    let body = response.json().await.ok();
+    let from_proxy = status.is_server_error()
+        || matches!(status, StatusCode::PAYLOAD_TOO_LARGE | StatusCode::TOO_MANY_REQUESTS);
+    if body.is_none() && !from_proxy {
+        return Err(format!("Something else answered instead of the server ({}).", status.as_u16()));
+    }
+    Ok(Answer { status, headers, body })
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "result", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum SignIn {
@@ -145,27 +180,11 @@ pub async fn account_sign_in(
     password: String,
     owner: Option<String>,
 ) -> Result<SignIn, String> {
-    let request = account
-        .http
-        .post(format!("{API_URL}/api/auth/sign-in/username"))
-        .json(&serde_json::json!({ "username": username, "password": password }));
-    let response = match request.send().await {
-        Ok(response) => response,
-        Err(_) => return Ok(SignIn::Unreachable),
+    let session = match sign_in(&account.http, API_URL, &username, &password).await {
+        Ok(session) => session,
+        Err(refused) => return Ok(refused),
     };
-    if let Some(refused) = refusal(response.status(), header(&response, "x-retry-after")) {
-        return Ok(refused);
-    }
-
-    #[derive(Deserialize)]
-    struct Body {
-        user: User,
-    }
-    let token = header(&response, "set-auth-token");
-    let (Some(token), Ok(Body { user })) = (token, response.json::<Body>().await) else {
-        return Ok(SignIn::Unknown { message: "The server's answer wasn't understood.".into() });
-    };
-    let session = Session { user: user.clone(), token };
+    let user = session.user.clone();
 
     if owner.is_some_and(|owner| owner != user.id) {
         end_on_server(&account.http, &session).await;
@@ -176,6 +195,26 @@ pub async fn account_sign_in(
         return Ok(SignIn::Unknown { message: format!("Windows didn't keep the session: {error}") });
     }
     Ok(SignIn::Ok { user })
+}
+
+async fn sign_in(http: &reqwest::Client, api_url: &str, username: &str, password: &str) -> Result<Session, SignIn> {
+    let request = http
+        .post(format!("{api_url}/api/auth/sign-in/username"))
+        .json(&serde_json::json!({ "username": username, "password": password }));
+    let answer = ask(request).await.map_err(|_| SignIn::Unreachable)?;
+    if let Some(refused) = refusal(answer.status, answer.header("x-retry-after")) {
+        return Err(refused);
+    }
+
+    #[derive(Deserialize)]
+    struct Body {
+        user: User,
+    }
+    let token = answer.header("set-auth-token").map(str::to_owned);
+    match (token, answer.body.map(serde_json::from_value)) {
+        (Some(token), Some(Ok(Body { user }))) => Ok(Session { user, token }),
+        _ => Err(SignIn::Unknown { message: "The server's answer wasn't understood.".into() }),
+    }
 }
 
 /// Stops syncing, ends the session on the server (if it answers) and forgets the token. The
@@ -205,12 +244,8 @@ async fn end_on_server(http: &reqwest::Client, session: &Session) {
         .await;
 }
 
-fn header(response: &reqwest::Response, name: &str) -> Option<String> {
-    response.headers().get(name)?.to_str().ok().map(str::to_owned)
-}
-
 /// Why a sign-in was refused, from the answer's status; None = it wasn't.
-fn refusal(status: StatusCode, retry_after: Option<String>) -> Option<SignIn> {
+fn refusal(status: StatusCode, retry_after: Option<&str>) -> Option<SignIn> {
     Some(match status {
         s if s.is_success() => return None,
         // 422 = a username the server would never have: the same to whoever typed it.
@@ -218,18 +253,25 @@ fn refusal(status: StatusCode, retry_after: Option<String>) -> Option<SignIn> {
         StatusCode::TOO_MANY_REQUESTS => SignIn::RateLimited {
             retry_after_seconds: retry_after.and_then(|s| s.trim().parse().ok()).unwrap_or(DEFAULT_RETRY_AFTER),
         },
-        // The proxy answers, our server doesn't.
-        StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT => SignIn::Unreachable,
+        // The proxy answers, our server doesn't. 511 = a public Wi-Fi that wants its page accepted.
+        StatusCode::BAD_GATEWAY
+        | StatusCode::SERVICE_UNAVAILABLE
+        | StatusCode::GATEWAY_TIMEOUT
+        | StatusCode::NETWORK_AUTHENTICATION_REQUIRED => SignIn::Unreachable,
         s => SignIn::Unknown { message: format!("The server answered with an error ({}).", s.as_u16()) },
     })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread::JoinHandle;
+
     use super::*;
 
     fn refused(code: u16, retry_after: Option<&str>) -> Option<SignIn> {
-        refusal(StatusCode::from_u16(code).unwrap(), retry_after.map(str::to_owned))
+        refusal(StatusCode::from_u16(code).unwrap(), retry_after)
     }
 
     #[test]
@@ -238,6 +280,7 @@ mod tests {
         assert_eq!(refused(401, None), Some(SignIn::WrongCredentials));
         assert_eq!(refused(422, None), Some(SignIn::WrongCredentials));
         assert_eq!(refused(502, None), Some(SignIn::Unreachable));
+        assert_eq!(refused(511, None), Some(SignIn::Unreachable));
         assert!(matches!(refused(500, None), Some(SignIn::Unknown { .. })));
     }
 
@@ -246,6 +289,72 @@ mod tests {
         assert_eq!(refused(429, Some("17")), Some(SignIn::RateLimited { retry_after_seconds: 17 }));
         assert_eq!(refused(429, None), Some(SignIn::RateLimited { retry_after_seconds: 60 }));
         assert_eq!(refused(429, Some("soon")), Some(SignIn::RateLimited { retry_after_seconds: 60 }));
+    }
+
+    /// Answers one request with `head` and `body` as they are, and says what it was asked.
+    fn answering(head: &str, body: &str) -> (String, JoinHandle<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let answer = format!("HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        let asked = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut asked = Vec::new();
+            let mut part = [0; 4096];
+            while !String::from_utf8_lossy(&asked).contains("secret") {
+                match stream.read(&mut part).unwrap() {
+                    0 => break,
+                    n => asked.extend(&part[..n]),
+                }
+            }
+            stream.write_all(answer.as_bytes()).unwrap();
+            String::from_utf8_lossy(&asked).into_owned()
+        });
+        (url, asked)
+    }
+
+    fn try_sign_in(head: &str, body: &str) -> Result<Session, SignIn> {
+        let (url, asked) = answering(head, body);
+        let answer = tauri::async_runtime::block_on(sign_in(&Account::new().http, &url, "invented", "secret"));
+        assert!(asked.join().unwrap().starts_with("POST /api/auth/sign-in/username"));
+        answer
+    }
+
+    /// EDGE-CASES-MOBILE.md P66.
+    #[test]
+    fn a_public_wifi_page_is_not_our_server() {
+        let page = "<!doctype html><title>Welcome</title>";
+        for status in ["200 OK", "401 Unauthorized", "403 Forbidden", "409 Conflict", "511 Network Authentication Required"] {
+            assert_eq!(try_sign_in(status, page).err(), Some(SignIn::Unreachable), "{status}");
+        }
+        // What uploads and sync tokens go by: with no answer, the session isn't ended.
+        let (url, asked) = answering("401 Unauthorized", page);
+        let request = Account::new().http.get(url).header("x-any", "secret");
+        assert!(tauri::async_runtime::block_on(ask(request)).is_err());
+        asked.join().unwrap();
+    }
+
+    #[test]
+    fn our_server_is_believed() {
+        let session = try_sign_in("200 OK\r\nset-auth-token: abc", r#"{"user":{"id":"u1","username":"invented"}}"#);
+        let session = session.unwrap_or_else(|refused| panic!("{refused:?}"));
+        assert_eq!((session.user.id.as_str(), session.token.as_str()), ("u1", "abc"));
+        assert_eq!(try_sign_in("401 Unauthorized", "{}").err(), Some(SignIn::WrongCredentials));
+        assert!(matches!(try_sign_in("200 OK", "{}").err(), Some(SignIn::Unknown { .. })));
+        // The proxy's own pages.
+        assert_eq!(try_sign_in("502 Bad Gateway", "<html>").err(), Some(SignIn::Unreachable));
+        let busy = try_sign_in("429 Too Many Requests\r\nx-retry-after: 9", "slow down").err();
+        assert_eq!(busy, Some(SignIn::RateLimited { retry_after_seconds: 9 }));
+    }
+
+    #[test]
+    fn the_password_does_not_follow_a_redirect() {
+        let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
+        elsewhere.set_nonblocking(true).unwrap();
+        let to = elsewhere.local_addr().unwrap();
+        // 307 repeats the request as it was, password included.
+        let answer = try_sign_in(&format!("307 Temporary Redirect\r\nLocation: http://{to}/"), "");
+        assert_eq!(answer.err(), Some(SignIn::Unreachable));
+        assert!(elsewhere.accept().is_err(), "nobody else was asked");
     }
 
     #[test]
