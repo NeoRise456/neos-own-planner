@@ -18,7 +18,7 @@ repo root, with everything in it. The setup goes in **two stages**:
 | Stage | When | What goes live |
 |---|---|---|
 | **1. Accounts** | live since 2026-12-27 (7.3 + 7.4) | Postgres + the API: sign in, JWT, JWKS. No sync yet |
-| **2. Sync** | 7.5 | PowerSync: three variables, one deploy and its domain (§6.2) |
+| **2. Sync** | live since 2026-12-27 (7.5) | PowerSync: three variables, one deploy and its domain (§6.2) |
 
 ```
                      internet (HTTPS, Let's Encrypt)
@@ -290,7 +290,7 @@ If `planner-sync-setup` ends with an error:
 - **An uptime monitor outside the VPS** (a hosted free one, or Uptime Kuma on another machine; one
   on the same VPS goes down with it):
   - `https://api.planner.neomaticlabs.com/health` → 200 and `{"ok":true}` (503 = Postgres down) ✅;
-  - stage 2: `https://sync.planner.neomaticlabs.com/probes/liveness` → 200 ✅ ⚠️ (reachable
+  - stage 2: `https://sync.planner.neomaticlabs.com/probes/liveness` → 200 ✅ (reachable
     through the domain because probes are on the same port);
   - **certificate expiry** on both hostnames, warning at 14 days left. Traefik renews Let's
     Encrypt certificates by itself ⚠️ (about 30 days before expiry); the monitor catches a renewal
