@@ -1,7 +1,9 @@
 # Edge cases — using the phone (phase 8)
 
 Collected 2026-12-27. [EDGE-CASES.md](EDGE-CASES.md) has the cases of logic (accounts, sync, data). This list is about
-**how a person uses a phone**: thumbs, pockets, showers, buses, calls, other people. **Nothing here is approved yet.**
+**how a person uses a phone**: thumbs, pockets, showers, buses, calls, other people. The **Code** rows are
+approved (user, 2026-12-27) except P60, P61, P111 and P112, which come after the first version: they also touch the
+server or the desktop. The day still ends at midnight (P52) until the user says otherwise. The other rows aren't approved yet.
 
 **How to approve:** each case has a number and a proposal. "All yes, except P12 and P40" is enough. Once
 decided, the answer goes into the doc it belongs to (MOBILE.md, TASK.md, DESIGN.md).
