@@ -34,6 +34,8 @@ import type { Tone } from "./tones";
 
 /** "Fri 6 Nov" */
 export const dayShort = (d: LocalDate) => format(parseISO(d), "EEE d MMM");
+/** What a date field says: "Fri 6 Nov", with the year when it isn't this one. */
+export const dayLabel = (d: LocalDate, today: LocalDate) => (d.slice(0, 4) === today.slice(0, 4) ? dayShort(d) : format(parseISO(d), "EEE d MMM yyyy"));
 /** "Fri" */
 const weekday = (d: LocalDate) => format(parseISO(d), "EEE");
 

@@ -23,6 +23,8 @@ export const color = {
   secondary: "#BDBDBD",
   ghost: "#A3A3A3",
   label: "#9A9A9A",
+  /** Border of the field being written. */
+  muted: "#8C8C8C",
   disabled: "#7A7A7A",
   placeholder: "#6B6B6B",
   onTone: "#0D0D0D",
@@ -32,6 +34,8 @@ export const color = {
   dangerFill: "#3A1111",
   dangerFillPressed: "#4A1515",
   error: "#FF3B3B",
+  /** Border of a field with an error. */
+  errorLine: "#5A1C1C",
 } as const;
 
 export const radius = { step: 3, chip: 4, btn: 6, card: 8, drop: 10, tile: 12 } as const;
