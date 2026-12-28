@@ -67,6 +67,8 @@ function Panel({ label, active, onClosed, children }: { label: string; active: b
     (then) => {
       if (closing.current) return;
       closing.current = true;
+      // A box still being written when it goes would pass its focus to one of the screen behind.
+      Keyboard.dismiss();
       const leave = () => {
         onClosed();
         then?.();

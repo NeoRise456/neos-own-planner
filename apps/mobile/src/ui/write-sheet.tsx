@@ -10,6 +10,9 @@ import { Picker, useSheetClose } from "./sheet";
 import { showMessage } from "./snackbar";
 
 interface Writing {
+  /** What it's about: "Step 4". */
+  heading: string;
+  /** The box: "Text". */
   label: string;
   /** What it says now. */
   value: string;
@@ -25,6 +28,9 @@ interface Writing {
   onSave: (text: string) => Promise<boolean>;
 }
 
+/** Pasted lines are one text. */
+const oneLine = (words: string) => words.replace(/\s*\n\s*/g, " ");
+
 /** Closed with something written: it isn't saved, and one tap returns to it (`onKeep`). */
 export function notSaved(typed: string, onKeep: (typed: string) => void) {
   showMessage("Not saved.", { label: "Keep writing", onPress: () => onKeep(typed) });
@@ -39,7 +45,7 @@ export function WriteSheet({ onClosed, onKeep, ...writing }: Writing & { onClose
   const unsaved = useRef<string | null>(writing.typed ?? null);
   return (
     <Picker
-      label={writing.label}
+      label={writing.heading}
       onClosed={() => {
         onClosed();
         if (unsaved.current !== null) notSaved(unsaved.current, onKeep);
@@ -58,6 +64,8 @@ function Body({ label, value, empty, typed, notice, submit = "Save", title, onSa
   /** What it said when it was saved: the change arriving under it doesn't redraw it while it leaves. */
   const [saving, setSaving] = useState<{ notice?: string; submit: string } | null>(null);
   const shown = saving ?? { notice, submit };
+  /** The same, at once: some keyboards say Enter twice. */
+  const sent = useRef(false);
   const box = useRef<ComponentRef<typeof TextInput>>(null);
 
   // Once the panel is up: opening it puts away the keyboard that was there.
@@ -67,19 +75,24 @@ function Body({ label, value, empty, typed, notice, submit = "Save", title, onSa
   }, []);
 
   function write(next: string) {
-    const line = next.replace(/\s*\n\s*/g, " ");
+    const line = oneLine(next);
     setWords(line);
     setError(undefined);
     onUnsaved(line.trim() && line.trim() !== value ? line : null);
   }
 
-  async function save() {
-    if (locked || saving) return;
-    const next = words.trim();
+  /** Enter brings its own text: what was just typed may not be drawn yet. */
+  async function save(typed = words) {
+    if (locked || sent.current) return;
+    const next = oneLine(typed).trim();
     if (!next) return setError(empty);
     if (next === value && !notice) return close();
+    sent.current = true;
     setSaving(shown);
-    if (!(await onSave(next))) return setSaving(null);
+    if (!(await onSave(next))) {
+      sent.current = false;
+      return setSaving(null);
+    }
     onUnsaved(null);
     close();
   }
@@ -97,7 +110,7 @@ function Body({ label, value, empty, typed, notice, submit = "Save", title, onSa
         style={styles.words}
         returnKeyType="done"
         submitBehavior="submit"
-        onSubmitEditing={() => void save()}
+        onSubmitEditing={(e) => void save(e.nativeEvent.text)}
       />
       {!!shown.notice && (
         <Text accessibilityLiveRegion="polite" style={[text.meta, styles.notice]}>
