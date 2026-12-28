@@ -91,6 +91,11 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   `StyleSheet`; don't invent colors, radii or fonts. Weights are families (`font.*`), never `fontWeight`. The
   small pieces are in `ui/`: `Button`, `RoundButton`, `Check`, `Label`, `SectionHeader`, `Progress`, `ToneMark`,
   `EmptyState`, `Loader`, `MonthCalendar`, the icons.
+- **Forms:** `<FormScreen>` (`ui/form-screen.tsx`) is a full-screen form: ✕ and title at the top, its actions fixed above the
+  keyboard. Fields are `Input`, `DateField`, `TimeField` and `Select` (`ui/`), all with `label`, `help` and `error`.
+- **What a field opens** (a month, the time wheels, a list) goes in `<Picker>` (`ui/sheet.tsx`): the sheet's panel without a
+  route, drawn by `<OverlayHost>` over every screen, so a field works the same in a form and in a sheet. Never Android's `Modal`.
+- **The time wheels** (`ui/wheel.tsx`) turn on the UI thread. The time changes only with Set; any other way out keeps it.
 - **Touch:** at least 48 (`TOUCH`), or a `hitSlop` that reaches it. There is no hover: what the desktop shows on hover
   is a button here. Every control has a role and a label.
 - **Keyboard:** `KeyboardAvoidingView` "padding" replaces its own bottom padding, so the safe-area padding goes on a

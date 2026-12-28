@@ -11,6 +11,12 @@ export function goBack() {
   else router.replace("/");
 }
 
+/** Back to Todo, closing everything over it: the task was deleted. */
+export function closeAll() {
+  if (router.canDismiss()) router.dismissAll();
+  else router.replace("/");
+}
+
 export const nav = {
   /** The task panel. */
   task: (id: string, day: LocalDate) => router.push({ pathname: "/task", params: { id, day } }),

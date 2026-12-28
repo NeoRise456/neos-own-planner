@@ -5,9 +5,8 @@ import { currentClock, dayShort } from "@planner/app";
 import { useRepos } from "@planner/data/react";
 import { act } from "@/lib/act";
 import { goBack } from "@/lib/nav";
-import { useRouteTask } from "@/task/use-task";
+import { RouteTask } from "@/task/task-state";
 import { color, text } from "@/theme";
-import { EmptyState, Loader } from "@/ui/bits";
 import { Button } from "@/ui/button";
 import { DateField } from "@/ui/date-field";
 import { FormScreen } from "@/ui/form-screen";
@@ -16,12 +15,16 @@ import { TimeField } from "@/ui/time-field";
 
 /** A task to another day, and a time if it has one. */
 export default function Move() {
-  const { task, isLoading } = useRouteTask();
-  if (task) return <MoveForm task={task} />;
   return (
-    <FormScreen title="Move task" onClose={goBack}>
-      {isLoading ? <Loader label="Loading the task" /> : <EmptyState glyph="?" title="This task is gone" body="It was deleted here or on another device." />}
-    </FormScreen>
+    <RouteTask
+      frame={(state) => (
+        <FormScreen title="Move task" onClose={goBack}>
+          {state}
+        </FormScreen>
+      )}
+    >
+      {(task) => <MoveForm task={task} />}
+    </RouteTask>
   );
 }
 

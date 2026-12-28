@@ -27,6 +27,7 @@ export const ChevronLeftIcon = icon(10, 13, line("M6.5 2 3.5 5l3 3", 1.4));
 export const ChevronRightIcon = icon(10, 13, line("M3.5 2l3 3-3 3", 1.4));
 export const ChevronDownIcon = icon(10, 13, line("M2.5 4l2.5 2.5L7.5 4", 1.3));
 export const CloseIcon = icon(12, 13, line("M2.5 2.5l7 7M9.5 2.5l-7 7", 1.4));
+export const TrashIcon = icon(13, 15, line("M2 3h9M5 3V1.5h3V3M3 3l.6 8.5h5.8L10 3M5.5 5.5v4M7.5 5.5v4", 1.3));
 export const CalendarIcon = icon(16, 18, line("M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3", 1.3));
 export const ClockIcon = icon(16, 18, line("M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3.2l2.2 1.4", 1.3));
 export const AccountIcon = icon(16, 18, line("M8 2.5a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2zM2.8 13.5c.5-2.6 2.6-4.2 5.2-4.2s4.7 1.6 5.2 4.2", 1.3));

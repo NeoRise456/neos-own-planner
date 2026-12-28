@@ -12,9 +12,10 @@ const GONE_AFTER = 500;
 
 /**
  * The task of a sheet's route, or why there's none: still loading, unreadable, or gone (deleted,
- * here or on another device). `children` draws it.
+ * here or on another device). `children` draws it. `frame`: what goes around the rest, for a route
+ * that isn't a sheet.
  */
-export function RouteTask({ children }: { children: (task: Task, day: string) => ReactNode }) {
+export function RouteTask({ children, frame = (state) => state }: { children: (task: Task, day: string) => ReactNode; frame?: (state: ReactNode) => ReactNode }) {
   const { task: now, day, isLoading, error } = useRouteTask();
   const close = useSheetClose();
   const [last, setLast] = useState(now);
@@ -32,19 +33,19 @@ export function RouteTask({ children }: { children: (task: Task, day: string) =>
   const task = now ?? (gone ? undefined : last);
   if (task) return children(task, day);
   if (!gone) {
-    return (
+    return frame(
       <View style={{ paddingVertical: 48 }}>
         <Loader label="Loading the task" />
-      </View>
+      </View>,
     );
   }
-  return (
+  return frame(
     <EmptyState
       glyph={error ? "Db" : "--"}
       title={error ? "The task couldn't be read" : "This task no longer exists"}
       body={error ? error.message : "It was deleted, here or on another device, or its routine changed."}
     >
       <Button label="Close" onPress={() => close()} />
-    </EmptyState>
+    </EmptyState>,
   );
 }

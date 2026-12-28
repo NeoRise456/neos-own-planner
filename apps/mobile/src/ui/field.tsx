@@ -1,8 +1,9 @@
 /** What a form is made of: a label, a control and a line under it (the desktop's `components/ui/field.tsx`). */
-import { type ComponentRef, type ComponentType, type ReactNode, type Ref, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
+import { type ComponentRef, type ComponentType, type ReactNode, type Ref, useRef, useState } from "react";
+import { type HostInstance, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
 import { color, font, radius, text, TOUCH } from "@/theme";
 import { CloseIcon, type IconProps } from "./icons";
+import { useHoldInSight } from "./scroll";
 
 /** What every field takes. An error takes the help's place. */
 export interface FieldProps {
@@ -28,7 +29,7 @@ export function Field({ label, help, error, children }: FieldProps & { children:
   );
 }
 
-/** A text box with its label. `title`: what a thing is called, bigger. `right` goes inside the box. */
+/** A text box with its label, kept in sight while it's being written. `title`: what a thing is called, bigger. `right` goes inside the box. */
 export function Input({
   label,
   help,
@@ -42,9 +43,11 @@ export function Input({
   ...props
 }: FieldProps & Omit<TextInputProps, "accessibilityLabel"> & { title?: boolean; right?: ReactNode; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const [focused, setFocused] = useState(false);
+  const box = useRef<HostInstance>(null);
+  useHoldInSight(box, focused);
   return (
     <Field label={label} help={help} error={error}>
-      <View style={[styles.box, focused && { borderColor: color.muted }, !!error && { borderColor: color.errorLine }]}>
+      <View ref={box} collapsable={false} style={[styles.box, focused && { borderColor: color.muted }, !!error && { borderColor: color.errorLine }]}>
         <TextInput
           ref={ref}
           accessibilityLabel={label}
