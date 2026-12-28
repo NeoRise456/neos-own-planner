@@ -199,7 +199,9 @@ export function createSyncBackend({ apiUrl, syncUrl, database, store, fetch }: S
         return { result: "other-account" };
       }
       try {
-        await stored(() => store.set(key, JSON.stringify(next)));
+        const text = JSON.stringify(next);
+        // A store that can't read what it had may take it once the old one is gone.
+        await stored(() => store.set(key, text).catch(() => store.delete(key).then(() => store.set(key, text))));
       } catch {
         await server.endSession(next.token);
         return { result: "unknown", message: "The session couldn't be kept on this device." };

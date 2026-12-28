@@ -3,7 +3,7 @@
  * `apps/desktop/src-tauri/src/sync.rs`, for the apps that sync from TypeScript. The rules that
  * decide a conflict are the server's; nothing is decided here.
  */
-import type { Db } from "@planner/data";
+import { type Db, TASK_STATE_COLUMNS } from "@planner/data";
 import type { AccountUser } from "./account";
 import { NOT_UNDERSTOOD, type SyncServer, answeredWith, isOk } from "./sync-server";
 
@@ -14,8 +14,14 @@ export interface QueuedChange {
   op: string;
   table: string;
   id: string;
+  /** An update carries only the columns whose value changed. */
   opData?: Record<string, unknown>;
+  /** What the columns in `TRACK_PREVIOUS` had before an update. */
+  previousValues?: Record<string, unknown>;
 }
+
+/** For each table's `trackPrevious` in the app's PowerSync schema: without it a state goes incomplete. */
+export const TRACK_PREVIOUS: Readonly<Record<string, { columns: string[] }>> = { tasks: { columns: [...TASK_STATE_COLUMNS] } };
 
 export interface UploadQueue {
   /** The queue's transactions, oldest first. Completing one also completes those before it. */
@@ -98,7 +104,18 @@ export async function sendOldest(
   }
 }
 
-const toJson = ({ op, table, id, opData }: QueuedChange) => JSON.stringify({ op, table, id, data: opData ?? null });
+const toJson = (entry: QueuedChange) => JSON.stringify({ op: entry.op, table: entry.table, id: entry.id, data: dataOf(entry) });
+
+/**
+ * A task's state travels whole, because the server settles it as one block (TASK.md "On two
+ * devices"). PowerSync leaves out what didn't change: unticking within the same minute would go
+ * without its `state_at`, and lose; ticking wouldn't say that it's not cancelled.
+ */
+function dataOf({ op, table, opData, previousValues }: QueuedChange): Record<string, unknown> | null {
+  if (!opData) return null;
+  if (op !== "PATCH" || table !== "tasks" || !previousValues || !TASK_STATE_COLUMNS.some((c) => c in opData)) return opData;
+  return { ...Object.fromEntries(TASK_STATE_COLUMNS.map((c) => [c, previousValues[c] ?? null])), ...opData };
+}
 
 /** Bytes this text takes when sent (not every engine has `TextEncoder`). */
 export function utf8Length(text: string): number {

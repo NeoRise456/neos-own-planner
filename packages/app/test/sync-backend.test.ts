@@ -125,7 +125,7 @@ describe("signing in", () => {
   });
 
   test("an answer without a session isn't one", async () => {
-    server.next.signIn = [() => new Response("<html>"), () => new Response(JSON.stringify({ user: NEO }))];
+    server.next.signIn = [() => new Response("{}"), () => new Response(JSON.stringify({ user: NEO }))];
     for (let i = 0; i < 2; i++) expect(await signIn()).toEqual({ result: "unknown", message: "The server's answer wasn't understood." });
     expect(store.kept.size).toBe(0);
   });

@@ -8,13 +8,13 @@ import type { SignInAnswer } from "./account-backend";
 /** What this needs from `fetch`. The app passes its own. */
 export type HttpFetch = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body?: string; credentials: "omit"; signal: AbortSignal },
+  init: { method: string; headers: Record<string, string>; body?: string; credentials: "omit"; redirect: "error"; signal: AbortSignal },
 ) => Promise<{ status: number; headers: { get(name: string): string | null }; json(): Promise<unknown> }>;
 
 interface Answer {
   status: number;
   header(name: string): string | null;
-  /** Undefined when it wasn't JSON (a proxy's or a public Wi-Fi's page). */
+  /** Undefined when it wasn't JSON (a proxy's page). */
   body: unknown;
 }
 
@@ -44,6 +44,13 @@ export function refusal(status: number, retryAfter: string | null): Exclude<Sign
   return { result: "unknown", message: answeredWith(status) };
 }
 
+/**
+ * Our server always answers in JSON. Something else did when it isn't: a café's Wi-Fi asking to
+ * accept its page first, which is having no connection, whatever its status says. Only these are
+ * worth believing from the proxy in front of our server: too large, too many tries, and down.
+ */
+const fromProxy = (status: number) => status === 413 || status === 429 || status >= 500;
+
 export type SyncServer = ReturnType<typeof syncServer>;
 
 export function syncServer(apiUrl: string, fetch: HttpFetch) {
@@ -69,11 +76,13 @@ export function syncServer(apiUrl: string, fetch: HttpFetch) {
         ...(body !== undefined && { body }),
         // The server also sets a cookie on signing in. Kept, it would travel with the next account's requests.
         credentials: "omit",
+        // Our server never sends anyone elsewhere; a public Wi-Fi does, and would get the password.
+        redirect: "error",
         signal: request.signal,
       });
       // Read here, so the timeout also covers a connection cut halfway through the answer.
       const parsed = await response.json().catch(() => undefined);
-      if (request.signal.aborted) throw new Error();
+      if (request.signal.aborted || (parsed === undefined && !fromProxy(response.status))) throw new Error();
       return { status: response.status, header: (name) => response.headers.get(name), body: parsed };
     } catch {
       throw new Error(stop?.aborted ? "Syncing was stopped." : "The server didn't answer.");

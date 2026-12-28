@@ -85,6 +85,29 @@ describe("what's sent", () => {
   });
 });
 
+describe("a task's state goes whole, because the server settles it as one block", () => {
+  const changes = () => server.log.flatMap((r) => r.body!.changes!.map((c) => c.data));
+  const NONE = { done_at: null, logged_at: null, cancelled_at: null, state_at: null };
+  const queue = (table: string, opData: object, previousValues?: object) =>
+    db.execute("INSERT INTO ps_crud (tx_id, data) VALUES (1, ?)", [JSON.stringify({ op: "PATCH", table, id: "x", opData, previousValues })]);
+
+  test("with what didn't change, and only if it carries some of it", async () => {
+    await queue("tasks", { done_at: "10:00", logged_at: "10:00", state_at: "10:00" }, NONE);
+    await queue("tasks", { done_at: null, logged_at: null }, { done_at: "10:00", logged_at: "10:00", state_at: "10:00" }); // empty ones may be left out
+    await queue("tasks", { title: "New" }, NONE);
+    await queue("tasks", { done_at: null }); // queued before the schema said to track it
+    await queue("tags", { name: "New" });
+    await send();
+    expect(changes()).toEqual([
+      { done_at: "10:00", logged_at: "10:00", cancelled_at: null, state_at: "10:00" },
+      { done_at: null, logged_at: null, cancelled_at: null, state_at: "10:00" },
+      { title: "New" },
+      { done_at: null },
+      { name: "New" },
+    ]);
+  });
+});
+
 describe("too large (413)", () => {
   test("goes again in halves, in order", async () => {
     await db.write(...many(0, 5));
@@ -124,7 +147,8 @@ describe("a passing problem keeps the queue as it was", () => {
     ["503", 503, "The server answered with an error (503)."],
     ["400", 400, "The server answered with an error (400)."],
     ["a cut connection", "cut", "The server didn't answer."],
-    ["another page", html, "The server's answer wasn't understood."],
+    ["a public Wi-Fi's page", html, "The server didn't answer."],
+    ["JSON that isn't ours", () => new Response("{}"), "The server's answer wasn't understood."],
     ["a missing result", short, "The server didn't answer for every change."],
   ] as const)("%s", async (_, odd, message) => {
     await db.write(task("t1"), task("t2"));
