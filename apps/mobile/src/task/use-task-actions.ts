@@ -17,7 +17,11 @@ export function useTaskActions(task: Task) {
     },
     /** Undo brings back the time it was done, which unticking erases. */
     untick: () => act(tasks.untick(task), () => showMessage("Not done any more", { label: "Undo", onPress: () => void act(tasks.tick(task, task.doneAt)) })),
-    cancel: () => act(tasks.cancel(task), () => showMessage(`Cancelled “${task.title}”.`, { label: "Undo", onPress: () => void act(tasks.uncancel(task)) })),
+    cancel: () =>
+      act(tasks.cancel(task), () => {
+        const undo = { label: "Undo", onPress: () => void act(tasks.uncancel(task)) };
+        showMessage(`Cancelled “${task.title}”.`, undo, { key: "cancelled", many: (n) => `${n} tasks cancelled.` });
+      }),
     uncancel: () => act(tasks.uncancel(task), `“${task.title}” is back.`),
     /** TASK.md "Missed tasks": it stays missed on its own day, it just stops following you. */
     letGo: () =>
