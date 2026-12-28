@@ -6,47 +6,49 @@
  */
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  type EntryBlueprint,
-  type PerDay,
   type Routine,
-  type Rule,
-  type SlotTime,
   type Tag,
-  endTimeOf,
-  formatDuration,
   isDraft,
-  isoWeekday,
-  minutesBetween,
-  parseDate,
-  parseDuration,
-  slotDuration,
   todayOf,
-  validateBlueprint,
-  validateRule,
 } from "@planner/core";
 import type { StoredEntry } from "@planner/data";
 import { useRepos } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import {
+  addSlot,
+  changeSlot,
   datesForm,
   datesSaved,
   datesToSave,
-  dayShort,
+  digits,
+  type EntryDraft,
+  entryDraft,
+  type EntryDraftErrors,
+  entryFormNote,
+  entryMoments,
+  entryRemovedText,
+  entrySavedText,
+  entrySummary,
   type FormTag,
+  FREQS,
   hasAccount,
   isCustomTone,
-  issuesByField,
   luminance,
   MONTHS,
   NEW_ROUTINE,
   newRoutineDates,
-  nextDays,
-  readReminder,
-  reminderDraft,
+  type Nth,
+  NTHS,
+  readEntryDraft,
+  removeEntryQuestion,
+  removeSlot,
   restartDates,
   type RoutineErrors,
   routineErrors,
   routineWords,
+  type SlotDraft,
+  slotsHelp,
+  toggleWeekday,
   type Tone,
   TONE_NAMES,
   toneHex,
@@ -57,6 +59,8 @@ import {
   useSettings,
   useTagMap,
   WEEKDAY_SHORT,
+  withDeadlines,
+  withSlotStart,
 } from "@planner/app";
 import { act, actOk } from "@/lib/act";
 import { Button, IconButton } from "@/components/ui/button";
@@ -428,28 +432,10 @@ export function NewProtocolDialog({ open, onOpenChange, onCreated }: OpenProps &
 
 /* ── Routine entry (what + when) ──────────────────────────────────── */
 
-const FREQS = [
-  { v: "daily", label: "Daily", sub: "Every N days", unit: "day" },
-  { v: "weekly", label: "Weekly", sub: "On some days", unit: "week" },
-  { v: "monthly", label: "Monthly", sub: "1st, last Fri…", unit: "month" },
-  { v: "yearly", label: "Yearly", sub: "14 March", unit: "year" },
-] as const;
-type Freq = (typeof FREQS)[number]["v"];
-/** A time row as typed: Start → End, or (no start) a Length; the deadline when it's open. */
-type Slot = { startTime: string; endTime: string; length: string; dueTime: string };
-const EMPTY_SLOT: Slot = { startTime: "", endTime: "", length: "", dueTime: "" };
-
-/** A new start keeps the row's length: 18:00 → 19:00, start 18:30 → end 19:30; no start → "1h". */
-function withStart(x: Slot, next: string): Slot {
-  const len = x.startTime ? (x.endTime ? minutesBetween(x.startTime, x.endTime) : null) : x.length.trim() ? parseDuration(x.length) : null;
-  if (next) return { ...x, startTime: next, endTime: len !== null ? endTimeOf(next, len) : x.endTime, length: "" };
-  return { ...x, startTime: "", endTime: "", length: len !== null ? formatDuration(len) : "" };
-}
-
 /**
  * An entry: what (title, notes, tags, length, protocol) + when (the rule, then times or a
- * count). Checked by @planner/core's `validateBlueprint`; a draft just overwrites, a
- * published routine gets a new version from today on.
+ * count). What its fields do to each other and what they save is @planner/app's
+ * (`entry-draft.ts`); a draft just overwrites, a published routine gets a new version from today on.
  */
 export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Routine; entry?: StoredEntry }) {
   const locked = usePlanLock() !== null;
@@ -460,208 +446,73 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
   const today = todayOf(useClock());
   const tagMap = useTagMap();
   const draft = isDraft(routine);
-  const [title, setTitle] = useState("");
-  const [notes, setNotes] = useState("");
+  /** The entry as it is now (its latest version). */
+  const now = entry?.versions[entry.versions.length - 1];
+  const [form, setForm] = useState(() => entryDraft(now, today));
   const [tags, setTags] = useState<FormTag[]>([]);
-  const [duration, setDuration] = useState("");
-  const [protocolId, setProtocolId] = useState("");
-  const [freq, setFreq] = useState<Freq>("weekly");
-  const [interval, setInterval] = useState("1");
-  const [weekdays, setWeekdays] = useState<number[]>([]);
-  const [monthBy, setMonthBy] = useState<"day" | "weekday">("day");
-  const [monthDay, setMonthDay] = useState("1");
-  const [nth, setNth] = useState<1 | 2 | 3 | 4 | -1>(1);
-  const [nthWeekday, setNthWeekday] = useState(1);
-  const [yMonth, setYMonth] = useState(1);
-  const [yDay, setYDay] = useState("1");
-  const [perKind, setPerKind] = useState<"times" | "count">("times");
-  const [slots, setSlots] = useState<Slot[]>([EMPTY_SLOT]);
-  const [deadlineOpen, setDeadlineOpen] = useState(false);
-  const [count, setCount] = useState("4");
-  const [countDue, setCountDue] = useState("");
-  const [remindStart, setRemindStart] = useState(() => reminderDraft(undefined));
-  const [remindDue, setRemindDue] = useState(() => reminderDraft(undefined));
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<EntryDraftErrors>({});
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const write = (patch: Partial<EntryDraft>) => setForm((d) => ({ ...d, ...patch }));
 
   useEffect(() => {
     if (!p.open) return;
-    const v = entry?.versions[entry.versions.length - 1];
-    const d = parseDate(today);
-    setTitle(v?.title ?? "");
-    setNotes(v?.notes ?? "");
-    setTags((v?.tags ?? []).map((id) => tagMap.get(id)).filter((t): t is Tag => !!t));
-    setDuration(v?.perDay.kind === "count" && v.duration !== undefined ? formatDuration(v.duration) : "");
-    setProtocolId(v?.protocolId ?? "");
-    const rule = v?.rule;
-    setFreq(rule?.freq ?? "weekly");
-    setInterval(String(rule?.interval ?? 1));
-    setWeekdays(rule?.freq === "weekly" ? rule.weekdays : [isoWeekday(today)]);
-    setMonthBy(rule?.freq === "monthly" ? rule.by : "day");
-    setMonthDay(String(rule?.freq === "monthly" && rule.by === "day" ? rule.day : d.day));
-    setNth(rule?.freq === "monthly" && rule.by === "weekday" ? rule.n : 1);
-    setNthWeekday(rule?.freq === "monthly" && rule.by === "weekday" ? rule.weekday : isoWeekday(today));
-    setYMonth(rule?.freq === "yearly" ? rule.month : d.month);
-    setYDay(String(rule?.freq === "yearly" ? rule.day : d.day));
-    const per = v?.perDay;
-    setPerKind(per?.kind ?? "times");
-    setSlots(
-      v && per?.kind === "times"
-        ? per.times.map((t) => {
-            const len = slotDuration(v, t);
-            return {
-              startTime: t.startTime ?? "",
-              endTime: t.startTime && len !== undefined ? endTimeOf(t.startTime, len) : "",
-              length: !t.startTime && len !== undefined ? formatDuration(len) : "",
-              dueTime: t.dueTime ?? "",
-            };
-          })
-        : [EMPTY_SLOT],
-    );
-    setDeadlineOpen(per?.kind === "times" && per.times.some((t) => t.dueTime !== undefined));
-    setCount(String(per?.kind === "count" ? per.count : 4));
-    setCountDue(per?.kind === "count" ? (per.dueTime ?? "") : "");
-    setRemindStart(reminderDraft(v?.remindStart));
-    setRemindDue(reminderDraft(v?.remindDue));
+    setForm(entryDraft(now, today));
+    setTags((now?.tags ?? []).map((id) => tagMap.get(id)).filter((t): t is Tag => !!t));
     setErrors({});
     // Only when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.open, entry]);
 
-  function rule(): Rule {
-    const n = Number(interval);
-    if (freq === "daily") return { freq, interval: n };
-    if (freq === "weekly") return { freq, interval: n, weekdays: [...weekdays].sort() };
-    if (freq === "monthly")
-      return monthBy === "day" ? { freq, interval: n, by: "day", day: Number(monthDay) } : { freq, interval: n, by: "weekday", n: nth, weekday: nthWeekday };
-    return { freq, interval: n, month: yMonth, day: Number(yDay) };
-  }
-
-  // Which moments its tasks have: a reminder field shows only for those.
-  const hasStart = perKind === "times" && slots.some((s) => s.startTime);
-  const hasDue = perKind === "times" ? deadlineOpen && slots.some((s) => s.dueTime) : countDue !== "";
-
-  /** The form as a blueprint, or the first thing core can't read yet (a length, an end). */
-  function build(): { b: EntryBlueprint } | { error: Record<string, string> } {
-    let perDay: PerDay;
-    let minutes: number | undefined;
-    if (perKind === "count") {
-      const m = duration.trim() === "" ? undefined : parseDuration(duration);
-      if (m === null) return { error: { duration: "Use minutes or hours, like 20m, 1h or 1h 30m." } };
-      minutes = m;
-      perDay = { kind: "count", count: Number(count), ...(countDue ? { dueTime: countDue } : {}) };
-    } else {
-      const times: SlotTime[] = [];
-      for (const [i, s] of slots.entries()) {
-        let len: number | null | undefined;
-        if (s.startTime && s.endTime) {
-          len = minutesBetween(s.startTime, s.endTime);
-          if (len === null) return { error: { times: `Time ${i + 1}: the end has to be after the start.` } };
-        } else if (!s.startTime && s.length.trim()) {
-          len = parseDuration(s.length);
-          if (len === null) return { error: { times: `Time ${i + 1}: use minutes or hours for the length, like 20m or 1h.` } };
-        }
-        times.push({
-          ...(s.startTime ? { startTime: s.startTime } : {}),
-          ...(deadlineOpen && s.dueTime ? { dueTime: s.dueTime } : {}),
-          ...(len ? { duration: len } : {}),
-        });
-      }
-      perDay = { kind: "times", times };
-    }
-    // A reminder whose field isn't on screen keeps what it had.
-    const last = entry?.versions[entry.versions.length - 1];
-    const start = hasStart ? readReminder(remindStart) : { setting: last?.remindStart };
-    const due = hasDue ? readReminder(remindDue) : { setting: last?.remindDue };
-    if ("error" in start) return { error: { remindStart: start.error } };
-    if ("error" in due) return { error: { remindDue: due.error } };
-    return {
-      b: {
-        title,
-        ...(notes.trim() ? { notes } : {}),
-        tags: [],
-        ...(minutes !== undefined ? { duration: minutes } : {}),
-        ...(protocolId ? { protocolId } : {}),
-        ...(start.setting !== undefined ? { remindStart: start.setting } : {}),
-        ...(due.setting !== undefined ? { remindDue: due.setting } : {}),
-        rule: rule(),
-        perDay,
-      },
-    };
-  }
-
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const built = build();
-    if ("error" in built) return setErrors(built.error);
-    const b = built.b;
-    const check = validateBlueprint(b);
-    if (check.errors.length) return setErrors(issuesByField(check.errors));
+    const read = readEntryDraft(form, now);
+    if ("errors" in read) return setErrors(read.errors);
     const refs = toTagRefs(tags);
-    const saved = await act(entry ? repos.routines.changeEntry(entry.id, b, refs) : repos.routines.addEntry(routine.id, b, refs));
+    const saved = await act(entry ? repos.routines.changeEntry(entry.id, read.blueprint, refs) : repos.routines.addEntry(routine.id, read.blueprint, refs));
     if (!saved) return;
     p.onOpenChange(false);
-    toast(entry && !draft ? "Entry saved. Changes apply from today on; the past keeps what it was." : entry ? "Entry saved." : "Entry added.");
+    toast(entrySavedText(routine, !entry));
   }
 
   async function remove() {
     if (!entry) return;
     if (!(await actOk(repos.routines.removeEntry(entry.id)))) return;
     p.onOpenChange(false);
-    toast(draft ? "Entry removed." : "Entry removed. Its tasks stop from today on; the past stays.");
+    toast(entryRemovedText(routine));
   }
 
+  const { freq, slots, deadlineOpen } = form;
   const unit = FREQS.find((f) => f.v === freq)!.unit;
+  const moments = entryMoments(form);
   // Live, like the task form: "Time 1: the deadline (09:30) is before it ends (10:00)."
-  const warnings = (() => {
-    try {
-      const built = build();
-      return "b" in built ? validateBlueprint(built.b).warnings.map((w) => w.message) : [];
-    } catch {
-      return [];
-    }
-  })();
+  const summary = entrySummary(form, routine, today, now);
   const withStartCount = slots.filter((s) => s.startTime).length;
   const endLabel = withStartCount === slots.length ? "End" : withStartCount === 0 ? "Length" : "End / length";
   const rowCols = deadlineOpen ? "grid-cols-[minmax(0,1fr)_12px_minmax(0,1fr)_minmax(0,1fr)_32px]" : "grid-cols-[minmax(0,1fr)_12px_minmax(0,1fr)_32px]";
-  const setSlot = (i: number, change: (x: Slot) => Slot) => setSlots((xs) => xs.map((x, j) => (j === i ? change(x) : x)));
-  const preview = (() => {
-    try {
-      const r = rule();
-      return validateRule(r).length ? [] : nextDays(r, routine, today);
-    } catch {
-      return [];
-    }
-  })();
+  const setSlot = (i: number, change: (x: SlotDraft) => SlotDraft) => setForm((d) => changeSlot(d, i, change));
 
   return (
     <Dialog open={p.open} onOpenChange={p.onOpenChange}>
       <DialogContent
         title={entry ? "Edit entry" : "Add entry"}
-        description={
-          draft
-            ? `In ${routine.title} (draft). Change anything: there's no history yet.`
-            : entry
-              ? `In ${routine.title}. Changes apply from today on; past tasks keep what they were.`
-              : `In ${routine.title}. It starts producing tasks from today.`
-        }
+        description={entryFormNote(routine, !entry)}
         width={580}
       >
         <form onSubmit={submit} className="flex flex-col gap-4">
           <Field label="What" error={errors.title}>
-            {(a) => <Input {...a} kind="title" autoFocus placeholder="Gym" value={title} onChange={(e) => setTitle(e.target.value)} />}
+            {(a) => <Input {...a} kind="title" autoFocus placeholder="Gym" value={form.title} onChange={(e) => write({ title: e.target.value })} />}
           </Field>
 
           <StepHeading n={1}>How often</StepHeading>
           <ChoiceGroup label="How often" columns={4}>
             {FREQS.map((f) => (
-              <ChoiceCard key={f.v} label={f.label} sub={f.sub} selected={freq === f.v} onClick={() => setFreq(f.v)} />
+              <ChoiceCard key={f.v} label={f.label} sub={f.sub} selected={freq === f.v} onClick={() => write({ freq: f.v })} />
             ))}
           </ChoiceGroup>
           <div className="flex flex-wrap items-center gap-2 font-ui text-[13px] text-fg-secondary">
             Every
-            <Input aria-label="Interval" inputMode="numeric" className="w-14 text-center" value={interval} onChange={(e) => setInterval(e.target.value.replace(/\D/g, ""))} />
-            {Number(interval) === 1 ? unit : `${unit}s`}
+            <Input aria-label="Interval" inputMode="numeric" className="w-14 text-center" value={form.interval} onChange={(e) => write({ interval: digits(e.target.value) })} />
+            {Number(form.interval) === 1 ? unit : `${unit}s`}
             {errors.interval && <span className="text-error">{errors.interval}</span>}
           </div>
           {freq === "weekly" && (
@@ -669,13 +520,13 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
               <div role="group" aria-label="Days" className="flex flex-wrap gap-1.5">
                 {WEEKDAY_SHORT.map((label, i) => {
                   const d = i + 1;
-                  const on = weekdays.includes(d);
+                  const on = form.weekdays.includes(d);
                   return (
                     <button
                       key={label}
                       type="button"
                       aria-pressed={on}
-                      onClick={() => setWeekdays((xs) => (on ? xs.filter((x) => x !== d) : [...xs, d]))}
+                      onClick={() => setForm((x) => toggleWeekday(x, d))}
                       className={cn(
                         "h-7 min-w-11 rounded-btn px-2 font-ui text-[12px] transition-colors",
                         on ? "bg-fg-white font-semibold text-black" : "bg-ink-fill text-fg hover:bg-ink-fill-hover",
@@ -699,28 +550,28 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
                       aria-label="Day of the month"
                       inputMode="numeric"
                       className="h-7 w-12 text-center"
-                      value={monthDay}
+                      value={form.monthDay}
                       onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => setMonthDay(e.target.value.replace(/\D/g, ""))}
+                      onChange={(e) => write({ monthDay: digits(e.target.value) })}
                     />
                   </span>
                 }
                 example="The 31st falls on the last day in shorter months"
-                selected={monthBy === "day"}
-                onClick={() => setMonthBy("day")}
+                selected={form.monthBy === "day"}
+                onClick={() => write({ monthBy: "day" })}
               />
               <RadioRow
                 label={
                   <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     On the
-                    <Select aria-label="Which one" className="h-7 w-[84px]" value={nth} onChange={(e) => (setNth(Number(e.target.value) as 1), setMonthBy("weekday"))}>
-                      {[1, 2, 3, 4, -1].map((n) => (
-                        <option key={n} value={n}>
-                          {n === -1 ? "last" : ordinalShort(n)}
+                    <Select aria-label="Which one" className="h-7 w-[84px]" value={form.nth} onChange={(e) => write({ nth: Number(e.target.value) as Nth, monthBy: "weekday" })}>
+                      {NTHS.map((n) => (
+                        <option key={n.v} value={n.v}>
+                          {n.label}
                         </option>
                       ))}
                     </Select>
-                    <Select aria-label="Weekday" className="h-7 w-[84px]" value={nthWeekday} onChange={(e) => (setNthWeekday(Number(e.target.value)), setMonthBy("weekday"))}>
+                    <Select aria-label="Weekday" className="h-7 w-[84px]" value={form.nthWeekday} onChange={(e) => write({ nthWeekday: Number(e.target.value), monthBy: "weekday" })}>
                       {WEEKDAY_SHORT.map((w, i) => (
                         <option key={w} value={i + 1}>
                           {w}
@@ -730,16 +581,16 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
                   </span>
                 }
                 example="e.g. the last Friday"
-                selected={monthBy === "weekday"}
-                onClick={() => setMonthBy("weekday")}
+                selected={form.monthBy === "weekday"}
+                onClick={() => write({ monthBy: "weekday" })}
               />
             </ChoiceGroup>
           )}
           {freq === "yearly" && (
             <div className="flex items-center gap-2 font-ui text-[13px] text-fg-secondary">
               On
-              <Input aria-label="Day" inputMode="numeric" className="w-14 text-center" value={yDay} onChange={(e) => setYDay(e.target.value.replace(/\D/g, ""))} />
-              <Select aria-label="Month" className="w-[150px]" value={yMonth} onChange={(e) => setYMonth(Number(e.target.value))}>
+              <Input aria-label="Day" inputMode="numeric" className="w-14 text-center" value={form.yearDay} onChange={(e) => write({ yearDay: digits(e.target.value) })} />
+              <Select aria-label="Month" className="w-[150px]" value={form.yearMonth} onChange={(e) => write({ yearMonth: Number(e.target.value) })}>
                 {MONTHS.map((m, i) => (
                   <option key={m} value={i + 1}>
                     {m}
@@ -753,10 +604,10 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
 
           <StepHeading n={2}>Each day gets</StepHeading>
           <ChoiceGroup label="Each day gets">
-            <RadioRow label="Fixed times" example="18:00, or 08:00 / 14:00 / 20:00, or just “sometime that day”" selected={perKind === "times"} onClick={() => setPerKind("times")} />
-            <RadioRow label="A count" example="Water 4 times a day" selected={perKind === "count"} onClick={() => setPerKind("count")} />
+            <RadioRow label="Fixed times" example="18:00, or 08:00 / 14:00 / 20:00, or just “sometime that day”" selected={form.perDay === "times"} onClick={() => write({ perDay: "times" })} />
+            <RadioRow label="A count" example="Water 4 times a day" selected={form.perDay === "count"} onClick={() => write({ perDay: "count" })} />
           </ChoiceGroup>
-          {perKind === "times" ? (
+          {form.perDay === "times" ? (
             <div className="flex flex-col gap-2">
               {slots.map((s, i) => (
                 <div key={i} className={cn("grid items-end gap-2", rowCols)}>
@@ -767,7 +618,7 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
                         aria-label={`Time ${i + 1} start`}
                         placeholder="Any time"
                         value={s.startTime}
-                        onChange={(v) => setSlot(i, (x) => withStart(x, v))}
+                        onChange={(v) => setSlot(i, (x) => withSlotStart(x, v))}
                       />
                     )}
                   </Field>
@@ -810,7 +661,7 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
                     </Field>
                   )}
                   {slots.length > 1 ? (
-                    <IconButton label={`Remove time ${i + 1}`} tone="muted" onClick={() => setSlots((xs) => xs.filter((_, j) => j !== i))}>
+                    <IconButton label={`Remove time ${i + 1}`} tone="muted" onClick={() => setForm((d) => removeSlot(d, i))}>
                       <CloseIcon size={10} />
                     </IconButton>
                   ) : (
@@ -820,59 +671,50 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
               ))}
               {errors.times && <span className="font-ui text-[12px] text-error">{errors.times}</span>}
               <div className="flex flex-wrap items-center gap-x-1">
-                <Button size="sm" variant="ghost" className="-ml-3" onClick={() => setSlots((xs) => [...xs, EMPTY_SLOT])}>
+                <Button size="sm" variant="ghost" className="-ml-3" onClick={() => setForm(addSlot)}>
                   <PlusIcon size={10} />
                   Add a time
                 </Button>
                 {deadlineOpen ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setDeadlineOpen(false);
-                      setSlots((xs) => xs.map((x) => ({ ...x, dueTime: "" })));
-                    }}
-                  >
+                  <Button size="sm" variant="ghost" onClick={() => setForm((d) => withDeadlines(d, false))}>
                     <CloseIcon size={10} />
                     {slots.length > 1 ? "Remove deadlines" : "Remove deadline"}
                   </Button>
                 ) : (
-                  <Button size="sm" variant="ghost" onClick={() => setDeadlineOpen(true)}>
+                  <Button size="sm" variant="ghost" onClick={() => setForm((d) => withDeadlines(d, true))}>
                     <PlusIcon size={10} />
                     Add a deadline
                   </Button>
                 )}
               </div>
               <span className="font-ui text-[11px] leading-[15px] text-fg-label">
-                {deadlineOpen
-                  ? "No start = sometime that day. A deadline is the latest it can be done; without one, the end is."
-                  : "No start = sometime that day. It's missed once its end passes (no end: at midnight)."}
+                {slotsHelp(deadlineOpen)}
               </span>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <Field label="How many times a day" error={errors.count}>
-                {(a) => <Input {...a} inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))} />}
+                {(a) => <Input {...a} inputMode="numeric" value={form.count} onChange={(e) => write({ count: digits(e.target.value) })} />}
               </Field>
-              <Field label="All by (optional)">{(a) => <TimeField {...a} placeholder="No deadline" value={countDue} onChange={setCountDue} />}</Field>
+              <Field label="All by (optional)">{(a) => <TimeField {...a} placeholder="No deadline" value={form.countDue} onChange={(countDue) => write({ countDue })} />}</Field>
               <Field label="Length" help="How long each one takes, e.g. 5m" error={errors.duration}>
-                {(a) => <Input {...a} placeholder="—" value={duration} onChange={(e) => setDuration(e.target.value)} />}
+                {(a) => <Input {...a} placeholder="—" value={form.countLength} onChange={(e) => write({ countLength: e.target.value })} />}
               </Field>
             </div>
           )}
 
-          {(hasStart || hasDue) &&
+          {(moments.start || moments.due) &&
             (reminders ? (
               <div className="grid grid-cols-2 gap-3">
-                {hasStart && (
-                  <ReminderField moment="start" value={remindStart} onChange={setRemindStart} fallback={settings.beforeStart} error={errors.remindStart} />
+                {moments.start && (
+                  <ReminderField moment="start" value={form.remindStart} onChange={(remindStart) => write({ remindStart })} fallback={settings.beforeStart} error={errors.remindStart} />
                 )}
-                {hasDue && (
+                {moments.due && (
                   <ReminderField
                     moment="deadline"
                     label="Deadline reminder"
-                    value={remindDue}
-                    onChange={setRemindDue}
+                    value={form.remindDue}
+                    onChange={(remindDue) => write({ remindDue })}
                     fallback={settings.beforeDue}
                     error={errors.remindDue}
                   />
@@ -884,19 +726,14 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
 
           <div className="flex flex-col gap-4 border-t border-ink-line-soft pt-4">
             <Field label="Tags">{(a) => <TagBox {...a} value={tags} onChange={setTags} known={[...tagMap.values()]} />}</Field>
-            <Field label="Notes">{(a) => <Textarea {...a} className="min-h-[64px]" value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
-            <Field label="Protocol">{() => <ProtocolPicker value={protocolId} onChange={setProtocolId} />}</Field>
+            <Field label="Notes">{(a) => <Textarea {...a} className="min-h-[64px]" value={form.notes} onChange={(e) => write({ notes: e.target.value })} />}</Field>
+            <Field label="Protocol">{() => <ProtocolPicker value={form.protocolId} onChange={(protocolId) => write({ protocolId })} />}</Field>
           </div>
 
-          {(preview.length > 0 || warnings.length > 0) && (
+          {(summary.next || summary.warnings.length > 0) && (
             <div aria-live="polite" className="flex flex-col gap-1 rounded-card bg-ink-well px-3 py-2.5">
-              {preview.length > 0 && (
-                <span className="font-ui text-[12px] leading-[18px] text-fg-secondary">
-                  Next: {preview.map((d) => dayShort(d)).join(" · ")}
-                  {draft && " (once published)"}
-                </span>
-              )}
-              {warnings.map((w) => (
+              {summary.next && <span className="font-ui text-[12px] leading-[18px] text-fg-secondary">{summary.next}</span>}
+              {summary.warnings.map((w) => (
                 <span key={w} className="font-ui text-[12px] leading-[18px] text-error">
                   {w}
                 </span>
@@ -924,8 +761,7 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
         <ConfirmDialog
           open={confirmRemove}
           onOpenChange={setConfirmRemove}
-          title={`Remove “${title || "this entry"}”?`}
-          body="Its tasks stop from today on. Everything before today stays as history, and anything you've done is kept."
+          {...removeEntryQuestion(form.title)}
           confirmLabel="Remove entry"
           onConfirm={() => void remove()}
         />
@@ -933,8 +769,6 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
     </Dialog>
   );
 }
-
-const ordinalShort = (n: number) => ({ 1: "1st", 2: "2nd", 3: "3rd", 4: "4th" })[n] ?? `${n}th`;
 
 /* ── Confirm (destructive) ────────────────────────────────────────── */
 
