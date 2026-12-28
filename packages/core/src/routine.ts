@@ -533,8 +533,8 @@ export interface ExpandInput {
  * with saved copies shown instead of their fresh version ("already saved? show the
  * saved one"). Placed by their current start date, so a moved copy shows on its new day.
  */
-export function expandRoutineTasks(input: ExpandInput): Task[] {
-  return mergeCopies(input).filter((t) => t.startDate! >= input.from && t.startDate! <= input.to);
+export function expandRoutineTasks(input: ExpandInput, idOf?: typeof copyId): Task[] {
+  return mergeCopies(input, idOf).filter((t) => t.startDate! >= input.from && t.startDate! <= input.to);
 }
 
 /**

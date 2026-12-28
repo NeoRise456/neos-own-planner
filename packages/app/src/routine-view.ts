@@ -165,7 +165,7 @@ export function recentStates({ routine, entry, saved, clock }: { routine: Routin
   const to = minDate(todayOf(clock), routine.endDate);
   const from = maxDate(routine.startDate, addDays(to, -90));
   if (to < from) return [];
-  return expandRoutineTasks({ routines: [routine], entries: [entry], saved, from, to })
+  return expandRoutineTasks({ routines: [routine], entries: [entry], saved, from, to }, () => "")
     .filter((t) => t.occurrenceDate! <= to)
     .sort((a, b) => a.occurrenceDate!.localeCompare(b.occurrenceDate!) || a.occurrenceSlot! - b.occurrenceSlot!)
     .map((t) => taskState(t, clock.at))
