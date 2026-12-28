@@ -30,7 +30,7 @@ import { nav } from "@/lib/nav";
 import { color, font, text } from "@/theme";
 import { MiniSquare, SectionHeader, ToneMark } from "@/ui/bits";
 import { Button } from "@/ui/button";
-import { CheckIcon } from "@/ui/icons";
+import { CheckIcon, ChevronRightIcon } from "@/ui/icons";
 import { LinkedText } from "@/ui/linked-text";
 import { MomentForm } from "./moment-form";
 import { TagBox } from "./tag-box";
@@ -125,9 +125,23 @@ export function TaskPanel({ task, day }: { task: Task; day: LocalDate }) {
           <SectionHeader
             label="Protocol"
             right={
-              <Text numberOfLines={1} style={[text.meta, styles.protocol]}>
-                {protocol.title}
-              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={protocol.title}
+                accessibilityHint="Opens the protocol"
+                hitSlop={{ top: 16, bottom: 16, left: 20, right: 20 }}
+                onPress={() => nav.protocol(protocol.id)}
+                style={styles.protocol}
+              >
+                {({ pressed }) => (
+                  <>
+                    <Text numberOfLines={1} style={[text.meta, styles.protocolTitle, pressed && { color: color.white }]}>
+                      {protocol.title}
+                    </Text>
+                    <ChevronRightIcon size={10} color={color.label} />
+                  </>
+                )}
+              </Pressable>
             }
           />
           {protocol.steps.length === 0 ? (
@@ -241,7 +255,8 @@ const styles = StyleSheet.create({
   routine: { flexDirection: "row", gap: 10 },
   dot: { width: 8, height: 8, borderRadius: 2, marginTop: 7 },
   read: { fontFamily: font.readRegular, fontSize: 15, lineHeight: 21, color: color.fg, includeFontPadding: false },
-  protocol: { flexShrink: 1, color: color.label },
+  protocol: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 6 },
+  protocolTitle: { flexShrink: 1, color: color.label },
   steps: { marginTop: -10 },
   step: { flexDirection: "row", gap: 8, paddingVertical: 10 },
   stepLine: { borderTopWidth: 1, borderTopColor: color.lineFaint },
