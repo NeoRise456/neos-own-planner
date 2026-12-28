@@ -10,6 +10,7 @@ import { type SyncEngine, openRepositories } from "@planner/app";
 import { type ColumnType, type Db, LOCAL_TABLES, TABLES } from "@planner/data";
 import type { DataContextValue, WatchDb } from "@planner/data/react";
 import { randomUUID } from "expo-crypto";
+import "./time-zone";
 
 const columnsOf = (cols: Record<string, ColumnType>) =>
   Object.fromEntries(Object.entries(cols).map(([name, type]) => [name, column[type]]));

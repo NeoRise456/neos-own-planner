@@ -13,8 +13,29 @@ import { type OffsetMinutes, type Settings, type StoredSettings, settingsFrom } 
 import { type Repositories, type SqlRunner, runQuery } from "@planner/data";
 import type { WatchDb } from "@planner/data/react";
 
+let readOffset = (): OffsetMinutes => -new Date().getTimezoneOffset();
+
 /** Minutes east of UTC, e.g. -300 for UTC−05:00. Read each time: a trip or a clock change moves it. */
-export const systemOffset = (): OffsetMinutes => -new Date().getTimezoneOffset();
+export const systemOffset = (): OffsetMinutes => readOffset();
+
+/** For an app whose `Date` can't be asked (the phone's: see `offsetByIntl`). Call it before anything is read. */
+export function readOffsetWith(read: () => OffsetMinutes): void {
+  readOffset = read;
+}
+
+/**
+ * The offset by way of `Intl`, which asks the system. Hermes, the phone's JavaScript, reads the zone
+ * for `Date` once and React Native never tells it to look again, so after a flight `Date` stays on
+ * the old zone until the app is closed. `null` when the answer can't be understood.
+ */
+export function offsetByIntl(at: Date = new Date(), timeZone?: string): OffsetMinutes | null {
+  const said = new Intl.DateTimeFormat("en-US", { timeZoneName: "longOffset", timeZone }).format(at);
+  const found = /GMT(?:([+-])(\d{1,2}):?(\d{2})?)?$/.exec(said);
+  if (!found) return null;
+  const [, sign, hours, minutes] = found;
+  const east = Number(hours ?? 0) * 60 + Number(minutes ?? 0);
+  return sign === "-" ? -east : east;
+}
 
 const useStored = create<{ stored: StoredSettings }>(() => ({ stored: {} }));
 
