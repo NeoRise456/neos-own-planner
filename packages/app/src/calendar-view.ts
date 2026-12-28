@@ -203,7 +203,7 @@ export function monthItems(d: CalendarDay, palette: Palette): MonthItem[] {
     byRoutine.get(key)?.tasks.push(t);
   }
   // Routines in the order of the day: by their first time (untimed ones last), then by name.
-  const firstTime = (g: { items: DayLine[] }) => g.items.map((i) => (i.time && i.time.includes(":") ? i.time : "~")).sort()[0] ?? "~";
+  const firstTime = (g: { items: DayLine[] }) => g.items.map((i) => (i.time?.includes(":") ? i.time : "99:99")).sort()[0]!;
   const routines: MonthItem[] = [...byRoutine.entries()]
     .sort(([, a], [, b]) => firstTime(a).localeCompare(firstTime(b)) || a.title.localeCompare(b.title))
     .map(([key, g]) => {

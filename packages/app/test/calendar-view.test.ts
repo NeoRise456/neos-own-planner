@@ -136,6 +136,11 @@ describe("the lines of a day", () => {
     ]);
   });
 
+  test("a routine with no time goes after the ones that have it, whatever its name", () => {
+    const [day] = calendarDays(copies(), TODAY, TODAY, TODAY);
+    expect(monthItems(day!, PLAN).map((i) => i.key)).toEqual(["r-morning", "r-health"]);
+  });
+
   test("a routine with one task that day shows the task; a cancelled copy doesn't count", () => {
     const [stretch, journal] = copies();
     const [alone] = calendarDays([stretch!], TODAY, TODAY, TODAY);
