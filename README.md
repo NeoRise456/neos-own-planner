@@ -118,6 +118,7 @@ The first `pnpm dev` compiles the Rust side and takes a few minutes; after that 
 | `pnpm dev:desktop` | The desktop app in its own window (Tauri) |
 | `pnpm dev:desktop:browser` | The same UI in a browser, without Tauri: http://localhost:1420 (no window buttons) |
 | `pnpm build:desktop` | Windows installer (`.msi` / `.exe`) in `apps/desktop/src-tauri/target/release/bundle` |
+| `pnpm build:setup` | The same, inside our own setup window: the file to give people, in `apps/setup/dist` |
 | `pnpm test` | Run every package's tests (the rules in `packages/core`, the repositories in `packages/data`) |
 | `pnpm check` | Build every app, type-check every package and run the tests |
 
