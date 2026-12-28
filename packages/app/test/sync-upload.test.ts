@@ -107,7 +107,7 @@ describe("a task's state goes whole, because the server settles it as one block"
     const done = { done_at: "11:00", logged_at: "11:00", cancelled_at: null, state_at: "11:00" };
     expect(sent("minute")).toEqual([{ title: "Gym" }, open, open, { title: "Gym, legs" }]);
     expect(sent("cancelled")).toEqual([{ title: "Essay" }, done, done, done]);
-    expect(sent("gone")).toEqual([{ title: "Old" }, { done_at: "08:00", logged_at: "08:00", state_at: "08:00" }, null]);
+    expect(sent("gone")).toEqual([{ title: "Old" }, {}, null]);
     expect(sent("new")).toEqual([{ title: "Run", done_at: "12:00", logged_at: "12:00", cancelled_at: null, state_at: "12:00" }]);
   });
 });

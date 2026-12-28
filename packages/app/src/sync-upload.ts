@@ -125,8 +125,10 @@ async function wholeStates(db: Db, changes: QueuedChange[]): Promise<QueuedChang
     if (!carriesState(change)) return change;
     const state = now.get(change.id);
     if (state) return { ...change, opData: { ...change.opData, ...state } };
-    // Deleted since. A new row only leaves out what's empty.
-    return change.op === "PUT" ? { ...change, opData: { ...empty, ...change.opData } } : change;
+    // Deleted since. A new row only leaves out what's empty; half a state of one that's about to
+    // go would only be refused, and shown as lost work.
+    if (change.op === "PUT") return { ...change, opData: { ...empty, ...change.opData } };
+    return { ...change, opData: Object.fromEntries(Object.entries(change.opData!).filter(([c]) => !(c in empty))) };
   });
 }
 
