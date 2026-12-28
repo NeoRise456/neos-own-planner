@@ -26,7 +26,7 @@ function isPhone(found: string, before: string, after: string): boolean {
 function trimmed(found: string): string {
   let out = found;
   for (;;) {
-    const last = out.at(-1) ?? "";
+    const last = out.slice(-1);
     const loose = (last === ")" && !out.includes("(")) || (last === "]" && !out.includes("["));
     if (!loose && !/[.,;:!?'’*_]/.test(last)) return out;
     out = out.slice(0, -1);
