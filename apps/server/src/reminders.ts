@@ -50,18 +50,10 @@ export async function sendDueReminders({ db, hub, push }: ReminderDeps, instant 
   await hub.closeEnded(instant);
   await db.query("DELETE FROM reminders_sent WHERE sent_at < $1", [new Date(instant - KEEP_SENT_DAYS * 24 * 60 * MINUTE).toISOString()]);
 
-  // An account's zone is that of the device that connected or registered last.
-  const accounts = await db.query<Row & { account: string; time_zone: string }>(
-    `SELECT DISTINCT ON (d.owner_id) d.owner_id AS account, d.time_zone, s.*
-       FROM devices d
-       JOIN "session" ON "session".id = d.session_id AND "session"."expiresAt" > $1
-       LEFT JOIN settings s ON s.owner_id = d.owner_id
-      ORDER BY d.owner_id, d.connected_at DESC`,
-    [now],
-  );
-  for (const row of accounts) {
+  for (const row of await accountsWithDevices(db, instant)) {
     try {
-      const due = await dueMessages(db, row.account, row, row.time_zone, instant);
+      const sentRows = await db.query<{ key: string }>("SELECT key FROM reminders_sent WHERE owner_id = $1", [row.account]);
+      const due = await dueMessages(db, row, instant, new Set(sentRows.map((r) => r.key)));
       for (const { message, expiresAt } of due) {
         // Recorded first, and even with nobody connected: at most once, and never later.
         const claimed = await db.query(
@@ -70,7 +62,7 @@ export async function sendDueReminders({ db, hub, push }: ReminderDeps, instant 
         );
         if (claimed.length === 0) continue;
         hub.send(row.account, message);
-        push?.send(row.account, message, expiresAt);
+        push?.send(row.account, message, expiresAt, (later) => stillDue(db, row.account, message.key, later));
       }
     } catch (error) {
       console.error(`Reminders failed for account ${row.account}:`, error);
@@ -78,14 +70,33 @@ export async function sendDueReminders({ db, hub, push }: ReminderDeps, instant 
   }
 }
 
-async function dueMessages(db: Database, owner: string, settingsRow: Row, timeZone: string, instant: number): Promise<Due[]> {
-  const settings = settingsFrom(settingsFromRow(settingsRow), offsetIn(timeZone, instant));
+/** The account's settings, with the zone of the device that connected or registered last. */
+type AccountRow = Row & { account: string; time_zone: string };
+
+/** The accounts with a signed-in device, or just one of them. */
+function accountsWithDevices(db: Database, instant: number, owner: string | null = null): Promise<AccountRow[]> {
+  return db.query<AccountRow>(
+    `SELECT DISTINCT ON (d.owner_id) d.owner_id AS account, d.time_zone, s.*
+       FROM devices d
+       JOIN "session" ON "session".id = d.session_id AND "session"."expiresAt" > $1
+       LEFT JOIN settings s ON s.owner_id = d.owner_id
+      WHERE $2::text IS NULL OR d.owner_id = $2
+      ORDER BY d.owner_id, d.connected_at DESC`,
+    [new Date(instant).toISOString(), owner],
+  );
+}
+
+/** A reminder already recorded, as it would go out now; undefined when it wouldn't. */
+async function stillDue(db: Database, owner: string, key: string, instant: number): Promise<DeviceMessage | undefined> {
+  const [row] = await accountsWithDevices(db, instant, owner);
+  const due = row ? await dueMessages(db, row, instant, new Set()) : [];
+  return due.find((d) => d.message.key === key)?.message;
+}
+
+async function dueMessages(db: Database, row: AccountRow, instant: number, sent: ReadonlySet<string>): Promise<Due[]> {
+  const settings = settingsFrom(settingsFromRow(row), offsetIn(row.time_zone, instant));
   const now = clockFor(settings, instant);
-  const [tasks, sentRows] = await Promise.all([
-    tasksAround(db, owner, reminderRange(now)),
-    db.query<{ key: string }>("SELECT key FROM reminders_sent WHERE owner_id = $1", [owner]),
-  ]);
-  const sent = new Set(sentRows.map((r) => r.key));
+  const tasks = await tasksAround(db, row.account, reminderRange(now));
 
   const days = new Map(tasks.map((t) => [t.id, dayOf(t)]));
   const due: Due[] = dueReminders({ tasks, defaults: settings, now, sent }).map((r) => ({
@@ -103,7 +114,7 @@ async function dueMessages(db: Database, owner: string, settingsRow: Row, timeZo
 }
 
 /** The day a device finds the task on: a routine task's own day (it can be moved), else its start or deadline. */
-function dayOf(task: Task): string {
+export function dayOf(task: Task): string {
   return (task.occurrenceDate ?? task.startDate ?? task.dueDate)!;
 }
 

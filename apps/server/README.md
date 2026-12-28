@@ -126,9 +126,10 @@ notifications aren't allowed: the phone stays registered, without reminders. A t
 only: the last to register it takes it. 401: the session ended. 400 `malformed` /
 `unknown_time_zone`, 413: a bug, don't repeat.
 
-`src/push.ts` decides who and when, `src/fcm.ts` talks to Google (HTTP v1). Android draws the
-notification without starting the app, on the channel `reminders` or `summary`. When it's tapped,
-the app gets this `data` (Google sees it and the text, nothing else about the task):
+`src/push.ts` decides who and when, `src/fcm.ts` talks to Google (HTTP v1). With the app closed,
+Google's library draws the notification inside the app's process, without its JavaScript, on the
+channel `reminders` or `summary`. When it's tapped, the app gets this `data` (Google sees it and the
+text, nothing else about the task):
 
 ```
 { "type": "reminder", "taskId": "…", "day": "2026-12-16", "tag": "…" }
@@ -137,9 +138,12 @@ the app gets this `data` (Google sees it and the text, nothing else about the ta
 
 - **Expiry:** Google keeps it for a phone without signal until the task's moment, then drops it. A
   reminder at the moment itself and the summary last 5 minutes.
-- **`tag`** is a code of the reminder's key: the same reminder sent again replaces the one on screen.
+- **`tag`** is the reminder's key (`start:<id>:2026-12-16T18:00`, `deadline:…`, `summary:2026-12-16`;
+  `<id>` is the entry's for a routine task). The same reminder sent again replaces the one on screen,
+  and the app reads from it what each one is about.
 - **Passing failures** (no network, no answer in 10 s, 429, 5xx) are tried again up to 4 times in about
-  two and a half minutes, never past the expiry. Tries waiting when the server stops are lost.
+  two and a half minutes, never past the expiry. Each try asks core again: a task ticked, moved or
+  deleted meanwhile sends nothing. Tries waiting when the server stops are lost.
 - **A dead token** (`UNREGISTERED`) is removed. Any other refusal is logged with Google's code, never
   the token.
 - The round doesn't wait for Google, so a slow or broken Google delays nothing else.
@@ -148,6 +152,12 @@ the app gets this `data` (Google sees it and the text, nothing else about the ta
 
 `FCM_SERVICE_ACCOUNT` is the credential (docs/MOBILE.md "Firebase, once"). Unset: the server runs
 without this part and says so when it starts. Malformed: it doesn't start and says what's wrong.
+
+**A reminder doesn't arrive?** `pnpm push:try --username neo` sends a real test one to the account's
+phones and says what Google answered for each, why a phone gets none, and the last reminders the
+server sent by itself. It changes nothing. `--type summary`, `--task <id>` (a tap opens it),
+`--minutes <n>` (its moment, when it expires), `--count <n>`. In production, in the container:
+`cd /repo/apps/server && node --import tsx scripts/push-try.ts --username neo`.
 
 ## Accounts
 

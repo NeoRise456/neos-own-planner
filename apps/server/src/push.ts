@@ -5,7 +5,6 @@
  * Sending runs on its own: the round that asked for it never waits, so a slow or broken
  * Google can't delay the desktop's reminders or the next round.
  */
-import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Database } from "./db";
 import type { DeviceMessage } from "./devices";
@@ -29,19 +28,25 @@ export interface PushDeps {
   wait?: (ms: number, signal: AbortSignal) => Promise<unknown>;
 }
 
+/** The message as it should be said at an instant (epoch ms); undefined: it no longer applies. */
+export type Current = (instant: number) => Promise<DeviceMessage | undefined>;
+
 export type Push = ReturnType<typeof createPush>;
 
 export function createPush({ db, fcm, now = Date.now, wait = (ms, signal) => sleep(ms, undefined, { signal }) }: PushDeps) {
   const running = new Set<Promise<void>>();
   const stopping = new AbortController();
 
-  async function toAccount(ownerId: string, message: DeviceMessage, expiresAt: number): Promise<void> {
+  async function toAccount(ownerId: string, message: DeviceMessage, expiresAt: number, current: Current): Promise<void> {
     const phones = await db.query<{ session_id: string }>("SELECT session_id FROM devices WHERE owner_id = $1 AND push_token IS NOT NULL", [ownerId]);
-    await Promise.all(phones.map((phone) => toPhone(phone.session_id, ownerId, message, expiresAt)));
+    await Promise.all(phones.map((phone) => toPhone(phone.session_id, ownerId, message, expiresAt, current)));
   }
 
-  async function toPhone(sessionId: string, ownerId: string, message: DeviceMessage, expiresAt: number): Promise<void> {
+  async function toPhone(sessionId: string, ownerId: string, first: DeviceMessage, expiresAt: number, current: Current): Promise<void> {
     for (let attempt = 0; ; attempt++) {
+      // While it waited, the task may have been ticked, moved or deleted.
+      const message = attempt === 0 ? first : await current(now());
+      if (message === undefined) return;
       // Read again on every try: it may have signed out, or changed its token, while waiting.
       const token = await liveToken(sessionId, ownerId);
       if (token === undefined) return;
@@ -77,9 +82,12 @@ export function createPush({ db, fcm, now = Date.now, wait = (ms, signal) => sle
   }
 
   return {
-    /** Starts sending and returns at once. `expiresAt`: when it stops being useful (epoch ms). */
-    send(ownerId: string, message: DeviceMessage, expiresAt: number): void {
-      const sending = toAccount(ownerId, message, expiresAt)
+    /**
+     * Starts sending and returns at once. `expiresAt`: when it stops being useful (epoch ms).
+     * `current` is asked before each new try.
+     */
+    send(ownerId: string, message: DeviceMessage, expiresAt: number, current: Current): void {
+      const sending = toAccount(ownerId, message, expiresAt, current)
         .catch((error: unknown) => console.error(`Push failed for account ${ownerId}:`, error instanceof Error ? error.message : "unknown error"))
         .finally(() => running.delete(sending));
       running.add(sending);
@@ -102,10 +110,11 @@ export function createPush({ db, fcm, now = Date.now, wait = (ms, signal) => sle
 
 /**
  * What Google gets: the text of the notification, and only what opens the task when it's
- * tapped. The key names the task's moment, so it goes as a code.
+ * tapped. The tag is the reminder's key: it's all that's left of a notification on screen,
+ * and the app reads from it which task and moment each one is about, to take away the old ones.
  */
-function notificationOf(message: DeviceMessage) {
-  const tag = createHash("sha256").update(message.key).digest("base64url").slice(0, 22);
+export function notificationOf(message: DeviceMessage) {
+  const tag = message.key;
   const letters = [...message.title];
   return {
     title: letters.length > TITLE_MAX ? `${letters.slice(0, TITLE_MAX - 1).join("")}…` : message.title,
