@@ -2,22 +2,17 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent 
 import { createFileRoute } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
 import {
-  type NestedBlock,
   type CalendarDay,
   type Clock,
   type LocalDate,
   type Task,
   type TaskFields,
   addDays,
-  calendarDay,
   dayWidth,
   daysInMonth,
   diffDays,
-  eachDay,
   filterByTag,
-  isRoutineCopy,
   makeDate,
-  nestBlocks,
   nestIndent,
   minutesToTime,
   mondayOf,
@@ -30,18 +25,28 @@ import {
 import { useData, useLive } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import {
+  type BlockLook,
+  blockLook,
+  blockTime,
+  calendarDays,
   dayShort,
-  groupCounts,
+  duringLines,
+  hm,
+  markerLook,
+  monthDayList,
+  type MonthItem,
+  monthItems,
   type Palette,
-  tint,
-  type Tone,
+  placeBlocks,
+  type PlacedBlock,
+  tagsOf,
+  tasksOnDays,
   toneHex,
   toneOf,
   useClock,
   usePalette,
   useRoutineTasks,
   visualState,
-  type VisualState,
 } from "@planner/app";
 import { useUi } from "@/stores/ui";
 import { Button, RoundButton } from "@/components/ui/button";
@@ -51,7 +56,7 @@ import { UnderlineTabs } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import { TaskPanel } from "@/components/app/todo";
 import { NewTaskDialog } from "@/components/app/task-dialogs";
-import { TagFilter, tagsOf } from "@/components/app/tag-filter";
+import { TagFilter } from "@/components/app/tag-filter";
 
 export const Route = createFileRoute("/calendar")({ component: CalendarPage });
 
@@ -64,7 +69,6 @@ const END_ROOM = 32;
 /** How many "during the day" rows an all-day cell shows before "+N more". */
 const DURING_ROWS = 3;
 
-const hm = (minutes: number) => (minutes >= 24 * 60 ? "24:00" : minutesToTime(minutes));
 const label = (d: LocalDate, f: string) => format(parseISO(d), f);
 
 /**
@@ -104,14 +108,11 @@ function CalendarPage() {
   const { tasks: routineTasks } = useRoutineTasks(from, to);
   const tasks = useMemo(() => [...oneOffs, ...routineTasks], [oneOffs, routineTasks]);
   const shown = useMemo(() => filterByTag(tasks, tagFilter), [tasks, tagFilter]);
-  const days = useMemo(() => eachDay(from, to).map((d) => calendarDay(shown, d, today)), [shown, from, to, today]);
-  const rangeTags = useMemo(() => {
-    const onCalendar = eachDay(from, to).flatMap((d) => {
-      const c = calendarDay(tasks, d, today);
-      return [...c.blocks.map((b) => b.task), ...c.deadlines, ...c.during];
-    });
-    return tagsOf(onCalendar, tags, tagFilter);
-  }, [tasks, from, to, today, tags, tagFilter]);
+  const days = useMemo(() => calendarDays(shown, from, to, today), [shown, from, to, today]);
+  const rangeTags = useMemo(
+    () => tagsOf(tasksOnDays(calendarDays(tasks, from, to, today)), tags, tagFilter),
+    [tasks, from, to, today, tags, tagFilter],
+  );
   const { data: opened } = useLive(repos && openTaskId ? repos.tasks.byId(openTaskId) : null);
   // A routine task never touched isn't saved yet: find it among the tasks on screen.
   const openTask = opened[0] ?? tasks.find((t) => t.id === openTaskId);
@@ -264,17 +265,9 @@ function WeekGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const nowTop = ((nowMin - from * 60) / 60) * HOUR;
-  // Overlaps nest (core `nestBlocks`). Cancelled blocks take no room from live ones: laid out
-  // among themselves, drawn behind. A crowded day gets wider (core `dayWidth`), so what's
-  // nested in it stays readable; the other days give up the room.
-  const laid = useMemo(
-    () =>
-      days.map((d) => [
-        ...nestBlocks(d.blocks.filter((b) => b.task.cancelledAt !== undefined)),
-        ...nestBlocks(d.blocks.filter((b) => b.task.cancelledAt === undefined)),
-      ]),
-    [days],
-  );
+  // Overlaps nest, cancelled ones behind (`placeBlocks`). A crowded day gets wider (core `dayWidth`),
+  // so what's nested in it stays readable; the other days give up the room.
+  const laid = useMemo(() => days.map((d) => placeBlocks(d)), [days]);
   const cols = "grid";
   const colsStyle = { gridTemplateColumns: `56px ${laid.map((bs) => `minmax(0,${dayWidth(bs)}fr)`).join(" ")}` };
   const [allDayOpen, setAllDayOpen] = useState(false);
@@ -288,7 +281,7 @@ function WeekGrid({
     const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
     return slotAt(from * 60 + (y / HOUR) * 60);
   };
-  const moreRows = Math.max(0, ...days.map((d) => groupCounts(d.during, d.during, palette).length - DURING_ROWS));
+  const moreRows = Math.max(0, ...days.map((d) => duringLines(d, palette).length - DURING_ROWS));
 
   return (
     <div className="flex min-h-0 min-w-[600px] flex-1 flex-col">
@@ -317,7 +310,7 @@ function WeekGrid({
         </span>
         {days.map((d) => {
           // "Water 2/4": a count entry's copies are one row.
-          const during = groupCounts(d.during, d.during, palette);
+          const during = duringLines(d, palette);
           const rows = allDayOpen ? during : during.slice(0, DURING_ROWS);
           const hidden = during.length - rows.length;
           return (
@@ -326,13 +319,13 @@ function WeekGrid({
                 <DeadlineChip key={t.id} task={t} clock={clock} selected={t.id === openTaskId} onOpen={() => onOpen(t.id)} />
               ))}
               {during.length > 0 && <span className="px-1 font-ui text-[11px] text-fg-label">{during.length} during the day</span>}
-              {rows.map(({ task: t, count }) => (
+              {rows.map(({ task: t, time }) => (
                 <TaskLine
                   key={t.id}
                   task={t}
                   clock={clock}
                   palette={palette}
-                  time={count ? `${count.done}/${count.of}` : undefined}
+                  time={time}
                   selected={t.id === openTaskId}
                   onOpen={() => onOpen(t.id)}
                 />
@@ -448,7 +441,7 @@ function Block({
   selected,
   onOpen,
 }: {
-  block: NestedBlock;
+  block: PlacedBlock;
   from: number;
   clock: Clock;
   palette: Palette;
@@ -461,8 +454,7 @@ function Block({
   const state = visualState(task, clock);
   const h = Math.max(((end - start) / 60) * HOUR - 2, 14);
   const tall = h >= 40;
-  const dark = selected || state === "done";
-  const time = `${hasDuration ? `${hm(start)}–${hm(end)}` : hm(start)}${state === "done" ? " · done" : state === "missed" ? " · missed" : state === "cancelled" ? " · cancelled" : ""}`;
+  const time = blockTime(block, state);
   const look = blockLook(state, tone, selected);
   const top = ((start - from * 60) / 60) * HOUR + (hasDuration ? 1 : -1);
   const indent = nestIndent(depth) * 100;
@@ -479,7 +471,7 @@ function Block({
 
   // No end time: a marker at its start (a 2px line + a label), not a block with a made-up length.
   if (!hasDuration) {
-    const line = selected ? "#FFFFFF" : state === "done" ? t : state === "todo" ? tint(tone, 0.8) : "#3A3A3A";
+    const marker = markerLook(state, tone, selected);
     return (
       <button
         type="button"
@@ -491,7 +483,7 @@ function Block({
         className="group absolute flex h-[22px] flex-col text-left"
         style={{ top, ...place }}
       >
-        <span aria-hidden className="h-0.5 w-full shrink-0 rounded-full" style={{ background: line }} />
+        <span aria-hidden className="h-0.5 w-full shrink-0 rounded-full" style={{ background: marker.line }} />
         <span
           className={cn(
             "flex h-[18px] max-w-full min-w-0 items-center gap-1.5 self-start rounded-b-[5px] px-1.5 transition-colors duration-[120ms]",
@@ -501,7 +493,7 @@ function Block({
           <span className={cn("shrink-0 font-ui text-[11px] tabular-nums", selected ? "text-black/60" : "text-fg-label")}>{hm(start)}</span>
           <span
             className={cn("read min-w-0 truncate text-[11px] font-bold", state === "cancelled" && "line-through")}
-            style={{ color: selected ? "#0D0D0D" : state === "todo" ? "#FFFFFF" : state === "done" ? t : "#A3A3A3" }}
+            style={{ color: marker.title }}
           >
             {task.title}
           </span>
@@ -523,19 +515,25 @@ function Block({
         "absolute box-border flex flex-col gap-0.5 overflow-hidden rounded-card px-2 text-left transition-[background-color,border-color,filter] duration-200 hover:brightness-115",
         tall ? "py-[5px]" : "justify-center py-0.5",
       )}
-      style={{ top, height: h, ...look, ...place, ...(depth > 0 && state === "cancelled" ? { background: "#000" } : {}) }}
+      style={{
+        top,
+        height: h,
+        background: depth > 0 && state === "cancelled" ? "#000" : look.background,
+        border: `1px ${look.dashed ? "dashed" : "solid"} ${look.border}`,
+        ...place,
+      }}
     >
       <span className="flex w-full min-w-0 items-center gap-1.5">
         <span
           className={cn("read min-w-0 flex-1 truncate text-[12px] leading-[14px] font-bold", state === "cancelled" && "line-through")}
-          style={{ color: dark ? "#0D0D0D" : state === "missed" || state === "cancelled" ? "#A3A3A3" : "#FFFFFF" }}
+          style={{ color: look.title }}
         >
           {task.title}
         </span>
-        <StatusCircle state={state} tone={tone} selected={selected} />
+        <StatusCircle done={state === "done"} look={look} />
       </span>
       {tall && (
-        <span className="truncate font-ui text-[11px] uppercase tabular-nums" style={{ color: dark ? "rgba(0,0,0,0.6)" : "#BDBDBD" }}>
+        <span className="truncate font-ui text-[11px] uppercase tabular-nums" style={{ color: look.time }}>
           {time}
         </span>
       )}
@@ -543,30 +541,15 @@ function Block({
   );
 }
 
-function blockLook(state: VisualState, tone: Tone, selected: boolean) {
-  const t = toneHex(tone);
-  if (selected) return { background: "#FFFFFF", border: "1px solid #FFFFFF" };
-  if (state === "done") return { background: t, border: `1px solid ${t}` };
-  // Cancelled: a faint dashed outline, drawn behind live blocks (it takes no room).
-  if (state === "cancelled") return { background: "transparent", border: "1px dashed #3A3A3A" };
-  if (state === "missed") return { background: `linear-gradient(${tint(tone, 0.08)},${tint(tone, 0.08)}),#000`, border: `1px solid ${tint(tone, 0.3)}` };
-  return { background: `linear-gradient(${tint(tone, 0.2)},${tint(tone, 0.2)}),#000`, border: `1px solid ${tint(tone, 0.55)}` };
-}
-
 /** Ring when not done; dark disc with a tone tick when done. */
-function StatusCircle({ state, tone, selected }: { state: VisualState; tone: Tone; selected: boolean }) {
-  const t = toneHex(tone);
+function StatusCircle({ done, look }: { done: boolean; look: BlockLook }) {
   return (
     <span
       aria-hidden
       className="box-border flex size-[13px] shrink-0 items-center justify-center rounded-full"
-      style={
-        state === "done"
-          ? { background: "#0D0D0D" }
-          : { border: `1.5px solid ${selected ? "rgba(0,0,0,0.45)" : state === "todo" ? tint(tone, 0.7) : "#3A3A3A"}` }
-      }
+      style={done ? { background: "#0D0D0D" } : { border: `1.5px solid ${look.ring}` }}
     >
-      {state === "done" && <CheckIcon size={8} style={{ color: selected ? "#FFFFFF" : t }} />}
+      {done && <CheckIcon size={8} style={{ color: look.tick }} />}
     </span>
   );
 }
@@ -665,68 +648,6 @@ function TaskLine({
 }
 
 /* ── Month ────────────────────────────────────────────────────────── */
-
-/** One line of a month cell. */
-type MonthItem =
-  | { kind: "deadline"; key: string; task: Task }
-  | { kind: "task"; key: string; task: Task; time?: string }
-  | { kind: "routine"; key: string; title: string; tone: Tone; done: number; of: number };
-
-/**
- * A day of the month, most useful first (TASK.md "Month view"):
- * 1. deadlines; 2. your one-off tasks (timed by time, then the rest);
- * 3. routine tasks, **one line per routine** ("Morning routine 2/5"), in the order of the
- *    day: they repeat every day and you know they're there. A routine with one task that day
- *    shows the task itself. Cancelled one-offs come last.
- * Cancelled routine tasks don't count, like "Water 2/4".
- */
-function monthItems(d: CalendarDay, palette: Palette): MonthItem[] {
-  const deadlines: MonthItem[] = d.deadlines.map((task) => ({ kind: "deadline", key: `d-${task.id}`, task }));
-  const timed = d.blocks.map((b) => ({ task: b.task, time: hm(b.start) }));
-  const floating = groupCounts(d.during, d.during, palette).map(({ task, count }) => ({ task, time: count ? `${count.done}/${count.of}` : undefined }));
-  const oneOffs: MonthItem[] = [...timed, ...floating]
-    .filter(({ task }) => !isRoutineCopy(task))
-    .map(({ task, time }) => ({ kind: "task", key: task.id, task, time }));
-  // Cancelled one-offs won't happen: they go last, after the routines.
-  const cancelled = (it: MonthItem) => it.kind === "task" && it.task.cancelledAt !== undefined;
-
-  const byRoutine = new Map<string, { title: string; tone: Tone; items: { task: Task; time?: string }[]; tasks: Task[] }>();
-  const routineTasks = [...d.blocks.map((b) => b.task), ...d.during].filter(isRoutineCopy);
-  for (const { task, time } of [...timed, ...floating].filter(({ task }) => isRoutineCopy(task))) {
-    const r = palette.routineOf.get(task.routineEntryId!);
-    const key = r?.id ?? "routine";
-    const g = byRoutine.get(key) ?? { title: r?.title ?? "Routine", tone: toneOf(task, palette), items: [], tasks: [] };
-    g.items.push({ task, time });
-    byRoutine.set(key, g);
-  }
-  for (const t of routineTasks) {
-    const key = palette.routineOf.get(t.routineEntryId!)?.id ?? "routine";
-    byRoutine.get(key)?.tasks.push(t);
-  }
-  // Routines in the order of the day: by their first time (untimed ones last), then by name.
-  const firstTime = (g: { items: { time?: string }[] }) => g.items.map((i) => (i.time && i.time.includes(":") ? i.time : "~")).sort()[0] ?? "~";
-  const routines: MonthItem[] = [...byRoutine.entries()]
-    .sort(([, a], [, b]) => firstTime(a).localeCompare(firstTime(b)) || a.title.localeCompare(b.title))
-    .map(([key, g]) => {
-      const live = g.tasks.filter((t) => t.cancelledAt === undefined);
-      if (g.items.length === 1 && g.tasks.length === 1) return { kind: "task", key: g.items[0].task.id, task: g.items[0].task, time: g.items[0].time };
-      return { kind: "routine", key: `r-${key}`, title: g.title, tone: g.tone, done: live.filter((t) => t.doneAt !== undefined).length, of: live.length };
-    });
-  return [...deadlines, ...oneOffs.filter((it) => !cancelled(it)), ...routines, ...oneOffs.filter(cancelled)];
-}
-
-/** Every task of the day, one per line (the "+N more" list): deadlines, one-offs, then routine tasks. */
-function monthDayList(d: CalendarDay, palette: Palette): { task: Task; time?: string; deadline?: boolean }[] {
-  const tasks = [
-    ...d.blocks.map((b) => ({ task: b.task, time: hm(b.start) })),
-    ...groupCounts(d.during, d.during, palette).map(({ task, count }) => ({ task, time: count ? `${count.done}/${count.of}` : undefined })),
-  ];
-  return [
-    ...d.deadlines.map((task) => ({ task, time: task.dueTime, deadline: true })),
-    ...tasks.filter((x) => !isRoutineCopy(x.task)),
-    ...tasks.filter((x) => isRoutineCopy(x.task)),
-  ];
-}
 
 const MONTH_LINE = 24; // a 22px line + its gap
 const MONTH_CELL_MIN = 96;

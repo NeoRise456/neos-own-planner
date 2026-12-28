@@ -13,7 +13,7 @@ import {
 } from "@planner/core";
 import { useData, useLive } from "@planner/data/react";
 import { cn } from "@/lib/cn";
-import { groupCounts, type Palette, type TaskView, useClock, usePalette, useTodoDay, viewOf } from "@planner/app";
+import { groupCounts, type Palette, tagsOf, type TaskView, useClock, usePalette, useTodoDay, viewOf } from "@planner/app";
 import { act } from "@/lib/act";
 import { useUi } from "@/stores/ui";
 import { Button, RoundButton } from "@/components/ui/button";
@@ -23,7 +23,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { MonthCalendar } from "@/components/ui/date-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import { TaskPanel, TaskRow } from "@/components/app/todo";
-import { TagFilter, tagsOf } from "@/components/app/tag-filter";
+import { TagFilter } from "@/components/app/tag-filter";
 
 export const Route = createFileRoute("/todo")({ component: TodoPage });
 

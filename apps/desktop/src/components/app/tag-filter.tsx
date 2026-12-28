@@ -3,24 +3,13 @@
  * one shows only that tag's tasks, picking it again shows everything. Past eight, the
  * rest wait behind "+N more"; the chosen one always shows.
  */
-import type { Tag, Task } from "@planner/core";
+import type { Tag } from "@planner/core";
 import { cn } from "@/lib/cn";
 import { type Tone, toneHex } from "@planner/app";
 import { MoreButton, useFold } from "@/components/ui/bits";
 
 /** How many tags it shows before "+N more". */
 const TAGS_SHOWN = 8;
-
-/** The tags on `tasks` (plus the chosen one, so it can be turned off), A→Z. */
-export function tagsOf(tasks: Task[], tags: Map<string, Tag>, selected: string | null): Tag[] {
-  const ids = new Set<string>();
-  for (const t of tasks) for (const id of t.tags) ids.add(id);
-  if (selected) ids.add(selected);
-  return [...ids]
-    .map((id) => tags.get(id))
-    .filter((t): t is Tag => !!t)
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-}
 
 export function TagFilter({
   tags,
