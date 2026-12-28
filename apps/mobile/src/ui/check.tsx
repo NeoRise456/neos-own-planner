@@ -1,18 +1,25 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import { type Tone, toneHex, type VisualState } from "@planner/app";
 import { color, TOUCH } from "@/theme";
+import { CheckIcon } from "./icons";
 
-/** The task's round check: a small circle inside a full touch target. */
-export function Check({ checked, onPress, label, tone = color.white }: { checked: boolean; onPress: () => void; label: string; tone?: string }) {
+/**
+ * DESIGN.md "Check (task)": todo = grey ring · done = filled with the tone · missed = grey on grey ·
+ * cancelled = dashed. The circle is 22 inside a full touch target.
+ */
+export function Check({ state, tone, label, onPress }: { state: VisualState; tone: Tone; label: string; onPress: () => void }) {
+  const hex = toneHex(tone);
+  const look =
+    state === "done"
+      ? { backgroundColor: hex, borderColor: hex }
+      : state === "missed"
+        ? { backgroundColor: color.fill, borderColor: color.lineDash }
+        : state === "cancelled"
+          ? { borderColor: color.lineDash, borderStyle: "dashed" as const }
+          : { borderColor: color.placeholder };
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={label} onPress={onPress} style={styles.target}>
-      <View style={[styles.circle, checked ? { backgroundColor: tone, borderColor: tone } : { borderColor: color.placeholder }]}>
-        {checked && (
-          <Svg width={12} height={12} viewBox="0 0 12 12">
-            <Path d="M2 6.5 L5 9.5 L10 3" stroke={color.onTone} strokeWidth={2} fill="none" />
-          </Svg>
-        )}
-      </View>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: state === "done" }} accessibilityLabel={label} onPress={onPress} style={styles.target}>
+      <View style={[styles.circle, look]}>{state === "done" && <CheckIcon color={color.bg} />}</View>
     </Pressable>
   );
 }

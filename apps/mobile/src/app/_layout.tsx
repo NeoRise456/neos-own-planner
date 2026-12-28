@@ -7,8 +7,17 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { openData } from "@/data/db";
 import { color } from "@/theme";
+import { Snackbar } from "@/ui/snackbar";
 
 SplashScreen.preventAutoHideAsync();
+
+/** Todo is always under whatever opens first (a notification opens a task directly). */
+export const unstable_settings = { anchor: "index" };
+
+/** A `<Sheet>` over the screen behind; it animates itself. */
+const SHEET = { presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } } as const;
+/** A full screen that comes up over the current one. */
+const FORM = { animation: "slide_from_bottom" } as const;
 
 /** The splash stays until the database is open, so no screen draws without data. */
 export default function RootLayout() {
@@ -27,7 +36,17 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <DataProvider value={data}>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="go-to-day" options={SHEET} />
+          <Stack.Screen name="task" options={SHEET} />
+          <Stack.Screen name="late-tick" options={SHEET} />
+          <Stack.Screen name="task-form" options={FORM} />
+          <Stack.Screen name="move" options={FORM} />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="sign-in" options={FORM} />
+        </Stack>
+        <Snackbar />
       </DataProvider>
     </GestureHandlerRootView>
   );

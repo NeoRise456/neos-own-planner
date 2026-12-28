@@ -1,0 +1,108 @@
+/**
+ * The panel that slides up from the bottom. It's the whole content of a route declared as a
+ * sheet in `app/_layout.tsx`, so the screen behind stays visible and a form can open on top.
+ *
+ * Closes with a tap outside, a drag down from its top edge, or Android's Back. From inside,
+ * `useSheetClose()` closes it with its animation (and then runs something, if given).
+ */
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef } from "react";
+import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
+import { goBack } from "@/lib/nav";
+import { color, radius } from "@/theme";
+
+type Close = (then?: () => void) => void;
+
+const SheetContext = createContext<Close>(goBack);
+export const useSheetClose = () => useContext(SheetContext);
+
+const SNAP = Easing.bezier(0.2, 0.8, 0.2, 1);
+
+export function Sheet({ label, children }: { /** Read aloud when it opens. */ label: string; children: ReactNode }) {
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  /** How far down it is: 0 = open. */
+  const y = useSharedValue(height);
+  const closing = useRef(false);
+
+  useEffect(() => {
+    y.value = withTiming(0, { duration: 240, easing: SNAP });
+  }, [y]);
+
+  const close = useCallback<Close>(
+    (then) => {
+      if (closing.current) return;
+      closing.current = true;
+      const leave = () => {
+        goBack();
+        then?.();
+      };
+      y.value = withTiming(height, { duration: 180, easing: Easing.in(Easing.quad) }, () => scheduleOnRN(leave));
+    },
+    [height, y],
+  );
+
+  // Only while it's the screen on top: a form over it has its own Back.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        close();
+        return true;
+      });
+      return () => sub.remove();
+    }, [close]),
+  );
+
+  const drag = usePanGesture({
+    onUpdate: (e) => {
+      y.value = Math.max(0, e.translationY);
+    },
+    onDeactivate: (e) => {
+      if (e.translationY > 120 || e.velocityY > 900) scheduleOnRN(close);
+      else y.value = withTiming(0, { duration: 160, easing: SNAP });
+    },
+  });
+
+  const panel = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  const shade = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, y.value / height) }));
+
+  return (
+    <SheetContext value={close}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.shade, shade]}>
+        <Pressable style={styles.fill} accessibilityRole="button" accessibilityLabel="Close" onPress={() => close()} />
+      </Animated.View>
+      <KeyboardAvoidingView behavior="padding" style={styles.dock} pointerEvents="box-none" keyboardVerticalOffset={-insets.bottom}>
+        <Animated.View style={[styles.panel, { maxHeight: height - insets.top - 24 }, panel]} accessibilityViewIsModal accessibilityLabel={label}>
+          <GestureDetector gesture={drag}>
+            <View style={styles.grip}>
+              <View style={styles.handle} />
+            </View>
+          </GestureDetector>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20 }}>
+            {children}
+          </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </SheetContext>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  shade: { backgroundColor: "rgba(0,0,0,0.7)" },
+  dock: { flex: 1, justifyContent: "flex-end" },
+  panel: {
+    backgroundColor: color.panel,
+    borderTopLeftRadius: radius.tile,
+    borderTopRightRadius: radius.tile,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: color.line,
+  },
+  grip: { height: 32, alignItems: "center", justifyContent: "center" },
+  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: color.lineDash },
+});
