@@ -1,4 +1,5 @@
 import type { Task } from "@planner/core";
+import { currentClock, doneAheadLabel } from "@planner/app";
 import { useRepos } from "@planner/data/react";
 import { act } from "@/lib/act";
 import { showMessage } from "@/ui/snackbar";
@@ -7,8 +8,15 @@ import { showMessage } from "@/ui/snackbar";
 export function useTaskActions(task: Task) {
   const { tasks } = useRepos();
   return {
-    tick: (doneAt?: string) => act(tasks.tick(task, doneAt)),
-    untick: () => act(tasks.untick(task)),
+    /** Of a later day: it says so, in case the day on screen wasn't the one you thought. */
+    tick: (doneAt?: string) => {
+      const ahead = doneAheadLabel(task, currentClock());
+      return act(tasks.tick(task, doneAt), () => {
+        if (ahead) showMessage(ahead, { label: "Undo", onPress: () => void act(tasks.untick(task)) });
+      });
+    },
+    /** Undo brings back the time it was done, which unticking erases. */
+    untick: () => act(tasks.untick(task), () => showMessage("Not done any more", { label: "Undo", onPress: () => void act(tasks.tick(task, task.doneAt)) })),
     cancel: () => act(tasks.cancel(task), () => showMessage(`Cancelled “${task.title}”.`, { label: "Undo", onPress: () => void act(tasks.uncancel(task)) })),
     uncancel: () => act(tasks.uncancel(task), `“${task.title}” is back.`),
     /** TASK.md "Missed tasks": it stays missed on its own day, it just stops following you. */
