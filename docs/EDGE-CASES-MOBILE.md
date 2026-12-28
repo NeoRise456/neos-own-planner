@@ -352,8 +352,21 @@ A case that isn't here hasn't been tried.
 | After updating | Someone already signed in is asked once; without an account, never. At 200% the question can be read and answered |
 | Half-written task and the question at once | **Fixed.** "Not saved yet" opened under the question: the first Back closed it unseen, and it wasn't offered until the next start. Now it waits for the answer |
 
-Not tried: TalkBack, a tap during the first download (same rule as "You're signed in"), and nothing of this on a real phone.
 A reminder Google delivers after signing out, with the app at the back, is still drawn; it goes on opening the app.
+Not tried: TalkBack, and a tap during the first download (same rule as "You're signed in").
+
+**The real app on the user's OPPO** (ColorOS 16, mobile data, the production server, a test account, the desktop app
+signed in to the same one), 2026-12-28. Battery saver was on, and nothing was changed in the phone's battery settings:
+
+| # | Result |
+|---|---|
+| Signing in | Under 3 s to "You're signed in". The password was typed with Gboard: ColorOS didn't switch keyboards (P30) |
+| Between the two devices | A task made on the phone was on the PC in under a second; a tick on the PC was on the phone in about 3 s |
+| P84 | The app swiped away from the recent ones, screen off: on screen at 13:57:00, the second it was due, and on the PC at the same time. A tap opened its task over Todo. Swiping it away closes the process, but isn't a "Force stop" |
+| P92 | Holds with the normal battery saver. "Super power saving" not tried |
+| Deep sleep (Doze, forced with `dumpsys`), "rare" app standby, app closed | On screen at 14:03:00, the second it was due |
+| Changed to later after it went out ("10 min before" to "5 min before", on the PC) | Out again at 14:08:00 on both devices. On the phone it takes the first one's place: one notification |
+| P133 | Installing by cable shows no warning. ColorOS's App Market then opens its own "Security test" page, with ads: Back leaves it |
 
 **A trap when testing reminders on the emulator:** its idle connection to Google dies without a word, and a reminder can
 take 10 minutes. Turn the Wi-Fi off and on just before. `dumpsys activity service com.google.android.gms/.gcm.GcmService`

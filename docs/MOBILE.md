@@ -184,8 +184,9 @@ in `data`, and expo-notifications draws it in native code, without starting Java
 - **The text has no "in 10m" or "tomorrow"** on the phone (core's `phoneReminderText`): it may be read later.
 - `android_v2`, Google's new format, is also not collapsible by default, but it's a preview. Look again when it isn't.
 
-**Pending, on the OPPO**, with the app swiped away and the screen off: (1) does a reminder arrive? (2) and with
-`push:try --as proxy`? If only the second does, choose again between the two.
+**Measured on the OPPO** (2026-12-28, production, mobile data, battery saver on): with the app swiped away and the screen off,
+also in deep sleep, reminders arrive the second they're due. ColorOS starts our process for them, so data-only stays, and
+`proxy` isn't needed. Not measured yet: a whole night, and "super power saving".
 
 **To measure it again:** airplane mode on, wait 30 s, `pnpm --filter server push:try --username <name> --count 3`, wait 20 s,
 airplane mode off, and count a minute after the first. With `--minutes 1` and four minutes offline, none should arrive.
@@ -261,7 +262,7 @@ first version; "Decide" rows aren't.
 
 | Case | Answer |
 |---|---|
-| ColorOS closes apps and holds back notifications | They're drawn inside our process, so the phone must let it start ("Messages with only data", above). On OPPO, realme and OnePlus, Settings explains it and opens the app's page (Battery usage). No "ignore battery optimizations" permission: Google doesn't accept it for apps that can use FCM. To be measured on the phone in 8.6 |
+| ColorOS closes apps and holds back notifications | They're drawn inside our process, so the phone must let it start ("Messages with only data", above). On OPPO, realme and OnePlus, Settings explains it and opens the app's page (Battery usage). No "ignore battery optimizations" permission: Google doesn't accept it for apps that can use FCM. Measured on 2026-12-28: they arrive on time without changing any battery setting |
 | "Force stop" in Android's settings | No notifications until the app is opened again. Can't be fixed; said in the app |
 | Ticked, and the app closed at once | Saved, but it may upload on the next opening; its reminder could still arrive. If it happens often, upload in the background |
 | Android's backup restores an old database (EDGE-CASES C7–C9) | Backup off for this app |
