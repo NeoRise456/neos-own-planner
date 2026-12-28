@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { type Moment, type Task, momentLocal, splitDateTime, tickOptions } from "@planner/core";
-import { currentClock, momentLabel } from "@planner/app";
+import { type Moment, type Task, momentLocal, nowMoment, splitDateTime, tickOptions } from "@planner/core";
+import { currentClock, momentLabel, useClock } from "@planner/app";
 import { color, radius, text, TOUCH } from "@/theme";
 import { Label } from "@/ui/bits";
 import { Button } from "@/ui/button";
@@ -10,15 +10,22 @@ import { useSheetClose } from "@/ui/sheet";
 import { MomentForm } from "./moment-form";
 import { useTaskActions } from "./use-task-actions";
 
-/** The choices are worked out once, when it opens (@planner/core `tickOptions`). */
+/**
+ * "Done now" is the moment of the tap, not of the opening: the sheet may have been open for hours.
+ * Ticked, moved or cancelled on another device meanwhile, there's nothing left to choose.
+ */
 export function LateTickOptions({ task }: { task: Task }) {
   const actions = useTaskActions(task);
   const close = useSheetClose();
-  const [options] = useState(() => tickOptions(task, currentClock()));
-
+  const live = tickOptions(task, useClock());
+  /** What it showed when something was chosen, so it doesn't change while it slides out. */
+  const [chosen, setChosen] = useState<typeof live>(null);
+  const options = chosen ?? live;
   const [picking, setPicking] = useState(false);
 
   function done(at: Moment) {
+    if (chosen) return;
+    setChosen(live);
     void actions.tick(at);
     close();
   }
@@ -33,12 +40,11 @@ export function LateTickOptions({ task }: { task: Task }) {
         <MomentForm start={options.onTime} submit="Done" onSubmit={done} onCancel={() => setPicking(false)} />
       ) : options ? (
         <View>
-          <Option label="Done now" note={splitDateTime(momentLocal(options.doneNow)).time} onPress={() => done(options.doneNow)} />
+          <Option label="Done now" note={splitDateTime(momentLocal(options.doneNow)).time} onPress={() => done(nowMoment(currentClock()))} />
           <Option label="Done on time" note={momentLabel(options.onTime)} onPress={() => done(options.onTime)} />
           <Option label="Pick a time…" note={<ChevronRightIcon color={color.label} />} onPress={() => setPicking(true)} />
         </View>
       ) : (
-        // Ticked, moved or cancelled on another device in the meantime.
         <Button label="Close" onPress={() => close()} />
       )}
     </View>
