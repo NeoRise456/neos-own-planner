@@ -312,6 +312,26 @@ A case that isn't here hasn't been tried.
 | P147 | A physical Enter adds, and closes the on-screen keyboard. Tab and Esc not tried |
 | P149 | Holds on the phone. Now a second tap within 0.6 s doesn't count |
 
+**On the emulator** (Android 17, development build without its error banner, no server), 2026-12-28:
+
+| # | Result |
+|---|---|
+| P17 | Doesn't hold: while a finger rests on the list's edge, a tap with another isn't counted. Nothing wrong is ticked; tap again. It's React Native's `Pressable`, which follows only the first finger. Accepted |
+| P18 | **Fixed.** Two fingers turned the day; now only one does. ColorOS's own three-finger screenshot not tried |
+| P22 | Holds with Gboard, three in a row by tapping its keys. Not tried with the phone's own keyboard |
+| P28 | The add bar follows the emoji panel. Floating and one-handed keyboards not tried |
+| P42 | The emulator killed 1-2 s after adding: the database opens, and only what was done in the last seconds is gone (that task and a tick). What was 30 s old is there |
+| P44 | Holds: the half-written form is there on coming back |
+| P45 | **Fixed.** With the keyboard open in half a screen, the add bar was behind it and you typed blind. The summary and the progress bar leave below 400 dp, and the day below 300. Tried by shortening the screen, not in ColorOS's floating window |
+| P56 | Holds: ticked at 23:59:58, it's in Monday's Done at 23:59 |
+| P59 | **Fixed.** `Date` in Hermes keeps the time zone the app started with, so Todo stayed on the old day until a restart. Now it changes within a minute |
+| P105 | At 200% everything can be reached. **Fixed:** "Canc…" in the task panel, and "Show" against the edge of the password box |
+| P108 | Holds: panels open and close with animations off |
+| P110 | Holds with gestures, with the three buttons and with a tall cutout |
+| P126 | The words stay in the box. **Fixed:** it said SQLite's own words, cut; now "Not saved: there's no storage left. Free up some space and try again." It opens and reads with the storage full |
+| P148 | Doesn't hold: only the first finger's check is ticked. Same cause as P17. Accepted |
+| P150 | Holds: 15 April 2090, reached with 760 taps on the arrow, and a task added there |
+
 **Phone, API, Postgres and PowerSync for real** (all local, a test account, the PC played by a script on the same
 upload address), same phone:
 
