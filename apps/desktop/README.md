@@ -11,7 +11,7 @@ pnpm build:desktop          # Windows installer (.msi / .exe)
 - `src/routes/`: the pages (todo, calendar, routines, protocols, settings, a component sheet)
 - `src/components/`: `ui/` base components, `app/` the app's own pieces (sidebar, title bar, task row and panel, dialogs)
 - `src/lib/`: opening the database, the clock, data hooks, how a task is shown
-- `src-tauri/`: the window, icons, permissions, autostart and the PowerSync plugin
+- `src-tauri/`: the window, the tray, reminders, the account and sync, icons, permissions, autostart and the PowerSync plugin
 
 The UI follows the design system in [`DESIGN.md`](../../DESIGN.md).
 
