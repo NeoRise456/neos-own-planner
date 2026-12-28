@@ -7,10 +7,11 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AccountLayer } from "@/account/layer";
 import { openData } from "@/data/db";
+import { NotificationsLayer } from "@/notifications";
 import { startPush } from "@/notifications/push";
 import { ContinueDraft } from "@/task/continue-draft";
 import { color } from "@/theme";
-import { OverlayHost } from "@/ui/overlay";
+import { OnTop, OverlayHost } from "@/ui/overlay";
 import { Snackbar } from "@/ui/snackbar";
 
 SplashScreen.preventAutoHideAsync();
@@ -28,7 +29,7 @@ function Covered({ children }: { children: ReactNode }) {
   const onTop = useIsFocused();
   return (
     <View style={styles.screen} importantForAccessibility={onTop ? "auto" : "no-hide-descendants"}>
-      {children}
+      <OnTop value={onTop}>{children}</OnTop>
     </View>
   );
 }
@@ -65,6 +66,7 @@ export default function RootLayout() {
             <Stack.Screen name="time-zone" options={FORM} />
           </Stack>
           <ContinueDraft />
+          <NotificationsLayer />
           <OverlayHost />
         </AccountLayer>
         <Snackbar />

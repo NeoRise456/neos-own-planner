@@ -9,7 +9,7 @@
  *
  * An ended session and refused changes cover nothing: the app keeps working (`alert.tsx`, Settings).
  */
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { type AccountState, currentAccount, plural, signOutStep, useAccount } from "@planner/app";
@@ -23,6 +23,10 @@ import { showMessage } from "@/ui/snackbar";
 import { Cover, leaveApp, Step, SyncLine } from "./parts";
 
 type In<S extends AccountState["status"]> = Extract<AccountState, { status: S }>;
+
+const Covered = createContext(false);
+/** The account is over the screens. */
+export const useCovered = () => useContext(Covered);
 
 /** Around the screens, in the root layout. */
 export function AccountLayer({ children }: { children: ReactNode }) {
@@ -62,7 +66,7 @@ export function AccountLayer({ children }: { children: ReactNode }) {
   return (
     <>
       <View style={styles.fill} importantForAccessibility={cover ? "no-hide-descendants" : "auto"}>
-        {children}
+        <Covered value={!!cover}>{children}</Covered>
       </View>
       {cover}
     </>

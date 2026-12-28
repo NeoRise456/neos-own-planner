@@ -11,9 +11,27 @@ export function goBack() {
   else router.replace("/");
 }
 
-/** Back to Todo, closing everything over it: the task was deleted. */
+export interface Screen {
+  /** Its file in `app/`. */
+  name: string;
+  /** The task it's about. */
+  id?: string;
+}
+
+let screens: () => Screen[] = () => [];
+
+/** How to read what's open, from Todo up (the router only tells it to components). */
+export function followScreens(read: () => Screen[]) {
+  screens = read;
+}
+
+/** The task was deleted: closes its screens, back to what they were opened over (Todo, or a form a reminder was tapped on). */
 export function closeAll() {
-  if (router.canDismiss()) router.dismissAll();
+  const open = screens();
+  const id = open.at(-1)?.id;
+  const under = open.findLastIndex((s) => s.id !== id);
+  if (id && under >= 0) router.dismiss(open.length - 1 - under);
+  else if (router.canDismiss()) router.dismissAll();
   else router.replace("/");
 }
 
@@ -28,9 +46,28 @@ function open(...[href]: Parameters<typeof router.push>) {
   router.push(href);
 }
 
+/** What's half written in these is lost when they close. */
+const WRITING = ["task-form", "move", "sign-in"];
+
 export const nav = {
   /** Back to Todo from however deep. */
   todo: () => router.dismissTo("/"),
+  /** A task from a notification: over anything, and never taken for a double tap. */
+  reminder: (id: string, day: LocalDate) => {
+    const top = screens().at(-1);
+    if (top?.name === "task" && top.id === id) return;
+    last = { screen: "/task", at: Date.now() };
+    const href = { pathname: "/task", params: { id, day } } as const;
+    if (top?.name === "task") router.replace(href);
+    else router.push(href);
+  },
+  /** Todo from a notification: over a form, so Back returns to it; else back to Todo. */
+  summary: () => {
+    const open = screens();
+    if (open.at(-1)?.name === "index") return;
+    if (open.some((s) => WRITING.includes(s.name))) router.push("/");
+    else router.dismissTo("/");
+  },
   /** The task panel. */
   task: (id: string, day: LocalDate) => open({ pathname: "/task", params: { id, day } }),
   /** Done now / on time / pick a time, for a task whose time ran out. */

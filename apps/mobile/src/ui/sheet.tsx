@@ -17,7 +17,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { goBack } from "@/lib/nav";
 import { color, radius } from "@/theme";
 import { Label } from "./bits";
-import { Overlay } from "./overlay";
+import { OnTop, Overlay } from "./overlay";
 import { FormScroll, type Pull } from "./scroll";
 
 type Close = (then?: () => void) => void;
@@ -39,9 +39,10 @@ export function Sheet({ label, children }: { /** Read aloud when it opens. */ la
 /** Opened by a field: draw it while it's open, and stop in `onClosed`. Its label is its heading. */
 export function Picker({ label, onClosed, children }: { label: string; onClosed: () => void; children: ReactNode }) {
   useEffect(() => Keyboard.dismiss(), []);
+  const onTop = useContext(OnTop);
   return (
     <Overlay>
-      <Panel label={label} active onClosed={onClosed}>
+      <Panel label={label} active={onTop} onClosed={onClosed}>
         <View style={styles.heading}>
           <Label>{label}</Label>
         </View>
