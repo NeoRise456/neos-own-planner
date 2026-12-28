@@ -12,6 +12,8 @@ export function goBack() {
 }
 
 export const nav = {
+  /** Back to Todo from however deep. */
+  todo: () => router.dismissTo("/"),
   /** The task panel. */
   task: (id: string, day: LocalDate) => router.push({ pathname: "/task", params: { id, day } }),
   /** Done now / on time / pick a time, for a task whose time ran out. */
@@ -23,4 +25,5 @@ export const nav = {
   goToDay: () => router.push("/go-to-day"),
   settings: () => router.push("/settings"),
   signIn: () => router.push("/sign-in"),
+  timeZone: () => router.push("/time-zone"),
 };
