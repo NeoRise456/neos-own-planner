@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { LocalDate } from "@planner/core";
 import type { TaskView } from "@planner/app";
@@ -11,9 +11,13 @@ import { useTaskActions } from "./use-task-actions";
 
 const CHECK_LABEL = { todo: "Mark done", missed: "Mark done", done: "Mark not done", cancelled: "Uncancel" } as const;
 
+/** A second tap on the same check this soon is the same tap. */
+const SAME_TAP_MS = 600;
+
 /**
  * A task in a list: check · title · when. The check carries the tone. The meta sits beside the
  * title and drops under it when both don't fit. The rest of the row opens the task's panel.
+ * The check changes under the finger, before the database answers.
  */
 export function TaskRow({
   view,
@@ -30,15 +34,32 @@ export function TaskRow({
   /** Before the check does anything; false = ignore this tap. */
   onTap?: () => boolean;
 }) {
-  const { task, state, tone, meta } = view;
+  const { task, tone, meta } = view;
   const actions = useTaskActions(task);
+  const tappedAt = useRef(0);
+
+  /** What it's about to be. Dropped as soon as the task changes, if it couldn't be saved, or after 3 s. */
+  const [next, setNext] = useState<{ from: TaskView["state"]; to: TaskView["state"] } | null>(null);
+  const state = next?.from === view.state ? next.to : view.state;
+  useEffect(() => {
+    setNext((n) => (n && n.from !== view.state ? null : n));
+  }, [view.state]);
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(() => setNext(null), 3000);
+    return () => clearTimeout(timer);
+  }, [next]);
 
   function onCheck() {
+    if (Date.now() - tappedAt.current < SAME_TAP_MS || state !== view.state) return;
     if (onTap && !onTap()) return;
-    if (state === "cancelled") void actions.uncancel();
-    else if (state === "missed") nav.lateTick(task.id, day);
-    else if (state === "done") void actions.untick();
-    else void actions.tick();
+    tappedAt.current = Date.now();
+    if (state === "missed") return nav.lateTick(task.id, day);
+    const done = state === "cancelled" ? actions.uncancel() : state === "done" ? actions.untick() : actions.tick();
+    setNext({ from: state, to: state === "todo" ? "done" : "todo" });
+    void done.then((ok) => {
+      if (!ok) setNext(null);
+    });
   }
 
   return (
