@@ -271,6 +271,8 @@ A case that isn't here hasn't been tried.
 | P4 | **Fixed.** A double tap on Add adds one and opens nothing |
 | P5 | **Fixed** for a task, the month, "+" and Settings. Not tried on the panel's Edit since the fix |
 | P6 | **Fixed.** Three taps move once |
+| P11 | Never left the app. A tap that starts within 3 mm of the edge and slides inwards is lost: Android takes it for its Back. On the circle itself it always counts |
+| P12, P13 | Hold: sliding on the chips and diagonal scrolls don't change the day. Only two chips were there |
 | P14 | **Fixed.** Every sheet closes that way; the wheels and the tag list don't close it |
 | P15 | **Fixed.** Set waits and keeps the number it stops on |
 | P19 | **Fixed.** The title goes along, and leaving the form asks before losing it |
@@ -288,7 +290,7 @@ A case that isn't here hasn't been tried.
 | P47 | As described (read only) |
 | P48 | **Fixed** for deletes. Cancels share one Undo too, not tried |
 | P49, P50, P51 | Hold; P50 **fixed** |
-| P53, P57 | **Fixed** in the code. Not tried across a real midnight |
+| P53, P57 | **Fixed**, across a real midnight: the list stayed on Monday, and a task half typed at 23:56 went to Monday |
 | P54, P55 | **Fixed.** Tried with the hour shortened to 5 s |
 | P63 | Holds: 22:00 to 02:00 is refused |
 | P64 | **Fixed.** "Getting your account" can be left while nothing has been uploaded |
@@ -304,8 +306,10 @@ A case that isn't here hasn't been tried.
 | P118 | **Fixed.** The flag that keeps the screen on was read; nobody waited for it |
 | P129 | "Dev" beside the day: **fixed**. The icon needs a new build |
 | P137 | **Fixed.** With more than 100 rows, 4 of 226 frames were late while scrolling |
+| P140 | Holds: 10,000 tasks open as fast as none |
 | P142 | Holds: one tap per copy |
 | P146 | Holds in the list. Not tried in the panel |
+| P147 | A physical Enter adds, and closes the on-screen keyboard. Tab and Esc not tried |
 | P149 | Holds on the phone. Now a second tap within 0.6 s doesn't count |
 
 **Phone, API, Postgres and PowerSync for real** (all local, a test account, the PC played by a script on the same
@@ -326,8 +330,20 @@ upload address), same phone:
 | PowerSync stopped 15 s | "Not connected" in 3 s; back by itself 15 s after it started |
 | At the end | All 41 rows the same on the phone and in Postgres |
 
+**The desktop app and the phone, both real**, on one account of a local server:
+
+| What | Result |
+|---|---|
+| Added on the phone / ticked on the PC | On the other screen in 1.2 s / 1 s |
+| Ticked offline on the phone, deleted on the PC | Deleted on both, nothing refused |
+| No server for either: ticked here at 00:10, cancelled there at 00:11 | Cancelled on both, though it arrived last |
+| Both sessions ended, both with changes waiting | Each kept its own and uploaded it after signing in |
+
+Found and fixed there: after signing out and in again, the "Sign out" question was open by itself.
+
 **A trap when developing:** after editing shared code (`packages/*`, `src/data`) with the app open, restart it. Fast Refresh
-builds a second database that the screens don't watch, so what sync brings isn't shown. The installed app has no Fast Refresh.
+builds a second database that the screens don't watch, so what sync brings isn't shown. The error banner at the bottom also swallows taps. The installed app has neither; to try
+things without them: `expo start --dev-client --no-dev --minify`.
 
 Also found and fixed: in the development build a tick took 0.8-1 s to show, because the list waited for the database,
 and a second tap in that time failed with "It's already done.". The check now changes at once.
