@@ -16,6 +16,7 @@ export * from "./plan-lock";
 export * from "./reminder-view";
 export * from "./routine-view";
 export * from "./settings";
+export * from "./tag-picker";
 export * from "./task-view";
 export * from "./tones";
 export * from "./use-now";
