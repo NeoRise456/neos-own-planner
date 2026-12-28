@@ -20,6 +20,18 @@ const config: ExpoConfig = {
     package: production ? "com.neo.planner" : "com.neo.planner.dev",
     // A restored copy would bring back an old database (EDGE-CASES.md C7–C9).
     allowBackup: false,
+    // What libraries and the development tools ask for and the real app never uses. "Nearby devices"
+    // (ACCESS_LOCAL_NETWORK) is how a development build reaches Metro from Android 17 on.
+    blockedPermissions: production
+      ? [
+          "android.permission.ACCESS_LOCAL_NETWORK",
+          "android.permission.SYSTEM_ALERT_WINDOW",
+          "android.permission.READ_EXTERNAL_STORAGE",
+          "android.permission.WRITE_EXTERNAL_STORAGE",
+          "android.permission.USE_BIOMETRIC",
+          "android.permission.USE_FINGERPRINT",
+        ]
+      : [],
     adaptiveIcon: {
       backgroundColor: "#000000",
       foregroundImage: "./assets/icon/foreground.png",
