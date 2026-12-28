@@ -462,8 +462,9 @@ export function copyKey(task: Pick<Task, "routineEntryId" | "occurrenceDate" | "
  * The fresh (never touched) copies an entry produces on one day — "the 4 questions":
  * 1. routine published and active that day? 2. a version applies? 3. the day matches
  * the rule? 4. how many: one per time, or `count` floating copies.
+ * `idOf`: working out the ids is most of the cost, so what only counts tasks leaves them empty.
  */
-export function freshCopies(routine: Routine, entry: RoutineEntry, day: LocalDate): Task[] {
+export function freshCopies(routine: Routine, entry: RoutineEntry, day: LocalDate, idOf: typeof copyId = copyId): Task[] {
   if (isDraft(routine)) return [];
   if (day < routine.startDate || day > routine.endDate) return [];
   const v = versionOn(entry, day);
@@ -479,7 +480,7 @@ export function freshCopies(routine: Routine, entry: RoutineEntry, day: LocalDat
   return slots.map((slot, i) => {
     const n = i + 1;
     const task: Task = {
-      id: copyId(entry.id, day, n),
+      id: idOf(entry.id, day, n),
       title: v.title,
       tags: [...v.tags],
       startDate: day,
@@ -540,7 +541,7 @@ export function expandRoutineTasks(input: ExpandInput): Task[] {
  * Fresh copies for every occurrence day in [from, to], then the saved copies on top
  * (replacing their fresh version, or dropped if they shouldn't exist any more).
  */
-function mergeCopies({ routines, entries, saved, from, to }: ExpandInput): Task[] {
+function mergeCopies({ routines, entries, saved, from, to }: ExpandInput, idOf?: typeof copyId): Task[] {
   const routineById = new Map(routines.map((r) => [r.id, r]));
   const entryById = new Map(entries.map((e) => [e.id, e]));
   const byKey = new Map<string, Task>();
@@ -549,7 +550,7 @@ function mergeCopies({ routines, entries, saved, from, to }: ExpandInput): Task[
   for (const entry of entries) {
     const routine = routineById.get(entry.routineId);
     if (!routine) continue;
-    for (const day of days) for (const t of freshCopies(routine, entry, day)) byKey.set(copyKey(t), t);
+    for (const day of days) for (const t of freshCopies(routine, entry, day, idOf)) byKey.set(copyKey(t), t);
   }
 
   for (const t of saved) {
@@ -604,7 +605,7 @@ export function routineConsistency(input: {
   const tasks =
     to < from
       ? []
-      : mergeCopies({ routines: [routine], entries, saved: input.saved, from, to }).filter(
+      : mergeCopies({ routines: [routine], entries, saved: input.saved, from, to }, () => "").filter(
           (t) => t.occurrenceDate! >= from && t.occurrenceDate! <= to,
         );
 

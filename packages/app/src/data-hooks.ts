@@ -4,7 +4,7 @@
  * from the routines and entries (core `expandRoutineTasks`), with the saved (touched) ones
  * laid over the fresh ones.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   type Clock,
   type Consistency,
@@ -18,11 +18,11 @@ import {
   isDraft,
   maxDate,
   minDate,
-  routineConsistency,
   todoForDay,
 } from "@planner/core";
 import type { StoredEntry } from "@planner/data";
 import { useData, useLive } from "@planner/data/react";
+import { scoreKeeper } from "./routine-scores";
 import type { Palette } from "./task-view";
 
 const EMPTY: never[] = [];
@@ -47,8 +47,11 @@ export function useRoutineTasks(from: LocalDate, to: LocalDate): { tasks: Task[]
   return { tasks, isLoading: isLoading || saved.isLoading };
 }
 
-/** The overall consistency of every published routine, by routine id (the same number as its own page), live. */
-export function useRoutineScores(routines: Routine[], entries: StoredEntry[], clock: Clock): Map<string, Consistency> {
+/**
+ * The overall consistency of every published routine, by routine id (the same number as its own page), live.
+ * `watching` false (its screen is covered): the last ones, without working anything out.
+ */
+export function useRoutineScores(routines: Routine[], entries: StoredEntry[], clock: Clock, watching = true): Map<string, Consistency> {
   const { repos } = useData();
   const published = useMemo(() => routines.filter((r) => !isDraft(r)), [routines]);
   const [from, to] = useMemo(
@@ -56,15 +59,8 @@ export function useRoutineScores(routines: Routine[], entries: StoredEntry[], cl
     [published],
   );
   const saved = useLive(repos && from && to ? repos.tasks.savedCopies(from, to) : null);
-  return useMemo(() => {
-    const routineOf = new Map(entries.map((e) => [e.id, e.routineId]));
-    const byRoutine = new Map<string, Task[]>();
-    for (const t of saved.data) {
-      const id = routineOf.get(t.routineEntryId!);
-      if (id) byRoutine.set(id, [...(byRoutine.get(id) ?? []), t]);
-    }
-    return new Map(published.map((routine) => [routine.id, routineConsistency({ routine, entries, saved: byRoutine.get(routine.id) ?? [], now: clock }).overall]));
-  }, [published, entries, saved.data, clock]);
+  const [keeper] = useState(scoreKeeper);
+  return useMemo(() => (watching ? keeper.scores(published, entries, saved.data, clock) : keeper.last()), [keeper, published, entries, saved.data, clock, watching]);
 }
 
 /** A day of the Todo list: one-offs + routine tasks, live. */
