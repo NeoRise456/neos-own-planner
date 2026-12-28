@@ -85,7 +85,9 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
 - **Account** (`account/`): `<AccountLayer>` (`layer.tsx`) wraps the screens, hands the database to `account.attach` and
   covers whatever is open while a step needs an answer or can't be interrupted (first upload, first download, welcome,
   signing out); the account's state says which. Back cancels the upload, opens the planner from the welcome, and in the
-  others leaves the app, which goes on. An ended session and refused changes cover nothing: a mark in Todo's header
+  others leaves the app, which goes on. "Not now" on the first sync goes back to no account while `sync.canUndo`: the
+  first upload waits until PowerSync is connected and is written down before it leaves (`undoClaim`, packages/data), so
+  with a bad connection nothing has been sent. The screen stays on during a first sync that has a connection. An ended session and refused changes cover nothing: a mark in Todo's header
   (`alert.tsx`) and Settings. The texts are `@planner/app`'s (`account-words.ts`), shared with the desktop.
 - **Look:** `theme/index.ts` holds the values of `tokens.css` as `color`, `radius`, `font`, `text` and `TOUCH`. Plain
   `StyleSheet`; don't invent colors, radii or fonts. Weights are families (`font.*`), never `fontWeight`. The
