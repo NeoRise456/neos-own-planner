@@ -189,8 +189,11 @@ If the key leaks: Keys → delete it, make another and change the variable.
 
 ## Installing and updating
 
-- One command builds the signed APK and installs it over the old one by USB; data stays.
-- The signing key lives in `C:\Users\Neo\.neoplanner\`, its password in the user's own Gradle settings, and a copy
+- `pnpm --filter mobile release` builds the signed APK and installs it over the old one by USB; data stays. The version is
+  the one in `apps/mobile/package.json`. It remakes `android/` for the real app: before building "NeoPlanner Dev" again,
+  `npx expo prebuild --platform android --clean`.
+- The signing key lives in `C:\Users\Neo\.neoplanner\`, its place and password (`NEOPLANNER_STORE_FILE`,
+  `NEOPLANNER_STORE_PASSWORD`) in the user's own `~/.gradle/gradle.properties`, and a copy
   outside the PC. Without it the app can't be updated, only uninstalled. Never in the repo, which is public;
   neither is `google-services.json`.
 

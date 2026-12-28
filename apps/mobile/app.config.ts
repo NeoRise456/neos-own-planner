@@ -1,4 +1,5 @@
 import type { ExpoConfig } from "expo/config";
+import { version } from "./package.json";
 
 /**
  * Two apps that never mix (docs/MOBILE.md): "NeoPlanner Dev" while developing, and
@@ -12,13 +13,15 @@ const config: ExpoConfig = {
   name: production ? "NeoPlanner" : "NeoPlanner Dev",
   slug: "neoplanner",
   scheme: production ? "neoplanner" : "neoplanner-dev",
-  version: "0.1.0",
+  version,
   platforms: ["android"],
   orientation: "portrait",
   userInterfaceStyle: "dark",
   backgroundColor: "#000000",
   icon: icon("icon"),
   android: {
+    // Android refuses to install an older one over it: 1.2.3 is 10203.
+    versionCode: version.split(".").reduce((code, part) => code * 100 + Number(part), 0),
     package: production ? "com.neo.planner" : "com.neo.planner.dev",
     // A restored copy would bring back an old database (EDGE-CASES.md C7–C9).
     allowBackup: false,
@@ -41,6 +44,7 @@ const config: ExpoConfig = {
     },
   },
   plugins: [
+    ...(production ? ["./plugins/release-signing"] : []),
     "expo-router",
     "expo-secure-store",
     ["expo-splash-screen", { backgroundColor: "#000000", image: "./assets/icon/foreground.png", imageWidth: 200 }],
