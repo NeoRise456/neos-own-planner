@@ -201,9 +201,9 @@ A device never chooses its own filter, so it can't receive someone else's rows.
       │                                  the account's time zone → "due now"
       │ one row per reminder in reminders_sent (unique: task + kind + moment)
       ▼
- every connected device of the account
-      desktop: an open WebSocket from the app (phase 7)
-      phone:   push (FCM) — phase 8
+ every device of the account
+      desktop: an open WebSocket from the app (phase 7), if it's connected
+      phone:   push through Google, FCM (phase 8; server side built 2026-12-27)
 ```
 
 | Decision | Detail |
@@ -214,8 +214,10 @@ A device never chooses its own filter, so it can't receive someone else's rows.
 | Never twice | `reminders_sent` (account, task id, kind = start / deadline / summary, moment) is unique; a moved task gets a new moment, so a new reminder |
 | Ticked in time → nothing | Before sending, the scheduler checks the task's state in Postgres; ticked or cancelled anywhere → not sent |
 | **Not connected → not delivered** | A device that isn't connected at that minute gets nothing, and **nothing is sent later**. No local backup on the device (decided 2026-12-16: keep it simple). **The phone's exception** (decided 2026-12-27): Google keeps a push that found no signal until the task's moment, so it arrives while it's still useful and never after. The app shows "Not connected" (section 7) |
+| The phone's push | `src/push.ts` and `src/fcm.ts`: straight to FCM's HTTP v1, never Expo's service. Drawn by Android with the app closed. The round doesn't wait for it, so a slow or broken Google delays neither the desktop nor the next round; a passing failure is tried again for up to two and a half minutes, as the same notification, never past the task's moment. Google gets the text, the task's id and its day |
+| The task's day | Every reminder carries it (desktop too): an untouched routine task isn't stored, so the app finds it by expanding that day |
 | Late (scheduler down, a minute skipped) | A reminder can go out from its time **until its moment** (a reminder 10 min before still goes out at minute 8); one at the moment itself gets 5 minutes. After that it's dropped. Same rule makes a task created too late for its reminder get it at once (`core`'s `dueReminders`) |
-| Devices | A `devices` table, one row per session (account, kind, time zone, last connected; a push token for the phone later), gone when the session ends. The desktop app keeps one WebSocket open while signed in and tells it the computer's time zone, used while the account's setting is unset |
+| Devices | A `devices` table, one row per session (account, kind, time zone, last connected or registered, the phone's push token), gone when the session ends. A push token is in one session only. The desktop app keeps one WebSocket open while signed in and tells it the computer's time zone, used while the account's setting is unset |
 
 **Signed in, the desktop app keeps running in the background** (it's the "worker"). **Without an account there is no tray and no opening with Windows** (decided 2026-12-26: no reminders to wait for): the ✕ closes the app, the Startup setting is hidden, and signing out turns it off.
 - **Closing the window hides it to the tray**; the app keeps running, synced and connected for reminders. **Quit** is in the tray menu.
