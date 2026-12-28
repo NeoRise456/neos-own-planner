@@ -1,0 +1,147 @@
+# Mobile — the Android app (phase 8)
+
+Approved 2026-12-27. The product rules stay in [TASK.md](TASK.md) and [SYSTEMS.md](SYSTEMS.md), the
+architecture in [PLAN.md](PLAN.md); this file is what's specific to `apps/mobile` and how it gets built.
+
+**Goal:** NeoPlanner installed on the author's phone (OPPO CPH2699, Android 16 / ColorOS 16, arm64,
+360×800 dp) with Todo, quick-add and the task panel; works offline, syncs with the PC, and gets
+reminders with the app closed.
+
+## Decided
+
+- React Native with Expo, Android only, in `apps/mobile`, on the same `core`, `data` and server.
+- **A task opens in a panel that slides up from the bottom** (2026-12-27).
+- **A reminder that found no signal still arrives while it's useful:** up to the task's moment,
+  never after (2026-12-27). Only the phone; the desktop keeps "not connected, not delivered".
+- **A reminder carries the task's title** (2026-12-27). Google sees that text and its time, nothing
+  else about the task.
+- Everything already decided stays: usable without an account, one confirmation before the first
+  upload, signing out uploads and then wipes, the latest action wins, routines and protocols are
+  edited online only, the server sends the reminders.
+- **Two apps, never mixed:** `com.neo.planner.dev` ("NeoPlanner Dev", local server, test account)
+  and `com.neo.planner` ("NeoPlanner", production). Separate data, separate session.
+
+## Screens
+
+| Screen | When | On the phone |
+|---|---|---|
+| **Todo** | First version | One column, the same sections, summary, progress bar and tag filter. ‹ › or a swipe changes the day; tapping the date opens the month. A row's meta goes under the title when it doesn't fit beside it |
+| **Quick-add** | First version | A bar fixed at the bottom, above the keyboard. It stays open to add several |
+| **Task panel** | First version | A bottom sheet: Done, Move, Edit, Cancel, Let it go (the desktop shows it on hover), tags, notes, routine, protocol steps |
+| **Task form, Move** | First version | Full screen, the desktop's fields and summary line. Our own date field and time wheels, never Android's pickers |
+| **Account** | First version | Sign in, confirm the first upload, first download, sign out, ended session, refused changes |
+| **Settings** | First version | Account, reminders, time zone, app version. Opened from the top right |
+| Calendar | Later | A day and an agenda first: seven columns don't fit in 360 dp |
+| Routines, protocols | Later | Read-only first; editing needs a connection, as on the desktop |
+| Tag manager, "Done" on the notification, widget | Later | |
+
+- The bottom tab bar arrives with the Calendar; before it there's only one destination.
+- Android's Back closes the sheet or the form first.
+- The look is DESIGN.md's: black, the same tones, Figtree / Departure Mono / Doto, English texts.
+  Touch targets are at least 48 dp. Plain React Native styles from `src/theme`, which holds the
+  values of `tokens.css`; no Tailwind library.
+
+## Shared code
+
+| Piece | What happens |
+|---|---|
+| `packages/core` | Unchanged |
+| `packages/data` | Unchanged, except that the PowerSync `schema` object moves to its own entry: the phone builds its own from `TABLES` and `LOCAL_TABLES`, so it never loads the desktop's `@powersync/common` 2.0.0. New ids come from `expo-crypto` through `createRepositories`' `newId` |
+| **`packages/app`** (`@planner/app`, new) | What both apps share above the data: hooks, labels, tones, settings, clock, plan lock, the account's steps, and the TypeScript sync connector. No DOM, no Tauri, no React Native, so each app passes in what differs (toasts, the account backend) |
+| Screens and components | Not shared: `apps/mobile` draws its own |
+
+The account's order of steps (`account-live.ts`) stays **one copy**. What it asked Rust for becomes an
+interface with two implementations: Rust on the desktop, TypeScript on the phone. The connector follows
+the rules and tests of `src-tauri/src/sync.rs`: in order, whole transactions, up to 500 changes a request,
+split when too large, refused changes written down before the queue forgets them, the owner checked before
+every download and upload, 401 / 409 end the session. The session is kept with `expo-secure-store`, one per
+database file and server.
+
+## Versions (checked in Context7 and npm, 2026-12-27)
+
+| Package | Version | Note |
+|---|---|---|
+| Expo SDK / React Native / React | 58.1.x / 0.88.2 / 19.3.0 | SDK 58 fixes RN 0.88.2 (0.89 exists) |
+| `@powersync/react-native` + `common` | 2.4.4 + 2.5.1 | |
+| `@op-engineering/op-sqlite` | 18.2.5 | **Not 19**: PowerSync asks for `>=17.1 <19` |
+| PowerSync Service | 1.32.4 | |
+
+- A **development build**, not Expo Go: PowerSync's native part doesn't load there.
+- **The desktop stays on `common` 2.0.0**: moving it means rewriting part of `sync.rs` for the newer crate.
+- **One React in the monorepo** (19.3.0): two copies break hooks.
+- op-sqlite 18.2.5 with RN 0.88.2 isn't documented anywhere; step 8.0 proves it. Fallback: SDK 57.
+
+## Building on Windows
+
+- JDK **17**, NDK 27.1.12297006, build-tools 37.0.0, CMake **3.31.6** (the default one brings a Ninja without
+  long paths: docs.expo.dev/troubleshooting/windows-long-paths).
+- Built from `C:\dev\planner-mobile` (a git worktree): the main checkout's path is almost 80 characters.
+- One processor at a time (arm64 for the phone, x86_64 for the emulator) and a limited Gradle. Docker, the
+  emulator and a build never run together (16 GB of RAM).
+- `android/` is generated (`expo prebuild`) and not committed.
+- `adb reverse` carries `localhost` ports 8081 (Metro), 3000 (API) and 8080 (PowerSync) over the cable, so the
+  development app uses the same addresses as the desktop's.
+
+## Reminders
+
+**Phone:** `expo-notifications` gives Google's own token (never Expo's push service). The permission is asked
+after signing in, with a line that says why. Two channels: "Reminders" and "Morning summary". Tapping one opens
+the task; the summary opens Todo.
+
+**Server** (the scheduler and the rules don't change):
+- `devices` takes `android` rows with a push token; `PUT /api/devices/push` registers the token and the time zone
+  when the app opens and when either changes. A token is never in two sessions.
+- `src/push.ts` sends through FCM (HTTP v1), high priority, expiring at the task's moment (5 minutes for the
+  summary). A dead token is removed. A failure at Google never delays the desktop's reminders.
+- The message also carries the task's **day**: an untouched routine task isn't stored, so its id isn't enough.
+- Google's credential comes from the environment; without it the server runs, just with no push.
+
+"Done" on the notification waits: with the app closed it needs a kind of message Android delivers less reliably.
+
+## Installing and updating
+
+- One command builds the signed APK and installs it over the old one by USB; data stays.
+- The signing key lives in `C:\Users\Neo\.neoplanner\`, its password in the user's own Gradle settings, and a copy
+  outside the PC. Without it the app can't be updated, only uninstalled. Never in the repo, which is public;
+  neither is `google-services.json`.
+
+## Steps
+
+| # | What | Done when |
+|---|---|---|
+| 8.0 | Tools, a minimal app, PowerSync open, the theme and basic pieces | A row survives killing the app, on the emulator and the phone |
+| 8.1 | `packages/app`, used by the desktop | Types and tests pass; the desktop works the same |
+| 8.2 | Todo: list, ticking, days, filter, quick-add | All of it works in airplane mode and survives a restart |
+| 8.3 | Task panel, form, move, tags, undo | Every action of the desktop's panel, except the "Later" rows |
+| 8.4 | Account and sync against a local server | The two-device cases pass: offline, conflict, refused, ended session, half a sign-out |
+| 8.5 | The signed app, then the real account | A week of use with nothing lost or duplicated |
+| 8.6 | Reminders by FCM | One arrives with the screen locked, the app closed and on mobile data; none for a ticked task; never twice |
+| 8.7 | Calendar, routines, protocols, "Done" on the notification | Planned with what daily use shows |
+
+## Who builds what
+
+Branches merge into **`phase-8-mobile`**, never straight into `main`. Nothing is pushed until the user says so
+(a push to `main` deploys the server).
+
+| Round | Lead thread | Others, at the same time |
+|---|---|---|
+| 1 | 8.0 | 8.1 shared code · the server side of 8.6 |
+| 2 | 8.2 Todo, merging | sync (no screens) · task panel · form, move, date and time · account and settings screens |
+| 3 | Everything together: 8.4 checks, 8.5, 8.6 | |
+
+- Only the lead adds packages to `apps/mobile` and builds the app. Screen changes load through Metro.
+- The phone and the emulator are shared: one thread at a time on each.
+
+## Risks and edge cases
+
+| Case | Answer |
+|---|---|
+| ColorOS closes apps and holds back notifications | Notifications Android draws itself, without waking the app; a guide to allow auto-launch and lift the battery limit. Measured in 8.6 |
+| "Force stop" in Android's settings | No notifications until the app is opened again. Can't be fixed; said in the app |
+| Ticked, and the app closed at once | Saved, but it may upload on the next opening; its reminder could still arrive. If it happens often, upload in the background |
+| Android's backup restores an old database (EDGE-CASES C7–C9) | Backup off for this app |
+| Uninstalled or lost without an account | That data is gone, as on the PC (L5). Settings says so |
+| Killed during the first upload or a sign-out | The desktop's steps, which already continue where they were |
+| Hours in the background | On return: the time, the day and the connection are refreshed |
+| Travelling | A new time zone registers the device again |
+| An older app and a newer server | The server ignores columns it doesn't know; migrations only add |

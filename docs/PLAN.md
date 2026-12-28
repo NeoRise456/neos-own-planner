@@ -82,7 +82,7 @@ Not now: backup & export, 2FA (after sync works, before other people use the app
 
 **Principles**
 - **Rules live only in `core`** — one copy, shared by desktop, Android and web.
-- **`data` is shared too.** Every app uses the same repositories and schema; only the PowerSync SDK package differs per platform (Tauri/web, React Native).
+- **`data` is shared too.** Every app uses the same repositories and schema; only the PowerSync SDK package differs per platform (Tauri/web, React Native). What sits above it and isn't drawing (hooks, labels, the account's steps) is shared in `packages/app` (phase 8, MOBILE.md).
 - **Repositories are the only writers.** They call `core` to validate before every write.
 - **Integrity without local constraints.** PowerSync's local tables don't carry foreign keys, unique or check constraints, so: `core` validates every write, routine copies get ids that make duplicates impossible (section 6), and **Postgres enforces the one-row constraints on the server** once sync is on (no foreign keys between synced tables, section 7).
 - **No date logic outside `core`.** Dates/times are stored as text (`2026-11-09`, `18:00`) and only compared/sorted; all date math is in `core`.
@@ -213,7 +213,7 @@ A device never chooses its own filter, so it can't receive someone else's rows.
 | Time zone | Tasks' times are local text ("16:00"); the scheduler turns them into instants with the account's time zone from `settings`. The server runs in UTC |
 | Never twice | `reminders_sent` (account, task id, kind = start / deadline / summary, moment) is unique; a moved task gets a new moment, so a new reminder |
 | Ticked in time → nothing | Before sending, the scheduler checks the task's state in Postgres; ticked or cancelled anywhere → not sent |
-| **Not connected → not delivered** | A device that isn't connected at that minute gets nothing, and **nothing is sent later**. No local backup on the device (decided 2026-12-16: keep it simple). The app shows "Not connected" (section 7) |
+| **Not connected → not delivered** | A device that isn't connected at that minute gets nothing, and **nothing is sent later**. No local backup on the device (decided 2026-12-16: keep it simple). **The phone's exception** (decided 2026-12-27): Google keeps a push that found no signal until the task's moment, so it arrives while it's still useful and never after. The app shows "Not connected" (section 7) |
 | Late (scheduler down, a minute skipped) | A reminder can go out from its time **until its moment** (a reminder 10 min before still goes out at minute 8); one at the moment itself gets 5 minutes. After that it's dropped. Same rule makes a task created too late for its reminder get it at once (`core`'s `dueReminders`) |
 | Devices | A `devices` table, one row per session (account, kind, time zone, last connected; a push token for the phone later), gone when the session ends. The desktop app keeps one WebSocket open while signed in and tells it the computer's time zone, used while the account's setting is unset |
 
@@ -248,6 +248,7 @@ neos-own-planner/                 pnpm monorepo
   packages/
     core/                         TypeScript rules (+ Vitest)
     data/                         PowerSync schema, repositories
+    app/                          (phase 8) what the apps share above the data: hooks, labels, account
   apps/
     desktop/                      (v0.1)
       src/                        React UI
@@ -351,7 +352,7 @@ Tag >──────────────────────< Task, R
 |---|---|---|
 | **6. Desktop fixes** ✅ (v0.2.x) | The problems found using v0.1 day to day (below). The tray moves to phase 7 (reminders need it); global quick-add shortcut and window state wait | v0.1's known problems are gone |
 | **7. Accounts + sync + reminders** ← now | Desktop first, in this order (below) | A change on the PC is in Postgres within seconds and comes back on another signed-in device; a reminder reaches the PC with its window closed |
-| **8. Android app** | `apps/mobile` (React Native / Expo) on the same `core`, `data`, server and sync: Todo, quick-add, the task panel first (routines are mostly set up on the PC); reminders by FCM from the same scheduler | A task ticked on the phone shows on the PC and back; offline edits upload on reconnect |
+| **8. Android app** | `apps/mobile` (React Native / Expo) on the same `core`, `data`, server and sync: Todo, quick-add, the task panel first (routines are mostly set up on the PC); reminders by FCM from the same scheduler. The plan, its steps and versions: [MOBILE.md](MOBILE.md) | A task ticked on the phone shows on the PC and back; offline edits upload on reconnect |
 
 **Phase 7, step by step:**
 

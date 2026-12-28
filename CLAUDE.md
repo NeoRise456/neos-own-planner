@@ -1,6 +1,6 @@
 # Planner
 
-Product docs live in `docs/`: `docs/PLAN.md` (architecture), `docs/TASK.md`, `docs/SYSTEMS.md` (rules).
+Product docs live in `docs/`: `docs/PLAN.md` (architecture), `docs/TASK.md`, `docs/SYSTEMS.md` (rules), `docs/MOBILE.md` (the Android app, phase 8).
 
 ## Design
 - The UI follows design/DESIGN.md (dark only, no light mode). Use the tokens in tokens.css; don't invent colors, radii or fonts.

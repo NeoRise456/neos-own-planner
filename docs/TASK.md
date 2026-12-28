@@ -160,7 +160,7 @@ There are two kinds of missed, and only one of them is still something you owe:
 
 ## Reminders (phase 7)
 
-A reminder is a notification **before a moment of a task**: its start, or its deadline. The server sends it to every device of your account that's connected at that minute (PLAN.md §7a). A device that isn't connected gets nothing, and nothing is sent later.
+A reminder is a notification **before a moment of a task**: its start, or its deadline. The server sends it to every device of your account that's connected at that minute (PLAN.md §7a). A device that isn't connected gets nothing, and nothing is sent later; the phone's push may still arrive up to the task's own moment (MOBILE.md).
 
 ### Which tasks remind you
 
