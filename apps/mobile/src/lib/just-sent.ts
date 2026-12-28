@@ -1,27 +1,27 @@
 import { useRef } from "react";
 
 /** Longer than this without a letter and the box was surely emptied. */
-const EMPTIED_MS = 1000;
+const EMPTIED_MS = 3000;
 
 /**
  * For a box that's emptied and stays open for the next one. Whoever types on right after Enter can be
- * faster than the emptying, and then the box still carries what was just sent: `rest` takes it off.
+ * faster than the emptying, and then the box still carries what was already sent: `rest` takes it off.
  */
 export function useJustSent() {
-  const last = useRef({ text: "", at: 0 });
+  /** `box` is all the box said last; `carried`, the start of it that was sent. */
+  const last = useRef({ box: "", carried: "", at: 0 });
   return {
-    /** Empty when the words went back to the box. */
+    /** What was sent; empty when it went back to the box. */
     sent(text: string) {
-      last.current = { text, at: Date.now() };
+      const { box } = last.current;
+      last.current = { box, carried: text && box.endsWith(text) ? box : text, at: Date.now() };
     },
-    rest(typed: string) {
-      const { text, at } = last.current;
-      if (!text || Date.now() - at > EMPTIED_MS || !typed.startsWith(text)) {
-        last.current.text = "";
-        return typed;
-      }
-      last.current.at = Date.now();
-      return typed.slice(text.length);
+    rest(box: string) {
+      const { carried, at } = last.current;
+      const now = Date.now();
+      const still = carried !== "" && now - at <= EMPTIED_MS && box.startsWith(carried);
+      last.current = { box, carried: still ? carried : "", at: now };
+      return still ? box.slice(carried.length) : box;
     },
   };
 }
