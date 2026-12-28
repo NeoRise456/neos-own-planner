@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { useAccount } from "@planner/app";
 import { useRepos } from "@planner/data/react";
 import { usePathname } from "expo-router";
+import { useCovered } from "@/account/layer";
 import { act } from "@/lib/act";
 import { nav } from "@/lib/nav";
 import { text } from "@/theme";
@@ -15,6 +16,8 @@ export function ContinueDraft() {
   const { drafts } = useRepos();
   const [kept, setKept] = useState<KeptForm | null>(null);
   const onTodo = usePathname() === "/";
+  /** The account asks first: under it, this would take Android's Back without being seen. */
+  const covered = useCovered();
 
   const { status } = useAccount();
   /** Half a sign-out finishes when the app opens, and takes the draft with it. */
@@ -28,7 +31,7 @@ export function ContinueDraft() {
     void act(drafts.get<KeptForm>(TASK_FORM)).then((found) => setKept(found ?? null));
   }, [settled, drafts]);
 
-  if (!kept || !onTodo) return null;
+  if (!kept || !onTodo || covered) return null;
   return (
     <Picker label="Not saved yet" onClosed={() => setKept(null)}>
       <Question kept={kept} />
