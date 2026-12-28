@@ -115,6 +115,8 @@ export const LOCAL_TABLES = {
     first_upload_total: "integer",
     /** 1 = signing out had begun: finish deleting, whatever happened in between. */
     signing_out: "integer",
+    /** 1 = signing in can still be undone: nothing of this data may have been sent yet. Empty on the desktop, which doesn't offer it. */
+    undoable: "integer",
   },
   /** Changes the server refused for good (EDGE-CASES.md C5). */
   unsynced_changes: {

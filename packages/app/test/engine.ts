@@ -37,6 +37,8 @@ export interface Engine extends TestDb, SyncDb {
 export async function engine(retryMs = 5_000): Promise<Engine> {
   const db = testDb();
   await db.execute("CREATE TABLE ps_crud (id INTEGER PRIMARY KEY AUTOINCREMENT, tx_id INTEGER, data TEXT)");
+  await db.execute("CREATE TABLE ps_oplog (op_id INTEGER)");
+  await db.execute("CREATE TABLE ps_sync_state (priority INTEGER)");
 
   let status: EngineStatus = { connected: false, downloadError: undefined, syncStreams: [] };
   let last: number | null = null;
@@ -161,7 +163,7 @@ export async function engine(retryMs = 5_000): Promise<Engine> {
     },
     async disconnectAndClear() {
       await out.disconnect();
-      for (const table of ["ps_crud", ...Object.keys({ ...TABLES, ...LOCAL_TABLES })]) await db.execute(`DELETE FROM ${table}`);
+      for (const table of ["ps_crud", "ps_oplog", "ps_sync_state", ...Object.keys({ ...TABLES, ...LOCAL_TABLES })]) await db.execute(`DELETE FROM ${table}`);
       last = null;
       out.setStatus({ downloadError: undefined });
       changed();

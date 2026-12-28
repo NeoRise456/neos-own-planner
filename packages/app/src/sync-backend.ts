@@ -4,6 +4,7 @@
  * with the same rules. Each app passes its own PowerSync database, its `fetch` and a safe place
  * for the session; PowerSync's packages are never imported here, because their versions differ.
  */
+import { localAccount } from "@planner/data";
 import type { AccountBackend, AccountDb, AccountListener } from "./account-backend";
 import { type HttpFetch, NOT_UNDERSTOOD, answeredWith, isOk, refusal, syncServer } from "./sync-server";
 import { type StatusFollower, type StatusSource, followStatus } from "./sync-status";
@@ -157,7 +158,19 @@ export function createSyncBackend({ apiUrl, syncUrl, database, store, fetch }: S
         await uploads.wait(stopped);
         try {
           unlessStopped();
-          await sendOldest(db, server, await sessionOf(db), ended, stopped);
+          const local = localAccount(db);
+          const first = (await local.owner())?.undoable === true;
+          // PowerSync uploads without waiting for its connection. The first time it's waited for,
+          // so that with no connection nothing leaves and signing in can still be undone.
+          if (first) await connected(db, stopped);
+          unlessStopped();
+          const current = await sessionOf(db);
+          if (first) {
+            await local.claimIsFinal();
+            listener?.uploadStarts();
+            unlessStopped();
+          }
+          await sendOldest(db, server, current, ended, stopped);
           uploads.reset();
           if (!stopped.aborted) status?.uploadsFailing(false);
         } catch (e) {
@@ -172,6 +185,8 @@ export function createSyncBackend({ apiUrl, syncUrl, database, store, fetch }: S
   }
 
   return {
+    marksFirstUpload: true,
+
     async follow(db, to) {
       listener = to;
       status = await followStatus(db, to.report);
@@ -185,7 +200,8 @@ export function createSyncBackend({ apiUrl, syncUrl, database, store, fetch }: S
       return session?.user ?? null;
     },
 
-    async signIn({ username, password, owner }) {
+    async signIn({ username, password, owner, stop }) {
+      if (stop.aborted) return { result: "cancelled" };
       const answer = await server.signIn(username, password).catch(() => null);
       if (!answer) return { result: "unreachable" };
       const refused = refusal(answer.status, answer.header("x-retry-after"));
@@ -194,6 +210,10 @@ export function createSyncBackend({ apiUrl, syncUrl, database, store, fetch }: S
       const user = (answer.body as { user?: { id?: unknown; username?: unknown } } | undefined)?.user;
       const next = asSession({ user, token: answer.header("set-auth-token") });
       if (!next) return { result: "unknown", message: NOT_UNDERSTOOD };
+      if (stop.aborted) {
+        await server.endSession(next.token);
+        return { result: "cancelled" };
+      }
       if (owner !== null && owner !== next.user.id) {
         await server.endSession(next.token);
         return { result: "other-account" };
@@ -201,10 +221,18 @@ export function createSyncBackend({ apiUrl, syncUrl, database, store, fetch }: S
       try {
         const text = JSON.stringify(next);
         // A store that can't read what it had may take it once the old one is gone.
-        await stored(() => store.set(key, text).catch(() => store.delete(key).then(() => store.set(key, text))));
+        await stored(async () => {
+          await store.set(key, text).catch(() => store.delete(key).then(() => store.set(key, text)));
+          // Here, before another sign-in can store its own.
+          if (stop.aborted) await store.delete(key);
+        });
       } catch {
         await server.endSession(next.token);
         return { result: "unknown", message: "The session couldn't be kept on this device." };
+      }
+      if (stop.aborted) {
+        await server.endSession(next.token);
+        return { result: "cancelled" };
       }
       session = next;
       return { result: "ok", user: next.user };
@@ -248,6 +276,20 @@ function parseSession(text: string | null): Session | null {
   } catch {
     return null;
   }
+}
+
+/** Resolves once PowerSync is connected, or syncing is stopped. */
+function connected(db: StatusSource, stopped: AbortSignal): Promise<void> {
+  if (db.currentStatus.connected || stopped.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      unlisten();
+      stopped.removeEventListener("abort", done);
+      resolve();
+    };
+    const unlisten = db.registerListener({ statusChanged: (s) => void (s.connected && done()) });
+    stopped.addEventListener("abort", done);
+  });
 }
 
 /** How much longer than PowerSync's own wait to hold the next try, after failures in a row. */

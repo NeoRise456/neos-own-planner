@@ -65,6 +65,11 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
    * account's last sync, which must not pass for this one's first download.
    */
   let brandNew = false;
+  /** Nothing of this data may have been sent yet. */
+  let undoable = false;
+  let undoing = false;
+  /** While a sign-in waits for the server's answer. */
+  let cancelAsking: (() => void) | null = null;
 
   // ── The state while signed in ──
 
@@ -76,6 +81,7 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
       firstDownload: synced ? "done" : { progress: report.progress },
       firstUpload: firstUploadTotal === null ? null : { total: firstUploadTotal },
       pending: report.pending,
+      canUndo: undoable && !report.synced && report.progress === null,
       lastSyncedAt: synced && report.lastSyncedAt !== null ? new Date(report.lastSyncedAt).toISOString() : null,
       rejected,
     };
@@ -92,6 +98,10 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
   function onReport(next: SyncReport) {
     report = next;
     if (next.connection === "online") brandNew = false;
+    if (undoable && (next.synced || next.progress !== null)) {
+      undoable = false;
+      void local?.claimIsFinal().catch((e) => console.error("The account's data wasn't marked as received", e));
+    }
     if (firstUploadTotal !== null && next.pending === 0) {
       firstUploadTotal = null;
       void local?.firstUploadDone().catch((e) => console.error("The first upload's end wasn't saved", e));
@@ -105,6 +115,11 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
       set({ status: "expired", user: s.user, pending: report.pending });
   }
 
+  function onUploadStarts() {
+    undoable = false;
+    refresh();
+  }
+
   async function connect(user: AccountUser) {
     set({ status: "signed-in", user, sync: syncState() });
     await backend.connect(db!);
@@ -112,12 +127,19 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
 
   // ── Signing in ──
 
+  /** From now on this data is this user's. */
+  async function claim(user: AccountUser, total: number | null) {
+    undoable = backend.marksFirstUpload === true;
+    firstUploadTotal = total;
+    await local!.claim(user, total, undoable);
+  }
+
   /** A session on data that's nobody's yet: ask first, unless there's nothing to ask about. */
   async function joinData(user: AccountUser) {
     brandNew = true;
     const counts = await local!.counts();
     if (Object.values(counts).some((n) => n > 0)) return set({ status: "confirm-upload", user, local: counts });
-    await local!.claim(user, null);
+    await claim(user, null);
     await connect(user);
   }
 
@@ -128,9 +150,18 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
     const name = username.trim();
     set({ status: "signing-in", username: name });
     const back = () => set(before.status === "expired" ? { ...before, pending: report.pending } : before);
+    const stop = new AbortController();
+    cancelAsking = () => {
+      cancelAsking = null;
+      stop.abort();
+      back();
+    };
     try {
       const owner = await local.owner();
-      const answer = await backend.signIn({ username: name, password, owner: owner?.userId ?? null });
+      const answer = await backend.signIn({ username: name, password, owner: owner?.userId ?? null, stop: stop.signal });
+      // Cancelled: the state is no longer this sign-in's to change.
+      if (stop.signal.aborted) return { ok: false, reason: "cancelled" };
+      cancelAsking = null;
       if (answer.result === "ok") {
         if (owner) {
           // The same account again: what was waiting just uploads.
@@ -144,6 +175,8 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
       const { result: reason, ...rest } = answer;
       return { ok: false, reason, ...rest } as SignInResult;
     } catch (e) {
+      if (stop.signal.aborted) return { ok: false, reason: "cancelled" };
+      cancelAsking = null;
       console.error("Signing in failed", e);
       if (get().status === "signing-in") back();
       return { ok: false, reason: "unknown", message: words(e) };
@@ -157,9 +190,27 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
       await backend.signOut(null);
       return set({ status: "guest" });
     }
-    firstUploadTotal = report.pending > 0 ? report.pending : null;
-    await local!.claim(s.user, firstUploadTotal);
+    await claim(s.user, report.pending > 0 ? report.pending : null);
     await connect(s.user);
+  }
+
+  async function undoSignIn(): Promise<void> {
+    const s = get();
+    if (s.status !== "signed-in" || !s.sync.canUndo || undoing) return;
+    undoing = true;
+    // Asked in the database once nothing else can change it: a request may be leaving right now.
+    let undone = false;
+    try {
+      await backend.signOut(db);
+      undone = await local!.undoClaim();
+    } catch (e) {
+      console.error("Undoing the sign-in failed", e);
+    }
+    undoing = false;
+    undoable = false;
+    if (!undone) return set({ status: "expired", user: s.user, pending: report.pending });
+    firstUploadTotal = null;
+    set({ status: "guest" });
   }
 
   // ── Signing out ──
@@ -248,20 +299,29 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
           refresh();
         },
       });
-    await backend.follow(data, { report: onReport, expired: onExpired });
+    await backend.follow(data, { report: onReport, expired: onExpired, uploadStarts: onUploadStarts });
 
     const owner = await local.owner();
+    let unreadable = false;
     const session = await backend.openSession().catch((e) => {
       console.error("The stored session couldn't be read", e);
+      unreadable = true;
       return null;
     });
     if (!owner) return session ? joinData(session) : set({ status: "guest" });
 
     const user: AccountUser = { id: owner.userId, username: owner.username };
     firstUploadTotal = owner.firstUploadTotal;
+    undoable = owner.undoable;
     if (owner.signingOut) return leave(user);
     if (session?.id === owner.userId) return connect(user);
     if (session) await backend.signOut(null); // someone else's: never use it here
+    // The app closed while a sign-in was being undone (or it ended before anything was sent).
+    else if (!unreadable && undoable && (await local.undoClaim())) {
+      undoable = false;
+      firstUploadTotal = null;
+      return set({ status: "guest" });
+    }
     set({ status: "expired", user, pending: report.pending });
   }
 
@@ -276,6 +336,8 @@ export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, s
       });
     },
     signIn,
+    cancelSignIn: () => cancelAsking?.(),
+    undoSignIn,
     confirmUpload,
     signOut,
     discardAndSignOut,

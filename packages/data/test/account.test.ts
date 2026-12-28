@@ -10,7 +10,7 @@ describe("whose data this is", () => {
     const local = localAccount(testDb());
     expect(await local.owner()).toBeNull();
     await local.claim(neo, 12);
-    expect(await local.owner()).toEqual({ userId: "u1", username: "neo", firstUploadTotal: 12, signingOut: false });
+    expect(await local.owner()).toEqual({ userId: "u1", username: "neo", firstUploadTotal: 12, signingOut: false, undoable: false });
   });
 
   test("another account can't take it", async () => {
@@ -24,7 +24,7 @@ describe("whose data this is", () => {
     const local = localAccount(testDb());
     await local.claim(neo, 5);
     await local.claim({ id: "u1", username: "neo2" }, null);
-    expect(await local.owner()).toEqual({ userId: "u1", username: "neo2", firstUploadTotal: 5, signingOut: false });
+    expect(await local.owner()).toEqual({ userId: "u1", username: "neo2", firstUploadTotal: 5, signingOut: false, undoable: false });
   });
 
   test("the first upload ends, and a sign-out is remembered", async () => {
@@ -33,6 +33,53 @@ describe("whose data this is", () => {
     await local.firstUploadDone();
     await local.markSigningOut();
     expect(await local.owner()).toMatchObject({ firstUploadTotal: null, signingOut: true });
+  });
+});
+
+describe("undoing a claim", () => {
+  async function claimed(undoable = true) {
+    const db = testDb();
+    await db.execute("CREATE TABLE ps_oplog (op_id INTEGER)");
+    await db.execute("CREATE TABLE ps_sync_state (priority INTEGER)");
+    await db.execute("INSERT INTO tasks (id, title) VALUES ('a', 'A')");
+    const local = localAccount(db);
+    await local.claim(neo, 1, undoable);
+    return { db, local };
+  }
+
+  test("with nothing sent and nothing received, the data is nobody's again", async () => {
+    const { db, local } = await claimed();
+    expect(await local.undoClaim()).toBe(true);
+    expect(await local.owner()).toBeNull();
+    expect((await local.counts()).tasks).toBe(1);
+    await local.claim({ id: "u2", username: "ana" }, null);
+    expect((await local.owner())?.userId).toBe("u2");
+    expect(db.writes.map((w) => w.sql).filter((sql) => sql.includes("tasks"))).toHaveLength(1);
+  });
+
+  test("not once an upload may have left, nor by claiming again afterwards", async () => {
+    const { local } = await claimed();
+    await local.claimIsFinal();
+    expect(await local.undoClaim()).toBe(false);
+    await local.claim(neo, null, true);
+    expect(await local.undoClaim()).toBe(false);
+    expect(await local.owner()).toMatchObject({ userId: "u1", firstUploadTotal: 1, undoable: false });
+  });
+
+  test.each(["ps_oplog", "ps_sync_state"])("not once something of the account is here (%s)", async (table) => {
+    const { db, local } = await claimed();
+    await db.execute(`INSERT INTO ${table} VALUES (1)`);
+    expect(await local.undoClaim()).toBe(false);
+    expect(await local.owner()).toMatchObject({ userId: "u1" });
+  });
+
+  test("not where it was never promised (the desktop), nor with nobody's data", async () => {
+    const { local } = await claimed(false);
+    expect(await local.undoClaim()).toBe(false);
+    const db = testDb();
+    await db.execute("CREATE TABLE ps_oplog (op_id INTEGER)");
+    await db.execute("CREATE TABLE ps_sync_state (priority INTEGER)");
+    expect(await localAccount(db).undoClaim()).toBe(false);
   });
 });
 

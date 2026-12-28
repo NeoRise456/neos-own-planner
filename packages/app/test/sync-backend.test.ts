@@ -39,6 +39,7 @@ let store: ReturnType<typeof memoryStore>;
 let backend: SyncBackend;
 let told: SyncReport[];
 let expired: number;
+let starts: number;
 let logged: ReturnType<typeof vi.spyOn>;
 
 function newBackend(options: Partial<Parameters<typeof createSyncBackend>[0]> = {}) {
@@ -49,9 +50,11 @@ async function open() {
   backend = newBackend();
   told = [];
   expired = 0;
-  await backend.follow(db, { report: (r) => void told.push(r), expired: () => void expired++ });
+  starts = 0;
+  await backend.follow(db, { report: (r) => void told.push(r), expired: () => void expired++, uploadStarts: () => void starts++ });
 }
-const signIn = (username = "neo", owner: string | null = null) => backend.signIn({ username, password: "right", owner });
+const signIn = (username = "neo", owner: string | null = null, stop = new AbortController().signal) =>
+  backend.signIn({ username, password: "right", owner, stop });
 const claim = (user = NEO) => localAccount(db).claim(user, null);
 const flush = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const token = () => [...server.sessions.keys()].at(-1)!;
@@ -135,6 +138,42 @@ describe("signing in", () => {
     expect(server.sessions.size).toBe(0);
     expect(store.kept.size).toBe(0);
     expect(await backend.openSession()).toBeNull();
+  });
+
+  test("cancelled: the session that still comes is ended, and another sign-in doesn't wait for it", async () => {
+    let answer!: () => void;
+    const late = new Promise<void>((r) => (answer = r));
+    let first = true;
+    backend = newBackend({
+      fetch: async (url, init) => {
+        const made = await server.fetch(url, init);
+        if (first) {
+          first = false;
+          await late;
+        }
+        return made;
+      },
+    });
+    const cancel = new AbortController();
+    const cancelled = signIn("neo", null, cancel.signal);
+    cancel.abort();
+    expect(await signIn("ana")).toMatchObject({ result: "ok" });
+    answer();
+    expect(await cancelled).toEqual({ result: "cancelled" });
+    expect([...server.sessions.values()]).toEqual(["u2"]);
+    expect(await newBackend().openSession()).toEqual({ id: "u2", username: "ana" });
+  });
+
+  test("cancelled while the session was being kept: it isn't", async () => {
+    const cancel = new AbortController();
+    const set = store.set;
+    store.set = async (key, value) => {
+      cancel.abort();
+      await set(key, value);
+    };
+    expect(await signIn("neo", null, cancel.signal)).toEqual({ result: "cancelled" });
+    expect(store.kept.size).toBe(0);
+    expect(server.sessions.size).toBe(0);
   });
 
   test("a store that fails: the session is ended, not half kept", async () => {
@@ -251,6 +290,101 @@ describe("syncing", () => {
   });
 });
 
+describe("until something is sent, signing in can be undone (EDGE-CASES-MOBILE P64)", () => {
+  /** Signed in with a change waiting, while PowerSync can't connect. */
+  async function stuck() {
+    await db.write(task("t1"));
+    await signIn();
+    await localAccount(db).claim(NEO, 1, true);
+    db.serviceUp = false;
+    await backend.connect(db);
+    await flush();
+  }
+  const undoable = async () => (await localAccount(db).owner())?.undoable;
+
+  test("with no connection nothing leaves, however long it takes", async () => {
+    await stuck();
+    await flush(3 * 3_600_000);
+    expect(server.uploads()).toEqual([]);
+    expect(starts).toBe(0);
+    expect(await undoable()).toBe(true);
+    expect(told.at(-1)).toMatchObject({ connection: "offline", pending: 1 });
+    await Promise.all([backend.signOut(db), flush(60_000)]);
+  });
+
+  test("connected, it's written down before the request leaves", async () => {
+    await stuck();
+    let before: boolean | undefined;
+    server.next.upload = ["cut"];
+    const send = server.fetch;
+    server.fetch = async (url, init) => {
+      if (url.endsWith("/upload")) before ??= await undoable();
+      return send(url, init);
+    };
+    db.serviceUp = true;
+    backend.wake(STALE_AFTER_MS);
+    await flush();
+    // It may have been applied, with the answer lost.
+    expect(server.uploads()).toEqual([1]);
+    expect(await undoable()).toBe(false);
+    expect(starts).toBe(1);
+    await flush(30_000);
+    expect(server.received).toEqual(["tasks/t1"]);
+    expect(starts).toBe(1);
+  });
+
+  test.each([
+    ["signing out", () => backend.signOut(db)],
+    ["the session's end", async () => (server.sessions.clear(), backend.wake(STALE_AFTER_MS))],
+  ])("%s ends the wait, with nothing sent", async (_, happens) => {
+    await stuck();
+    await Promise.all([happens(), flush(60_000)]);
+    expect(db.running()).toBe(false);
+    let stopped = false;
+    void db.disconnect().then(() => (stopped = true));
+    await flush();
+    expect(stopped).toBe(true);
+    db.serviceUp = true;
+    await flush(60_000);
+    expect(server.uploads()).toEqual([]);
+    expect(await undoable()).toBe(true);
+    expect(await db.waiting()).toEqual(["tasks/t1"]);
+  });
+
+  test("a new connection takes over the wait, and sends once", async () => {
+    await stuck();
+    backend.wake(STALE_AFTER_MS);
+    await flush();
+    db.serviceUp = true;
+    backend.wake(STALE_AFTER_MS);
+    await flush(30_000);
+    expect(server.uploads()).toEqual([1]);
+    expect(await db.waiting()).toEqual([]);
+  });
+
+  test("stopped while waiting, an upload fails: PowerSync must not take it as sent", async () => {
+    await stuck();
+    let connector!: Parameters<Engine["connect"]>[0];
+    db.connect = async (c) => void (connector = c);
+    backend.wake(STALE_AFTER_MS);
+    await flush();
+    const upload = connector.uploadData().then(() => "sent", (e: Error) => e.message);
+    await flush();
+    await Promise.all([backend.signOut(db), flush(60_000)]);
+    expect(await upload).toBe("Syncing was stopped.");
+  });
+
+  test("the owner is asked after the wait, not before", async () => {
+    await stuck();
+    await db.execute("UPDATE account_owner SET user_id = 'u2'");
+    db.serviceUp = true;
+    await flush(60_000);
+    expect(server.uploads()).toEqual([]);
+    expect(await undoable()).toBe(true);
+    await Promise.all([backend.signOut(db), flush(60_000)]);
+  });
+});
+
 describe("the session's end", () => {
   test.each([
     ["asking for the sync token", async () => db.breakOff()],
@@ -310,7 +444,7 @@ describe("the session's end", () => {
         return new Response("{}", { status: 401 });
       },
     });
-    await backend.follow(db, { report: () => {}, expired: () => void expired++ });
+    await backend.follow(db, { report: () => {}, expired: () => void expired++, uploadStarts: () => {} });
     await backend.openSession();
     db.connect = async (connector) => void (await connector.fetchCredentials().catch(() => {}));
     await backend.connect(db);
@@ -470,6 +604,30 @@ describe("with the account's steps", () => {
     await flush();
     expect(server.received).toEqual(["tasks/t1", "tasks/t2"]);
     expect(state).toMatchObject({ status: "signed-in", sync: { firstUpload: null, pending: 0, caughtUp: true, firstDownload: "done" } });
+  });
+
+  test("not now, with no connection: the device as it was, and nothing on the server", async () => {
+    await db.write(task("t1"), task("t2"));
+    const app = await openApp();
+    await app.signIn("neo", "right");
+    db.serviceUp = false;
+    await app.confirmUpload(true);
+    await flush(20_000);
+    expect(state).toMatchObject({ status: "signed-in", sync: { connection: "offline", canUndo: true, firstUpload: { total: 2 } } });
+    await Promise.all([app.undoSignIn(), flush(60_000)]);
+    expect(state).toEqual({ status: "guest" });
+    expect(server.sessions.size).toBe(0);
+    expect(server.received).toEqual([]);
+    expect(await localAccount(db).owner()).toBeNull();
+    expect(await db.waiting()).toEqual(["tasks/t1", "tasks/t2"]);
+
+    // With a connection, the same data goes to another account.
+    db.serviceUp = true;
+    await app.signIn("ana", "right");
+    await app.confirmUpload(true);
+    await flush();
+    expect(state).toMatchObject({ status: "signed-in", sync: { canUndo: false, firstDownload: "done", caughtUp: true } });
+    expect(server.received).toEqual(["tasks/t1", "tasks/t2"]);
   });
 
   test("a sign-out closed halfway finishes on opening, with no server too (C12)", async () => {

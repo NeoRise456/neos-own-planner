@@ -35,6 +35,8 @@ export type SignInAnswer =
   | { result: "ok"; user: AccountUser }
   /** "other-account": right password, but `owner` is someone else. No session was kept. */
   | { result: "wrong-credentials" | "unreachable" | "other-account" }
+  /** `stop` was aborted before the answer. No session was kept. */
+  | { result: "cancelled" }
   | { result: "rate-limited"; retryAfterSeconds: number }
   | { result: "unknown"; message: string };
 
@@ -42,9 +44,17 @@ export interface AccountListener {
   report(status: SyncReport): void;
   /** The server ended the session (401 / 409). By now it's forgotten and syncing is stopping. */
   expired(): void;
+  /** Something is about to be sent for the first time: signing in can't be undone any more. */
+  uploadStarts(): void;
 }
 
 export interface AccountBackend<D extends AccountDb = AccountDb> {
+  /**
+   * It sends nothing before being connected, and before the first request that does it calls
+   * `localAccount(db).claimIsFinal()` and the listener's `uploadStarts`. Only then can signing in be undone.
+   */
+  readonly marksFirstUpload?: boolean;
+
   /** Reports the status now and at every change, connected or not. Called once, first of all. */
   follow(db: D, listener: AccountListener): Promise<void>;
 
@@ -53,9 +63,11 @@ export interface AccountBackend<D extends AccountDb = AccountDb> {
 
   /**
    * Signs in and keeps the session. With an `owner` (a user id: whose data this is), any other
-   * user is refused and their new session ended on the server.
+   * user is refused and their new session ended on the server. Aborting `stop` doesn't cut the
+   * request, so that a session the server had already made is ended when it comes; until then it
+   * keeps nobody waiting, not even another sign-in.
    */
-  signIn(request: { username: string; password: string; owner: string | null }): Promise<SignInAnswer>;
+  signIn(request: { username: string; password: string; owner: string | null; stop: AbortSignal }): Promise<SignInAnswer>;
 
   /**
    * Starts syncing. Must refuse unless the data's owner (`localAccount(db).owner()`) is the

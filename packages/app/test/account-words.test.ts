@@ -24,6 +24,7 @@ const sync = (over: Partial<SyncState> = {}): SyncState => ({
   firstDownload: "done",
   firstUpload: null,
   pending: 0,
+  canUndo: false,
   lastSyncedAt: "2026-12-27T19:02:00Z",
   rejected: [],
   ...over,
