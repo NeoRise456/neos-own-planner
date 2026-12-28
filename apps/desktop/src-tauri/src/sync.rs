@@ -36,6 +36,9 @@ const MAX_CHANGES: usize = 500;
 /// The server takes 10 MB; a change bigger than this just travels alone.
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 
+/// `TASK_STATE_COLUMNS` (packages/data): the server settles them as one block.
+const TASK_STATE: [&str; 4] = ["done_at", "logged_at", "cancelled_at", "state_at"];
+
 /// The sync token lasts 10 minutes: PowerSync closes the connection and opens another in a few
 /// milliseconds. That isn't being offline, and must not lock a routine someone is editing.
 const REOPENS_WITHIN: Duration = Duration::from_secs(2);
@@ -146,6 +149,7 @@ impl Connector {
             }
         }
         let Some(last) = last else { return Ok(()) };
+        whole_states(&self.db, &mut changes).await?;
 
         let mut refused = Vec::new();
         for (from, to) in split(&changes.iter().map(size).collect::<Vec<_>>()) {
@@ -261,6 +265,37 @@ struct Answer {
 struct ChangeResult {
     status: String,
     message: Option<String>,
+}
+
+/// A task's state travels whole, because the server settles it as one block (TASK.md "On two
+/// devices"). The queue leaves out what didn't change: an untick within the same minute would go
+/// without its `state_at` and lose, and a tick wouldn't say that the task isn't cancelled.
+///
+/// What's missing comes from the row as it is now: PowerSync applies no download while changes
+/// wait, so it's the latest action on this PC. An earlier change then already carries the final
+/// state, which the later ones repeat. It works for whatever was queued before, months ago too.
+async fn whole_states(db: &PowerSyncDatabase, changes: &mut [CrudEntry]) -> Result<(), PowerSyncError> {
+    let reader = db.reader().await?;
+    let mut now = reader.prepare("SELECT done_at, logged_at, cancelled_at, state_at FROM tasks WHERE id = ?1")?;
+    for entry in changes.iter_mut().filter(|e| e.table == "tasks") {
+        let Some(data) = entry.data.as_mut() else { continue };
+        if !TASK_STATE.iter().any(|column| data.contains_key(*column)) {
+            continue;
+        }
+        let mut rows = now.query([&entry.id])?;
+        if let Some(row) = rows.next()? {
+            for (i, column) in TASK_STATE.iter().enumerate() {
+                let value: Option<String> = row.get(i)?;
+                data.insert((*column).into(), value.map_or(Value::Null, Value::String));
+            }
+        } else if matches!(entry.update_type, UpdateType::Put) {
+            // Deleted since. A new row only leaves out what's empty.
+            for column in TASK_STATE {
+                data.entry(column).or_insert(Value::Null);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn change(entry: &CrudEntry) -> Value {
@@ -568,6 +603,105 @@ mod tests {
         assert!(!t.read(up(Some(20)), 0).reopening_after(Some(&in_step)));
         assert!(!t.read(Seen { failed: true, ..down }, 0).reopening_after(Some(&in_step)));
         assert!(!Tracker::default().read(DOWN, 0).reopening_after(None));
+    }
+
+    /// PowerSync's own database, with an invented file and nobody signed in.
+    fn database(file: &std::path::Path) -> PowerSyncDatabase {
+        use powersync::env::PowerSyncEnvironment;
+        use powersync::schema::{Column, Schema, Table};
+        PowerSyncEnvironment::powersync_auto_extension().unwrap();
+        let columns = ["title", "done_at", "logged_at", "cancelled_at", "state_at"].map(Column::text);
+        let mut schema = Schema::default();
+        schema.tables.push(Table::create("tasks", columns.into(), |_| {}));
+        let pool = powersync::ConnectionPool::open(file).unwrap();
+        PowerSyncDatabase::new(
+            PowerSyncEnvironment::custom(reqwest::Client::new(), pool, PowerSyncEnvironment::tokio_timer()),
+            schema,
+        )
+    }
+
+    async fn queued(db: &PowerSyncDatabase) -> Vec<CrudEntry> {
+        let mut transactions = pin!(db.crud_transactions());
+        let mut changes = Vec::new();
+        while let Some(mut transaction) = transactions.try_next().await.unwrap() {
+            changes.append(&mut transaction.crud);
+        }
+        changes
+    }
+
+    fn sent(changes: &[CrudEntry], id: &str) -> Vec<Value> {
+        changes.iter().filter(|c| c.id == id).map(|c| json!([c.update_type, c.data])).collect()
+    }
+
+    #[test]
+    fn a_task_state_goes_whole_also_from_an_old_queue() {
+        let folder = std::env::temp_dir().join(format!("planner-sync-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("invented.db");
+        tauri::async_runtime::block_on(async {
+            {
+                let db = database(&file);
+                let writer = db.writer().await.unwrap();
+                writer
+                    .execute_batch(
+                        "INSERT INTO tasks (id, title) VALUES ('minute', 'Gym'), ('cancelled', 'Essay'), ('gone', 'Old');
+                         UPDATE tasks SET done_at = '10:00', logged_at = '10:00', state_at = '10:00' WHERE id = 'minute';
+                         UPDATE tasks SET done_at = NULL, logged_at = NULL, state_at = '10:00' WHERE id = 'minute';
+                         UPDATE tasks SET title = 'Gym, legs' WHERE id = 'minute';
+                         UPDATE tasks SET cancelled_at = '09:00', state_at = '09:00' WHERE id = 'cancelled';
+                         UPDATE tasks SET cancelled_at = NULL, state_at = '09:30' WHERE id = 'cancelled';
+                         UPDATE tasks SET done_at = '11:00', logged_at = '11:00', state_at = '11:00' WHERE id = 'cancelled';
+                         UPDATE tasks SET done_at = '08:00', logged_at = '08:00', state_at = '08:00' WHERE id = 'gone';
+                         DELETE FROM tasks WHERE id = 'gone';
+                         INSERT INTO tasks (id, title, done_at, logged_at, state_at) VALUES ('new', 'Run', '12:00', '12:00', '12:00');",
+                    )
+                    .unwrap();
+            }
+
+            // Weeks later: the app opens the same file, and only now is there an account.
+            let db = database(&file);
+            let mut changes = queued(&db).await;
+            assert_eq!(changes.len(), 12, "every change ever made without an account is still waiting");
+            // What PowerSync kept: the untick says neither when nor that it isn't cancelled.
+            assert_eq!(sent(&changes, "minute")[2], json!(["PATCH", { "done_at": null, "logged_at": null }]));
+            assert_eq!(
+                sent(&changes, "cancelled")[3],
+                json!(["PATCH", { "done_at": "11:00", "logged_at": "11:00", "state_at": "11:00" }])
+            );
+
+            whole_states(&db, &mut changes).await.unwrap();
+            let open = json!({ "done_at": null, "logged_at": null, "cancelled_at": null, "state_at": "10:00" });
+            let done = json!({ "done_at": "11:00", "logged_at": "11:00", "cancelled_at": null, "state_at": "11:00" });
+            assert_eq!(
+                sent(&changes, "minute"),
+                [
+                    json!(["PUT", { "title": "Gym" }]),
+                    json!(["PATCH", open]),
+                    json!(["PATCH", open]),
+                    json!(["PATCH", { "title": "Gym, legs" }]),
+                ]
+            );
+            assert_eq!(
+                sent(&changes, "cancelled"),
+                [json!(["PUT", { "title": "Essay" }]), json!(["PATCH", done]), json!(["PATCH", done]), json!(["PATCH", done])]
+            );
+            assert_eq!(
+                sent(&changes, "gone")[1..],
+                [json!(["PATCH", { "done_at": "08:00", "logged_at": "08:00", "state_at": "08:00" }]), json!(["DELETE", null])]
+            );
+            assert_eq!(
+                sent(&changes, "new"),
+                [json!(["PUT", { "title": "Run", "done_at": "12:00", "logged_at": "12:00", "cancelled_at": null, "state_at": "12:00" }])]
+            );
+        });
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_state_columns_are_the_ones_in_packages_data() {
+        let rows = include_str!("../../../../packages/data/src/rows.ts");
+        let list = TASK_STATE.map(|column| format!("\"{column}\"")).join(", ");
+        assert!(rows.contains(&format!("TASK_STATE_COLUMNS = [{list}] as const")));
     }
 
     #[test]
