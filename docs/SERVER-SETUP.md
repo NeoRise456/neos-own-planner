@@ -358,6 +358,7 @@ system:
    Redeploy. Give Traefik about 10 seconds to get the certificate ✅.
 6. **Your account.** Dokploy → **Containers** → `planner-api`'s menu → **Terminal**:
    ```sh
+   cd /repo/apps/server   # Dokploy's terminal opens at /, where `tsx` isn't found
    node --import tsx scripts/create-user.ts --username neo --email <your email>
    ```
    It asks for the password at a hidden prompt (6–128 characters) ✅ (`apps/server/README.md`).

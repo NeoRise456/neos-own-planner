@@ -123,7 +123,8 @@ The password is asked at a hidden prompt, or read from stdin when piped. Never p
 (`" Neo "` signs in as `neo`), then: 3–30 characters, only `a–z`, `0–9`, `.` and `-`, starting
 and ending with a letter or digit, never two `.`/`-` in a row. Same rules at sign-in and when an
 account is made; a few names are reserved (`admin`, `root`, `api`, …). Passwords: 6–128 characters.
-In production, run the same scripts in the server container (Dokploy → Terminal):
+In production, run the same scripts in the server container (Dokploy → Terminal), after
+`cd /repo/apps/server` (the terminal opens at `/`):
 `node --import tsx scripts/create-user.ts --username … --email …`.
 
 ## Settings
