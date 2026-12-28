@@ -57,6 +57,28 @@ split when too large, refused changes written down before the queue forgets them
 every download and upload, 401 / 409 end the session. The session is kept with `expo-secure-store`, one per
 database file and server.
 
+## How the app is built (`apps/mobile/src`)
+
+- **Routes** (`app/`, expo-router): one file per screen; `_layout.tsx` says which are sheets (`SHEET`), which come
+  up over the current one (`FORM`) and which are plain. Go somewhere only through `nav` (`lib/nav.ts`). A task is
+  opened with its **id and day** and read with `useRouteTask()` (`task/use-task.ts`), because a routine task nobody
+  touched isn't stored.
+- **`<Sheet>`** (`ui/sheet.tsx`) is a whole route. Inside it, close with `useSheetClose()`, never `goBack()`:
+  it animates out and then runs what you give it (going to another screen, for example).
+- **`act()` / `actOk()`** (`lib/act.ts`) run every write; `showMessage(text, action?)` (`ui/snackbar.tsx`) says it.
+  What can be done to a task is in `task/use-task-actions.ts`.
+- **Look:** `theme/index.ts` holds the values of `tokens.css` as `color`, `radius`, `font`, `text` and `TOUCH`. Plain
+  `StyleSheet`; don't invent colors, radii or fonts. Weights are families (`font.*`), never `fontWeight`. The
+  small pieces are in `ui/`: `Button`, `RoundButton`, `Check`, `Label`, `SectionHeader`, `Progress`, `ToneMark`,
+  `EmptyState`, `Loader`, `MonthCalendar`, the icons.
+- **Touch:** at least 48 (`TOUCH`), or a `hitSlop` that reaches it. There is no hover: what the desktop shows on hover
+  is a button here. Every control has a role and a label.
+- **Keyboard:** `KeyboardAvoidingView` "padding" replaces its own bottom padding, so the safe-area padding goes on a
+  view inside it (`app/index.tsx`).
+- Business rules stay in `core`, labels and hooks in `@planner/app`: a screen here only draws them.
+- Never import `@planner/data/powersync-schema`: it brings the desktop's PowerSync version.
+- Metro must be restarted after `pnpm install`.
+
 ## Versions (checked in Context7 and npm, 2026-12-27)
 
 | Package | Version | Note |
@@ -158,7 +180,8 @@ Branches merge into **`phase-8-mobile`**, never straight into `main`. Nothing is
 | 3 | Everything together: 8.4 checks, 8.5, 8.6 | |
 
 - Only the lead adds packages to `apps/mobile` and builds the app. Screen changes load through Metro.
-- The phone and the emulator are shared: one thread at a time on each.
+- The phone and the emulator are shared, one thread at a time on each: `mkdir C:\dev\lock-emulator` (or
+  `lock-phone`) takes it, and only whoever made the folder removes it. If it exists, someone else has it.
 
 ## Risks and edge cases
 
