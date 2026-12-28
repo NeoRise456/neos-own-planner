@@ -10,12 +10,12 @@ import { type Ref, useImperativeHandle } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { AndroidHaptics, performAndroidHapticsAsync } from "expo-haptics";
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
-import Animated, { cancelAnimation, Easing, type SharedValue, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, type EasingFunction, type SharedValue, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { color, text } from "@/theme";
 
-export const WHEEL_ROW = 44;
+export const WHEEL_ROW = 40;
 /** Rows on each side of the middle one. */
 const AROUND = 2;
 export const WHEEL_HEIGHT = (AROUND * 2 + 1) * WHEEL_ROW;
@@ -31,10 +31,12 @@ export interface WheelHandle {
   roll: (n: number) => void;
 }
 
-export function Wheel({ ref, count, value, label, onTurn }: { ref: Ref<WheelHandle>; count: number; /** Where it starts; later on, only what's read aloud. */ value: number; label: string; /** Each number that passes the middle. */ onTurn: (n: number) => void }) {
+export function Wheel({ ref, count, value, label, onTurn, onMoving }: { ref: Ref<WheelHandle>; count: number; /** Where it starts; later on, only what's read aloud. */ value: number; label: string; /** Each number that passes the middle. */ onTurn: (n: number) => void; /** It was set turning by hand, or stopped on a number (already reported). */ onMoving: (moving: boolean) => void }) {
   const at = useSharedValue(value * WHEEL_ROW);
   /** Turned by hand: only then its numbers are reported. */
   const byHand = useSharedValue(false);
+  /** Rolling by itself after the hand left it. */
+  const gliding = useSharedValue(false);
   /** It was turning when it was touched: that touch only stops it. */
   const caught = useSharedValue(false);
 
@@ -43,10 +45,34 @@ export function Wheel({ ref, count, value, label, onTurn }: { ref: Ref<WheelHand
     onTurn(n);
   }
 
+  function stopped(n: number) {
+    onTurn(n);
+    onMoving(false);
+  }
+
+  function stop() {
+    "worklet";
+    gliding.value = false;
+    const row = Math.round(at.value / WHEEL_ROW);
+    at.value = row * WHEEL_ROW;
+    scheduleOnRN(stopped, ((row % count) + count) % count);
+  }
+
+  /** To a number, and says when it gets there; one touched or rolled away on its way never does. */
+  function glide(to: number, config: { duration: number; easing: EasingFunction }) {
+    "worklet";
+    const mine = byHand.value;
+    gliding.value = mine;
+    if (mine) scheduleOnRN(onMoving, true);
+    at.value = withTiming(to, config, (finished) => {
+      if (finished && mine) stop();
+    });
+  }
+
   /** Rolls `rows` from the number nearest the middle. */
   function rollBy(rows: number) {
     "worklet";
-    at.value = withTiming((Math.round(at.value / WHEEL_ROW) + rows) * WHEEL_ROW, { duration: 220, easing: Easing.out(Easing.cubic) });
+    glide((Math.round(at.value / WHEEL_ROW) + rows) * WHEEL_ROW, { duration: 220, easing: Easing.out(Easing.cubic) });
   }
 
   function rollTo(n: number) {
@@ -72,6 +98,11 @@ export function Wheel({ ref, count, value, label, onTurn }: { ref: Ref<WheelHand
       caught.value = Math.abs(at.value - Math.round(at.value / WHEEL_ROW) * WHEEL_ROW) > 1;
       cancelAnimation(at);
       byHand.value = true;
+      // Touched as it arrived: it has stopped. Otherwise letting go rolls it onto a number.
+      if (gliding.value && !caught.value) stop();
+    },
+    onActivate: () => {
+      scheduleOnRN(onMoving, true);
     },
     onUpdate: (e) => {
       at.value -= e.changeY;
@@ -82,10 +113,10 @@ export function Wheel({ ref, count, value, label, onTurn }: { ref: Ref<WheelHand
     },
     onDeactivate: (e) => {
       const speed = Math.max(-MAX_SPEED, Math.min(MAX_SPEED, -e.velocityY));
-      const stop = Math.round((at.value + speed * COAST) / WHEEL_ROW) * WHEEL_ROW;
+      const to = Math.round((at.value + speed * COAST) / WHEEL_ROW) * WHEEL_ROW;
       // The curve starts at the finger's speed (4 × distance / time) and ends exactly on a number.
-      const time = speed === 0 ? 0 : ((stop - at.value) / speed) * 4000;
-      at.value = withTiming(stop, { duration: Math.max(180, Math.min(1000, time)), easing: Easing.out(Easing.poly(4)) });
+      const time = speed === 0 ? 0 : ((to - at.value) / speed) * 4000;
+      glide(to, { duration: Math.max(180, Math.min(1000, time)), easing: Easing.out(Easing.poly(4)) });
     },
   });
   const tap = useTapGesture({

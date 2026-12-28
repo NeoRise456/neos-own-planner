@@ -94,6 +94,12 @@ export function doneLabel(doneAt: Moment, day: LocalDate): string {
   return date === day ? `done ${time}` : `done ${dayShort(date)} ${time}`;
 }
 
+/** "Fri 6 Nov 23:59": when it was done or ticked, and the choices of a late tick. */
+export function momentLabel(moment: Moment): string {
+  const { date, time } = splitDateTime(momentLocal(moment));
+  return `${dayShort(date)} ${time}`;
+}
+
 /** "Missed · 09:00" (today) or "Missed · Fri 6 Nov". */
 export function missedLabel(task: Task, clock: Clock): string {
   const out = runsOutAt(task);

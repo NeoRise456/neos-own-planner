@@ -129,4 +129,9 @@ export const LOCAL_TABLES = {
     /** UTC ISO instant. */
     refused_at: "text",
   },
+  /** What was being written when the app closed (`drafts.ts`), one row per place it's written in. */
+  drafts: {
+    /** JSON; what's in it is the screen's. */
+    content: "text",
+  },
 } as const satisfies Record<string, Record<string, ColumnType>>;

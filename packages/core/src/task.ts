@@ -245,9 +245,29 @@ function withoutUndefined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 }
 
+/** The longest title, in characters: what a reminder carries whole. */
+export const MAX_TITLE = 200;
+
+/**
+ * A title that's too long (a whole message pasted) keeps its beginning, up to the last whole
+ * word that fits; the rest goes to the top of the notes, so nothing is lost.
+ */
+function fitTitle<T extends Partial<TaskFields>>(fields: T, notes: string | undefined): T {
+  const title = fields.title ?? "";
+  // By code point: an emoji is never cut in two.
+  const letters = [...title];
+  if (letters.length <= MAX_TITLE) return fields;
+  const head = letters.slice(0, MAX_TITLE + 1).join("");
+  const space = head.search(/\s\S*$/);
+  const kept = space > head.length / 2 ? head.slice(0, space) : letters.slice(0, MAX_TITLE).join("");
+  const rest = title.slice(kept.length).trim();
+  return { ...fields, title: kept.trim(), notes: notes ? `${rest}\n\n${notes}` : rest };
+}
+
 /** A new one-off task (quick-add or the task form). */
 export function createTask(id: string, fields: TaskFields): Result<Task> {
-  const f = normalizeFields(fields);
+  const clean = normalizeFields(fields);
+  const f = fitTitle(clean, clean.notes);
   const task = withoutUndefined<Task>({ ...f, id, tags: f.tags ?? [] });
   return fromCheck(task, validateTask(task));
 }
@@ -257,7 +277,9 @@ export function createTask(id: string, fields: TaskFields): Result<Task> {
  * set to `undefined` is cleared. Works the same for one-offs and routine copies.
  */
 export function editTask(task: Task, changes: Partial<TaskFields>): Result<Task> {
-  const c = normalizeFields(changes);
+  const clean = normalizeFields(changes);
+  // A title that was already too long stays as it is until it's changed.
+  const c = clean.title === task.title ? clean : fitTitle(clean, "notes" in clean ? clean.notes : task.notes);
   const next = withoutUndefined<Task>({ ...task, ...c, tags: c.tags ?? task.tags });
   // A new date or time is a new chance: a task you had let go follows you again if it's missed.
   if (WHEN.some((k) => k in c && c[k] !== task[k])) delete next.letGoAt;

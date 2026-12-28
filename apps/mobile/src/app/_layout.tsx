@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
-import { StyleSheet } from "react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { DataProvider, type DataContextValue } from "@planner/data/react";
-import { Stack } from "expo-router";
+import { Stack, useIsFocused } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AccountLayer } from "@/account/layer";
 import { openData } from "@/data/db";
+import { ContinueDraft } from "@/task/continue-draft";
 import { color } from "@/theme";
 import { OverlayHost } from "@/ui/overlay";
 import { Snackbar } from "@/ui/snackbar";
@@ -20,6 +21,16 @@ export const unstable_settings = { anchor: "index" };
 const SHEET = { presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } } as const;
 /** A full screen that comes up over the current one. */
 const FORM = { animation: "slide_from_bottom" } as const;
+
+/** A screen reader doesn't read what a sheet or a form covers. */
+function Covered({ children }: { children: ReactNode }) {
+  const onTop = useIsFocused();
+  return (
+    <View style={styles.screen} importantForAccessibility={onTop ? "auto" : "no-hide-descendants"}>
+      {children}
+    </View>
+  );
+}
 
 /** The splash stays until the database is open, so no screen draws without data. */
 export default function RootLayout() {
@@ -39,7 +50,7 @@ export default function RootLayout() {
       <DataProvider value={data}>
         <StatusBar style="light" />
         <AccountLayer>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
+          <Stack screenLayout={({ children }) => <Covered>{children}</Covered>} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="go-to-day" options={SHEET} />
             <Stack.Screen name="task" options={SHEET} />
@@ -50,6 +61,7 @@ export default function RootLayout() {
             <Stack.Screen name="sign-in" options={FORM} />
             <Stack.Screen name="time-zone" options={FORM} />
           </Stack>
+          <ContinueDraft />
           <OverlayHost />
         </AccountLayer>
         <Snackbar />
@@ -58,4 +70,4 @@ export default function RootLayout() {
   );
 }
 
-const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: color.bg } });
+const styles = StyleSheet.create({ screen: { flex: 1 }, root: { flex: 1, backgroundColor: color.bg } });

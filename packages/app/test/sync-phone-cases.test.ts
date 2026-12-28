@@ -141,10 +141,10 @@ describe("P66: a Wi-Fi that wants its page accepted first", () => {
     // `redirect: "error"`: fetch fails instead of following it with the password.
     ["a redirect", async () => Promise.reject(new TypeError("redirected"))],
   ];
-  test.each(portals)("%s: signing in isn't a wrong password nor a session", async (name, portal) => {
+  test.each(portals)("%s: signing in isn't a wrong password nor a session", async (_, portal) => {
     network = portal;
     const answer = await account.signIn("neo", PASSWORD);
-    expect(answer).toMatchObject({ ok: false, reason: name.startsWith("511") ? "unknown" : "unreachable" });
+    expect(answer).toMatchObject({ ok: false, reason: "unreachable" });
     expect(app.state).toEqual({ status: "guest" });
     expect(store.kept.size).toBe(0);
   });
