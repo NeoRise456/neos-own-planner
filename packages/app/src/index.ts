@@ -18,6 +18,7 @@ export * from "./open";
 export * from "./plan-lock";
 export * from "./protocol-choices";
 export * from "./reminder-draft";
+export * from "./reminder-notice";
 export * from "./reminder-view";
 export * from "./routine-view";
 export * from "./settings";
