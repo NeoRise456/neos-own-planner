@@ -5,6 +5,8 @@ import type { ExpoConfig } from "expo/config";
  * "NeoPlanner" when APP_VARIANT=production. Separate id, data and session.
  */
 const production = process.env.APP_VARIANT === "production";
+/** The logo; for the development app, black on white, so nobody writes real tasks in the wrong one. */
+const icon = (name: string) => `./assets/icon/${name}${production ? "" : "-dev"}.png`;
 
 const config: ExpoConfig = {
   name: production ? "NeoPlanner" : "NeoPlanner Dev",
@@ -15,7 +17,7 @@ const config: ExpoConfig = {
   orientation: "portrait",
   userInterfaceStyle: "dark",
   backgroundColor: "#000000",
-  icon: "./assets/icon/icon.png",
+  icon: icon("icon"),
   android: {
     package: production ? "com.neo.planner" : "com.neo.planner.dev",
     // A restored copy would bring back an old database (EDGE-CASES.md C7–C9).
@@ -33,9 +35,9 @@ const config: ExpoConfig = {
         ]
       : [],
     adaptiveIcon: {
-      backgroundColor: "#000000",
-      foregroundImage: "./assets/icon/foreground.png",
-      monochromeImage: "./assets/icon/foreground.png",
+      backgroundColor: production ? "#000000" : "#FFFFFF",
+      foregroundImage: icon("foreground"),
+      monochromeImage: icon("foreground"),
     },
   },
   plugins: [

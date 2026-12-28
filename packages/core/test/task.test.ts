@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type Clock,
+  MAX_TITLE,
   type Task,
   blockOf,
   cancelTask,
@@ -208,6 +209,35 @@ describe("creating & editing", () => {
     const r = editTask(examples.dentist, { duration: undefined, notes: "Bring the card" });
     expect(r.ok && r.value.duration).toBeUndefined();
     expect(r.ok && r.value.notes).toBe("Bring the card");
+  });
+});
+
+describe("a title that's too long", () => {
+  const long = "word ".repeat(60).trim(); // 299 characters
+  const made = (fields: Parameters<typeof createTask>[1]) => {
+    const r = createTask("t", fields);
+    if (!r.ok) throw new Error(r.errors[0].message);
+    return r.value;
+  };
+
+  it("keeps its beginning, up to a whole word; the rest tops the notes", () => {
+    const t = made({ title: long, notes: "Mine" });
+    expect(t.title).toBe("word ".repeat(40).trim());
+    expect(t.notes).toBe(`${"word ".repeat(20).trim()}\n\nMine`);
+    expect(made({ title: "x".repeat(MAX_TITLE) })).toEqual(task({ title: "x".repeat(MAX_TITLE) }));
+  });
+
+  it("with no spaces is cut at the limit, never in the middle of an emoji", () => {
+    expect(made({ title: "🏋".repeat(MAX_TITLE + 1) })).toMatchObject({ title: "🏋".repeat(MAX_TITLE), notes: "🏋" });
+  });
+
+  it("from before stays until it's changed", () => {
+    const old = task({ title: long, notes: "Mine" });
+    expect(editTask(old, { title: long, duration: 20 })).toMatchObject({ ok: true, value: { title: long, notes: "Mine" } });
+    expect(editTask(old, { duration: 20 })).toMatchObject({ value: { title: long } });
+    expect(editTask(old, { title: `${long}!` })).toMatchObject({ value: { title: "word ".repeat(40).trim(), notes: expect.stringMatching(/word!\n\nMine$/) } });
+    // Notes emptied in the same save aren't brought back.
+    expect(editTask(old, { title: `${long}!`, notes: "" })).toMatchObject({ value: { notes: expect.stringMatching(/word!$/) } });
   });
 });
 

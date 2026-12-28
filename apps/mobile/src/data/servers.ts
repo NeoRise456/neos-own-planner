@@ -8,7 +8,7 @@ import { ANDROID_DATABASE_PATH } from "@op-engineering/op-sqlite";
 
 const PRODUCTION_FOLDER = "/com.neo.planner/";
 
-const production = !__DEV__ && String(ANDROID_DATABASE_PATH).includes(PRODUCTION_FOLDER);
+export const production = !__DEV__ && String(ANDROID_DATABASE_PATH).includes(PRODUCTION_FOLDER);
 
 export const SERVERS = production
   ? { apiUrl: "https://api.planner.neomaticlabs.com", syncUrl: "https://sync.planner.neomaticlabs.com" }

@@ -34,15 +34,19 @@ function MoveForm({ task }: { task: Task }) {
   const [day, setDay] = useState(() => (onlyDue ? task.dueDate : task.startDate) ?? todayOf(currentClock()));
   const [time, setTime] = useState((onlyDue ? task.dueTime : task.startTime) ?? "");
 
+  /** Stays on once it's moved: a tap while the screen leaves doesn't move it again. */
+  const [saving, setSaving] = useState(false);
+
   async function move() {
+    setSaving(true);
     const moved = await act(repos.tasks.move(task, scheduleForMove(task, day, time || undefined)));
-    if (!moved) return;
+    if (!moved) return setSaving(false);
     goBack();
     showMessage(`Moved to ${dayShort(day)}${time ? ` ${time}` : ""}.`);
   }
 
   return (
-    <FormScreen title="Move task" onClose={goBack} actions={<Button grow label="Move" variant="primary" onPress={() => void move()} />}>
+    <FormScreen title="Move task" onClose={goBack} actions={<Button grow label="Move" variant="primary" disabled={saving} onPress={() => void move()} />}>
       <Text style={text.body}>{task.title}</Text>
       <DateField required label="Day" value={day} onChange={setDay} />
       <TimeField label="Time (optional)" value={time} onChange={setTime} />

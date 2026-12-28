@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { formatOffset, hasAccount, systemOffset, useAccount, useNow, useSettings, useStoredSettings } from "@planner/app";
+import { OFFSETS, formatOffset, hasAccount, systemOffset, useAccount, useNow, useSettings, useStoredSettings } from "@planner/app";
 import { useUi } from "@/stores/ui";
 import type { SettingsChanges } from "@planner/core";
 import { useData } from "@planner/data/react";
@@ -17,9 +17,6 @@ import { LeadSetting, RemindersNeedAccount } from "@/components/app/reminder-fie
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/settings")({ component: SettingsPage });
-
-/** UTC−12:00 … UTC+14:00 in 30-minute steps. */
-const OFFSETS = Array.from({ length: (14 + 12) * 2 + 1 }, (_, i) => -12 * 60 + i * 30);
 
 /** Saves a change to the account-wide settings (@planner/app); a refusal becomes a toast. */
 function useSaveSettings() {

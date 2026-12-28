@@ -20,7 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_powersync::PowerSyncExt;
 use tokio::time::Instant;
 
-use crate::account::{API_URL, Account, Session};
+use crate::account::{API_URL, Account, Answer, Session, ask};
 
 /// The PowerSync Service. Set when building: PLANNER_SYNC_URL (see `API_URL`).
 const SYNC_URL: &str = match option_env!("PLANNER_SYNC_URL") {
@@ -97,14 +97,9 @@ fn failed(why: impl Into<String>) -> PowerSyncError {
 impl BackendConnector for Connector {
     async fn fetch_credentials(&self) -> Result<PowerSyncCredentials, PowerSyncError> {
         let session = self.session().await?;
-        let response = self
-            .account()
-            .http
-            .get(format!("{API_URL}/api/auth/token"))
-            .bearer_auth(&session.token)
-            .send()
-            .await?;
-        if response.status() == StatusCode::UNAUTHORIZED {
+        let request = self.account().http.get(format!("{API_URL}/api/auth/token")).bearer_auth(&session.token);
+        let answer = ask(request).await.map_err(failed)?;
+        if answer.status == StatusCode::UNAUTHORIZED {
             return Err(self.expired(&session));
         }
 
@@ -112,7 +107,7 @@ impl BackendConnector for Connector {
         struct Body {
             token: String,
         }
-        let Body { token } = response.error_for_status()?.json().await?;
+        let Body { token } = read(answer)?;
         Ok(PowerSyncCredentials { endpoint: SYNC_URL.into(), token })
     }
 
@@ -189,15 +184,14 @@ impl Connector {
         // Halves still to send, the next one on top (only after a "too large").
         let mut left = vec![changes];
         while let Some(part) = left.pop() {
-            let response = self
+            let request = self
                 .account()
                 .http
                 .post(format!("{API_URL}/api/upload"))
                 .bearer_auth(&session.token)
-                .json(&json!({ "owner": session.user.id, "changes": part.iter().map(change).collect::<Vec<_>>() }))
-                .send()
-                .await?;
-            match response.status() {
+                .json(&json!({ "owner": session.user.id, "changes": part.iter().map(change).collect::<Vec<_>>() }));
+            let answer = ask(request).await.map_err(failed)?;
+            match answer.status {
                 // 409: the token is another user's. Neither will ever work: sign in again.
                 StatusCode::UNAUTHORIZED | StatusCode::CONFLICT => return Err(self.expired(session)),
                 StatusCode::PAYLOAD_TOO_LARGE if part.len() > 1 => {
@@ -207,7 +201,7 @@ impl Connector {
                 }
                 StatusCode::PAYLOAD_TOO_LARGE => refused.push((&part[0], "It's too big for the server.".into())),
                 _ => {
-                    let Answer { results } = response.error_for_status()?.json().await?;
+                    let Uploaded { results } = read(answer)?;
                     if results.len() != part.len() {
                         return Err(failed("The server didn't answer for every change."));
                     }
@@ -256,8 +250,17 @@ impl Connector {
     }
 }
 
+/// What a successful answer says.
+fn read<T: serde::de::DeserializeOwned>(answer: Answer) -> Result<T, PowerSyncError> {
+    if !answer.status.is_success() {
+        return Err(failed(format!("The server answered with an error ({}).", answer.status.as_u16())));
+    }
+    serde_json::from_value(answer.body.unwrap_or_default())
+        .map_err(|_| failed("The server's answer wasn't understood."))
+}
+
 #[derive(Deserialize)]
-struct Answer {
+struct Uploaded {
     results: Vec<ChangeResult>,
 }
 

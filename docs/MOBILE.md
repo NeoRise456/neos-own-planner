@@ -87,6 +87,11 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   with the desktop's (`tag-picker.ts` in `packages/app`).
 - **`act()` / `actOk()`** (`lib/act.ts`) run every write; `showMessage(text, action?)` (`ui/snackbar.tsx`) says it.
   What can be done to a task is in `task/use-task-actions.ts`.
+- **Account** (`account/`): `<AccountLayer>` (`layer.tsx`) wraps the screens, hands the database to `account.attach` and
+  covers whatever is open while a step needs an answer or can't be interrupted (first upload, first download, welcome,
+  signing out); the account's state says which. Back cancels the upload, opens the planner from the welcome, and in the
+  others leaves the app, which goes on. An ended session and refused changes cover nothing: a mark in Todo's header
+  (`alert.tsx`) and Settings. The texts are `@planner/app`'s (`account-words.ts`), shared with the desktop.
 - **Look:** `theme/index.ts` holds the values of `tokens.css` as `color`, `radius`, `font`, `text` and `TOUCH`. Plain
   `StyleSheet`; don't invent colors, radii or fonts. Weights are families (`font.*`), never `fontWeight`. The
   small pieces are in `ui/`: `Button`, `RoundButton`, `Check`, `Label`, `SectionHeader`, `Progress`, `ToneMark`,
@@ -95,7 +100,13 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   keyboard. Fields are `Input`, `DateField`, `TimeField` and `Select` (`ui/`), all with `label`, `help` and `error`.
 - **What a field opens** (a month, the time wheels, a list) goes in `<Picker>` (`ui/sheet.tsx`): the sheet's panel without a
   route, drawn by `<OverlayHost>` over every screen, so a field works the same in a form and in a sheet. Never Android's `Modal`.
-- **The time wheels** (`ui/wheel.tsx`) turn on the UI thread. The time changes only with Set; any other way out keeps it.
+- **The time wheels** (`ui/wheel.tsx`) turn on the UI thread. The time changes only with Set, which waits
+  for them to stop; any other way out keeps it.
+- **What's being written survives the app being closed:** `useDraftKeeper(id)` (`packages/app`) has `keep(value)`, called on
+  every change, and `drop()`, when it's saved or discarded; `repos.drafts.get(id)` reads it. It's a table of this phone only:
+  never uploaded, wiped on signing out. The task form keeps `KeptForm` (`task/kept-form.ts`) and `<ContinueDraft>` offers it
+  when Todo opens. A form keeps its `saving` on after it saved, so a tap while the screen leaves does nothing.
+- **A task deleted while its form is open** doesn't close it (`whenGone` of `<RouteTask>`): Save offers to add it as a new one.
 - **Touch:** at least 48 (`TOUCH`), or a `hitSlop` that reaches it. There is no hover: what the desktop shows on hover
   is a button here. Every control has a role and a label.
 - **Keyboard:** `KeyboardAvoidingView` "padding" replaces its own bottom padding, so the safe-area padding goes on a

@@ -5,6 +5,7 @@
  * Repositories are the only writers, and they ask @planner/core before every write.
  */
 import type { Db } from "./db";
+import { draftRepository } from "./drafts";
 import { protocolRepository } from "./protocols";
 import { routineRepository } from "./routines";
 import { settingsRepository } from "./settings";
@@ -13,6 +14,7 @@ import { type RepoDeps, taskRepository } from "./tasks";
 
 export { type DataOwner, type LocalAccount, type LocalCounts, type RefusedChange, localAccount } from "./account";
 export * from "./db";
+export type { DraftRepository } from "./drafts";
 export * from "./errors";
 export * from "./schema";
 export { TASK_STATE_COLUMNS, settingsFromRow, tagFromRow, taskFieldsFromColumns, taskFromRow } from "./rows";
@@ -29,6 +31,8 @@ export interface Repositories {
   routines: ReturnType<typeof routineRepository>;
   protocols: ReturnType<typeof protocolRepository>;
   settings: ReturnType<typeof settingsRepository>;
+  /** Only on this device. */
+  drafts: ReturnType<typeof draftRepository>;
 }
 
 export function createRepositories(db: Db, deps: Pick<RepoDeps, "clock"> & Partial<RepoDeps>): Repositories {
@@ -43,5 +47,6 @@ export function createRepositories(db: Db, deps: Pick<RepoDeps, "clock"> & Parti
     routines: routineRepository(db, full),
     protocols: protocolRepository(db, full),
     settings: settingsRepository(db, full),
+    drafts: draftRepository(db),
   };
 }

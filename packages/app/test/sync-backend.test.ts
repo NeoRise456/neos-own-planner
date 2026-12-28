@@ -106,6 +106,7 @@ describe("signing in", () => {
     expect(refusal(401, null)).toEqual({ result: "wrong-credentials" });
     expect(refusal(422, null)).toEqual({ result: "wrong-credentials" });
     expect(refusal(502, null)).toEqual({ result: "unreachable" });
+    expect(refusal(511, null)).toEqual({ result: "unreachable" });
     expect(refusal(500, null)).toEqual({ result: "unknown", message: "The server answered with an error (500)." });
   });
 
