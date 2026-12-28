@@ -11,6 +11,7 @@ import * as Notifications from "expo-notifications";
 import { AppState } from "react-native";
 import { create } from "zustand";
 import { phoneBackend } from "@/data/account-backend";
+import { offerDone } from "./done";
 
 /** The server names them in every message (`CHANNEL` in apps/server/src/push.ts). Once made, only Android's settings change them. */
 export const CHANNELS = { reminders: "Reminders", summary: "Morning summary" } as const;
@@ -76,6 +77,8 @@ async function tell(): Promise<void> {
 /** Once, when the app starts. */
 export function startPush(): () => void {
   void makeChannels()
+    // Without it reminders work the same, with no button.
+    .then(() => offerDone().catch((e) => console.warn("Reminders have no \"Done\" button", e)))
     .then(refreshPush)
     .catch((e) => console.error("Reminders couldn't be set up", e));
   const front = AppState.addEventListener("change", (state) => void (state === "active" && refreshPush().catch(() => {})));

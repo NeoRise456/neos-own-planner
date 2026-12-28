@@ -20,7 +20,8 @@ Notifications.addNotificationReceivedListener(({ request: { identifier, trigger,
   if (!content.title || typeof channelId !== "string" || !(channelId in CHANNELS)) return;
   Notifications.scheduleNotificationAsync({
     identifier,
-    content: { title: content.title, body: content.body, data: content.data },
+    // With the buttons it came with.
+    content: { title: content.title, body: content.body, data: content.data, categoryIdentifier: content.categoryIdentifier ?? undefined },
     trigger: { channelId },
   }).catch((e) => console.warn("A reminder couldn't be shown", e));
 });

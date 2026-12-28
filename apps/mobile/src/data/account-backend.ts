@@ -18,7 +18,8 @@ export const phoneBackend = createSyncBackend({
 
 // Android stops the app's code and its connections some time after it leaves the screen, without
 // telling anyone. Nothing is stopped on leaving: what was being sent goes on while Android lets it.
-let leftAt: number | null = null;
+// It can also start with no screen, for a button on a notification: that counts as being away.
+let leftAt: number | null = AppState.currentState === "background" ? Date.now() : null;
 AppState.addEventListener("change", (state) => {
   if (state === "background") leftAt ??= Date.now();
   else if (state === "active" && leftAt !== null) {

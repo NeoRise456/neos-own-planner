@@ -206,7 +206,7 @@ export function formSummary(task: Task): { text: string; warnings: string[] } | 
 }
 
 /** The copies of a count entry on one day share this key ("Water ×4"); any other task: null. */
-export function countKeyOf(task: Task, palette: Palette): string | null {
+export function countKeyOf(task: Task, palette: Pick<Palette, "entries">): string | null {
   const entry = task.routineEntryId !== undefined ? palette.entries.get(task.routineEntryId) : undefined;
   const v = entry && task.occurrenceDate !== undefined ? versionOn(entry, task.occurrenceDate) : null;
   return v?.perDay.kind === "count" ? `${task.routineEntryId}/${task.occurrenceDate}` : null;

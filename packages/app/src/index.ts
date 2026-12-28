@@ -21,6 +21,7 @@ export * from "./plan-lock";
 export * from "./protocol-choices";
 export * from "./protocol-view";
 export * from "./push-view";
+export * from "./reminder-done";
 export * from "./reminder-draft";
 export * from "./reminder-notice";
 export * from "./reminder-view";
