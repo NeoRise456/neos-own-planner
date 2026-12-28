@@ -79,12 +79,15 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   opened with its **id and day** and read with `useRouteTask()` (`task/use-task.ts`), because a routine task nobody
   touched isn't stored.
 - **`<Sheet>`** (`ui/sheet.tsx`) is a whole route. Inside it, close with `useSheetClose()`, never `goBack()`:
-  it animates out and then runs what you give it (going to another screen, for example).
+  it animates out and then runs what you give it (going to another screen, for example). It also closes when pulled down
+  from anywhere while its content is at the top.
 - **A sheet about one task** draws its content inside `<RouteTask>` (`task/task-state.tsx`), which handles loading, unreadable
   and gone (deleted here or on another device). The panel is `task/task-panel.tsx`.
 - **`<FormScroll>`** (`ui/scroll.tsx`) is the scroll view of sheets and forms. A field that opens a list under itself calls
   `useHoldInSight(block, open)`, so the keyboard never covers it. `<TagBox>` (`task/tag-box.tsx`) does; its logic is shared
   with the desktop's (`tag-picker.ts` in `packages/app`).
+- **`<LinkedText>`** (`ui/linked-text.tsx`) shows text someone wrote (notes): its links, emails and phones open. What
+  counts as one is `linkParts` (`links.ts` in `packages/app`).
 - **`act()` / `actOk()`** (`lib/act.ts`) run every write; `showMessage(text, action?)` (`ui/snackbar.tsx`) says it.
   What can be done to a task is in `task/use-task-actions.ts`.
 - **Account** (`account/`): `<AccountLayer>` (`layer.tsx`) wraps the screens, hands the database to `account.attach` and

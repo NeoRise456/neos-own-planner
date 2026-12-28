@@ -24,12 +24,14 @@ import {
   visualState,
 } from "@planner/app";
 import { useRepos } from "@planner/data/react";
+import { useKeepAwake } from "expo-keep-awake";
 import { act } from "@/lib/act";
 import { nav } from "@/lib/nav";
 import { color, font, text } from "@/theme";
 import { MiniSquare, SectionHeader, ToneMark } from "@/ui/bits";
 import { Button } from "@/ui/button";
 import { CheckIcon } from "@/ui/icons";
+import { LinkedText } from "@/ui/linked-text";
 import { MomentForm } from "./moment-form";
 import { TagBox } from "./tag-box";
 import { useTaskActions } from "./use-task-actions";
@@ -55,9 +57,7 @@ export function TaskPanel({ task, day }: { task: Task; day: LocalDate }) {
           <ToneMark tone={tone} filled={state === "done"} dim={state === "missed" || state === "cancelled"} />
         </View>
         <View style={styles.titles}>
-          <Text accessibilityRole="header" style={[text.title, state === "cancelled" && styles.struck]}>
-            {task.title}
-          </Text>
+          <Title struck={state === "cancelled"}>{task.title}</Title>
           <Text style={[text.meta, styles.grey]}>{panelLine(task, clock)}</Text>
           {reminders.map((line) => (
             <Text key={line} style={[text.meta, styles.grey]}>
@@ -115,14 +115,13 @@ export function TaskPanel({ task, day }: { task: Task; day: LocalDate }) {
       {!!task.notes && (
         <View style={styles.section}>
           <SectionHeader label="Notes" />
-          <Text selectable style={styles.read}>
-            {task.notes}
-          </Text>
+          <LinkedText style={styles.read}>{task.notes}</LinkedText>
         </View>
       )}
 
       {protocol && (
         <View style={styles.section}>
+          <KeepAwake />
           <SectionHeader
             label="Protocol"
             right={
@@ -147,6 +146,22 @@ export function TaskPanel({ task, day }: { task: Task; day: LocalDate }) {
       )}
     </View>
   );
+}
+
+/** A pasted message as a title would push Done off the screen: four lines, and a tap shows it whole. */
+function Title({ children, struck }: { children: string; struck: boolean }) {
+  const [whole, setWhole] = useState(false);
+  return (
+    <Text accessibilityRole="header" numberOfLines={whole ? undefined : 4} onPress={() => setWhole(!whole)} style={[text.title, struck && styles.struck]}>
+      {children}
+    </Text>
+  );
+}
+
+/** Steps are read with the hands busy (or wet): the screen stays on while they're there. */
+function KeepAwake() {
+  useKeepAwake();
+  return null;
 }
 
 /** "Water": how many of the day's copies are done. Nothing for any other task. */

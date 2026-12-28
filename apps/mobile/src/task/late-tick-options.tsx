@@ -34,7 +34,9 @@ export function LateTickOptions({ task }: { task: Task }) {
     <View style={styles.content}>
       <View style={styles.head}>
         <Label>{options ? "Missed" : "Not missed any more"}</Label>
-        <Text style={[text.body, { color: color.white }]}>{task.title}</Text>
+        <Text numberOfLines={3} style={[text.body, { color: color.white }]}>
+          {task.title}
+        </Text>
       </View>
       {options && picking ? (
         <MomentForm start={options.onTime} submit="Done" onSubmit={done} onCancel={() => setPicking(false)} />
