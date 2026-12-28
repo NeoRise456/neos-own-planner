@@ -3,7 +3,7 @@
 //! The session token stays on this side: it lives in the Windows credential store and in
 //! memory, and only goes to our own server. The webview gets the user's id and name.
 //! What a session *means* (whose data this is, when to upload it) is decided in
-//! `src/lib/account.ts`; this file only signs in, signs out and keeps the token.
+//! `packages/app/src/account-steps.ts`; this file only signs in, signs out and keeps the token.
 use std::sync::Mutex;
 use std::time::Duration;
 

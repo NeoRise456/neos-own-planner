@@ -21,11 +21,8 @@ import {
   validateTask,
 } from "@planner/core";
 import { useRepos } from "@planner/data/react";
-import { currentClock } from "@/lib/clock";
-import { useAccount } from "@/lib/account";
-import { act, useTagMap } from "@/lib/data-hooks";
-import { hasAccount } from "@/lib/plan-lock";
-import { useSettings } from "@/lib/settings";
+import { currentClock, formSummary, hasAccount, useAccount, useSettings, useTagMap } from "@planner/app";
+import { act } from "@/lib/act";
 import { useUi } from "@/stores/ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogActions, DialogContent } from "@/components/ui/dialog";
@@ -33,7 +30,6 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { DateField } from "@/components/ui/date-picker";
 import { TimeField } from "@/components/ui/time-picker";
 import { CloseIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
-import { formSummary } from "@/lib/task-view";
 import { toast } from "@/components/ui/toast";
 import { ProtocolPicker } from "./protocol-picker";
 import { ReminderField, RemindersNeedAccount, readReminder, reminderDraft } from "./reminder-field";

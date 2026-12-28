@@ -1,10 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { toneHex, type Tone } from "@/lib/tones";
+import { type Tone, type VisualState, toneHex } from "@planner/app";
 import { CheckIcon, DotsIcon } from "./icons";
-
-/** The four visual states a task can show (worked out elsewhere, later in core). */
-export type VisualState = "todo" | "done" | "missed" | "cancelled";
 
 /**
  * Check — 20px circle. DESIGN.md §3 "Check (task)":

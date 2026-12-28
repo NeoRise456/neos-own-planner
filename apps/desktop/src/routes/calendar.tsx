@@ -29,17 +29,26 @@ import {
 } from "@planner/core";
 import { useData, useLive } from "@planner/data/react";
 import { cn } from "@/lib/cn";
-import { useClock } from "@/lib/clock";
-import { usePalette, useRoutineTasks } from "@/lib/data-hooks";
-import { type Palette, dayShort, groupCounts, toneOf, visualState } from "@/lib/task-view";
-import { type Tone, tint, toneHex } from "@/lib/tones";
+import {
+  dayShort,
+  groupCounts,
+  type Palette,
+  tint,
+  type Tone,
+  toneHex,
+  toneOf,
+  useClock,
+  usePalette,
+  useRoutineTasks,
+  visualState,
+  type VisualState,
+} from "@planner/app";
 import { useUi } from "@/stores/ui";
 import { Button, RoundButton } from "@/components/ui/button";
 import { EmptyState, Label } from "@/components/ui/bits";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, FlagIcon, PlusIcon } from "@/components/ui/icons";
 import { UnderlineTabs } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
-import type { VisualState } from "@/components/ui/task-visuals";
 import { TaskPanel } from "@/components/app/todo";
 import { NewTaskDialog } from "@/components/app/task-dialogs";
 import { TagFilter, tagsOf } from "@/components/app/tag-filter";

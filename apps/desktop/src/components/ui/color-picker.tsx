@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { cn } from "@/lib/cn";
-import { luminance } from "@/lib/tones";
+import { luminance } from "@planner/app";
 import { Button } from "./button";
 import { inputBase } from "./field";
 

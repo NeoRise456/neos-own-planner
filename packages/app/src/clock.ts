@@ -14,8 +14,8 @@ export function useClock(): Clock {
   const { offset } = useSettings();
   const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000));
   useEffect(() => {
-    const id = window.setInterval(() => setMinute(Math.floor(Date.now() / 60_000)), 5_000);
-    return () => window.clearInterval(id);
+    const id = setInterval(() => setMinute(Math.floor(Date.now() / 60_000)), 5_000);
+    return () => clearInterval(id);
   }, []);
   return useMemo(() => clockAt(minute * 60_000, offset), [minute, offset]);
 }

@@ -13,9 +13,8 @@ import {
 } from "@planner/core";
 import { useData, useLive } from "@planner/data/react";
 import { cn } from "@/lib/cn";
-import { useClock } from "@/lib/clock";
-import { act, usePalette, useTodoDay } from "@/lib/data-hooks";
-import { type Palette, type TaskView, groupCounts, viewOf } from "@/lib/task-view";
+import { groupCounts, type Palette, type TaskView, useClock, usePalette, useTodoDay, viewOf } from "@planner/app";
+import { act } from "@/lib/act";
 import { useUi } from "@/stores/ui";
 import { Button, RoundButton } from "@/components/ui/button";
 import { EmptyState, Label, Loader, Progress, SectionHeader } from "@/components/ui/bits";

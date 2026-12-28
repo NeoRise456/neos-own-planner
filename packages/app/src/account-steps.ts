@@ -1,42 +1,29 @@
 /**
- * The account behind `lib/account.ts`: signing in and out, and the state the screens show.
+ * The account behind `account.ts`: signing in and out, and the state the screens show.
  *
  * Who does what:
- * - Rust (`src-tauri/src/account.rs`, `sync.rs`) keeps the session token, talks to the server
- *   and reports the sync status (`account:sync`) and the end of a session (`account:expired`).
+ * - The app's backend (`account-backend.ts`) keeps the session token, talks to the server and
+ *   reports the sync status and the end of a session.
  * - The database says whose data this is and what the server refused (`localAccount`,
  *   packages/data). Owner and no session = expired. Session and no owner = the question
  *   before the first upload is still to be answered, also after closing the app.
  * - This file puts both together, and orders the steps so that closing the app at any point
- *   never mixes two accounts or leaves half a sign-out (EDGE-CASES.md C1–C13).
+ *   never mixes two accounts or leaves half a sign-out (EDGE-CASES.md C1–C13). There's one
+ *   copy of it, for every app.
  */
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { type Db, type LocalAccount, type RefusedChange, localAccount } from "@planner/data";
-import type { DataContextValue, WatchDb } from "@planner/data/react";
-import type { AccountActions, AccountState, AccountUser, RejectedChange, SignInResult, SignOutResult, SyncState } from "./account";
-import { DB_FILE } from "./db-file";
-
-/** What `account:sync` carries (`Status` in sync.rs). */
-interface SyncReport {
-  connection: SyncState["connection"];
-  caughtUp: boolean;
-  synced: boolean;
-  progress: number | null;
-  pending: number;
-  /** Milliseconds since 1970. */
-  lastSyncedAt: number | null;
-}
-
-/** What `account_sign_in` answers (`SignIn` in account.rs). */
-type SignInAnswer =
-  | { result: "ok"; user: AccountUser }
-  | { result: "wrong-credentials" | "unreachable" | "other-account" }
-  | { result: "rate-limited"; retryAfterSeconds: number }
-  | { result: "unknown"; message: string };
-
-/** The PowerSync database of the Tauri plugin, as used here. */
-type AccountDb = Db & WatchDb & { rustHandle: number; disconnectAndClear(): Promise<void> };
+import { type LocalAccount, type RefusedChange, localAccount } from "@planner/data";
+import type { DataContextValue } from "@planner/data/react";
+import {
+  type AccountActions,
+  type AccountStore,
+  type AccountUser,
+  type RejectedChange,
+  type SignInResult,
+  type SignOutResult,
+  type SyncState,
+  accountStore,
+} from "./account";
+import type { AccountBackend, AccountDb, SyncReport } from "./account-backend";
 
 /** Signing out gives up when the server takes nothing more for this long. */
 const UPLOAD_STUCK_MS = 30_000;
@@ -60,10 +47,14 @@ function rejectedOf(change: RefusedChange): RejectedChange {
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function createLiveAccount(store: { get(): AccountState; set(state: AccountState): void }): AccountActions {
+/**
+ * The account's actions, for one app. `D`: the database its backend needs, which must be the one
+ * the app passes to `attach`.
+ */
+export function createAccount<D extends AccountDb>(backend: AccountBackend<D>, store: AccountStore = accountStore): AccountActions {
   const { get, set } = store;
   let attached = false;
-  let db: AccountDb | null = null;
+  let db: D | null = null;
   let local: LocalAccount | null = null;
 
   let report = NOTHING_YET;
@@ -116,7 +107,7 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
 
   async function connect(user: AccountUser) {
     set({ status: "signed-in", user, sync: syncState() });
-    await invoke("sync_connect", { handle: db!.rustHandle });
+    await backend.connect(db!);
   }
 
   // ── Signing in ──
@@ -139,7 +130,7 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
     const back = () => set(before.status === "expired" ? { ...before, pending: report.pending } : before);
     try {
       const owner = await local.owner();
-      const answer = await invoke<SignInAnswer>("account_sign_in", { username: name, password, owner: owner?.userId ?? null });
+      const answer = await backend.signIn({ username: name, password, owner: owner?.userId ?? null });
       if (answer.result === "ok") {
         if (owner) {
           // The same account again: what was waiting just uploads.
@@ -163,7 +154,7 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
     const s = get();
     if (s.status !== "confirm-upload") return;
     if (!accept) {
-      await invoke("account_sign_out", { handle: null });
+      await backend.signOut(null);
       return set({ status: "guest" });
     }
     firstUploadTotal = report.pending > 0 ? report.pending : null;
@@ -183,7 +174,7 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
   async function leave(user: AccountUser) {
     set({ status: "signing-out", user, step: "server", pending: 0 });
     await local!.markSigningOut();
-    await invoke("account_sign_out", { handle: db!.rustHandle });
+    await backend.signOut(db);
     set({ status: "signing-out", user, step: "clearing", pending: 0 });
     await db!.disconnectAndClear();
     rejected = [];
@@ -244,11 +235,9 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
 
   // ── Opening ──
 
-  async function open(data: AccountDb) {
+  async function open(data: D) {
     db = data;
     local = localAccount(data);
-    await listen<SyncReport>("account:sync", (e) => onReport(e.payload));
-    await listen("account:expired", onExpired);
     data
       .query<RefusedChange>(local.refused())
       .differentialWatch({ rowComparator: { keyBy: (r) => r.id, compareBy: (r) => JSON.stringify(r) } })
@@ -259,10 +248,10 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
           refresh();
         },
       });
-    await invoke("sync_watch", { handle: data.rustHandle });
+    await backend.follow(data, { report: onReport, expired: onExpired });
 
     const owner = await local.owner();
-    const session = await invoke<AccountUser | null>("account_open", { database: DB_FILE }).catch((e) => {
+    const session = await backend.openSession().catch((e) => {
       console.error("The stored session couldn't be read", e);
       return null;
     });
@@ -272,7 +261,7 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
     firstUploadTotal = owner.firstUploadTotal;
     if (owner.signingOut) return leave(user);
     if (session?.id === owner.userId) return connect(user);
-    if (session) await invoke("account_sign_out", { handle: null }); // someone else's: never use it here
+    if (session) await backend.signOut(null); // someone else's: never use it here
     set({ status: "expired", user, pending: report.pending });
   }
 
@@ -281,7 +270,7 @@ export function createLiveAccount(store: { get(): AccountState; set(state: Accou
       if (attached) return;
       attached = true;
       if (!data.db) return set({ status: "guest" });
-      open(data.db as unknown as AccountDb).catch((e) => {
+      open(data.db as unknown as D).catch((e) => {
         console.error("Opening the account failed", e);
         if (get().status === "loading") set({ status: "guest" });
       });

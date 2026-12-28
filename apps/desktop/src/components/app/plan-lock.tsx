@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { usePlanLock } from "@/lib/plan-lock";
+import { usePlanLock } from "@planner/app";
 
 /**
  * The one line that says why routines and protocols can't be edited (signed in, not

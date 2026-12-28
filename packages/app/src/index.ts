@@ -1,0 +1,21 @@
+/**
+ * @planner/app — what the desktop and the phone share above the data (docs/MOBILE.md "Shared
+ * code"): live reads, labels, colors, settings, "now", the plan lock and the account's steps.
+ * No DOM, no Tauri, no React Native. What differs per app is passed in: how it shows a message
+ * (`createActions`) and how it signs in and syncs (`AccountBackend`, `createAccount`).
+ */
+export * from "./account";
+export * from "./account-backend";
+export * from "./account-steps";
+export * from "./actions";
+export * from "./clock";
+export * from "./data-hooks";
+export * from "./glyph";
+export * from "./open";
+export * from "./plan-lock";
+export * from "./reminder-view";
+export * from "./routine-view";
+export * from "./settings";
+export * from "./task-view";
+export * from "./tones";
+export * from "./use-now";

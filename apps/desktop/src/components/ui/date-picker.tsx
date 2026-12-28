@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { format, parseISO } from "date-fns";
 import { type LocalDate, addDays, daysInMonth, isoWeekday, makeDate, parseDate, todayOf } from "@planner/core";
 import { cn } from "@/lib/cn";
-import { useClock } from "@/lib/clock";
+import { useClock } from "@planner/app";
 import { Button, RoundButton } from "./button";
 import { inputBase } from "./field";
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "./icons";

@@ -5,7 +5,7 @@
  */
 import type { Tag, Task } from "@planner/core";
 import { cn } from "@/lib/cn";
-import { type Tone, toneHex } from "@/lib/tones";
+import { type Tone, toneHex } from "@planner/app";
 import { MoreButton, useFold } from "@/components/ui/bits";
 
 /** How many tags it shows before "+N more". */

@@ -43,7 +43,7 @@ export const useUi = create<UiState>()(
       set: (patch) => set(patch),
     }),
     {
-      // Only what's about this screen; the time zone and reminders are in the database (lib/settings.ts).
+      // Only what's about this screen; the time zone and reminders are in the database (@planner/app's settings.ts).
       // What's on screen now (day, week, open panel, filters) starts fresh.
       name: "planner.settings",
       version: 1,
@@ -52,10 +52,3 @@ export const useUi = create<UiState>()(
     },
   ),
 );
-
-/** "UTC−05:00" */
-export function formatOffset(min: number) {
-  const sign = min < 0 ? "−" : "+";
-  const a = Math.abs(min);
-  return `UTC${sign}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
-}
