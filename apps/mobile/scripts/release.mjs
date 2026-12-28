@@ -28,7 +28,7 @@ function run(command, args, cwd = root) {
 }
 
 run("npx", ["expo", "prebuild", "--platform", "android", "--clean", "--no-install"]);
-run(windows ? "gradlew.bat" : "./gradlew", ["app:assembleRelease", "-PreactNativeArchitectures=arm64-v8a", "--max-workers=4", "--console=plain"], android);
+run(windows ? ".\\gradlew.bat" : "./gradlew", ["app:assembleRelease", "-PreactNativeArchitectures=arm64-v8a", "--max-workers=4", "--console=plain"], android);
 
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const out = join(homedir(), ".neoplanner", "builds");
