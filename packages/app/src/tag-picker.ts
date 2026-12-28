@@ -11,6 +11,9 @@ export type FormTag = { id?: string; name: string; color: string };
 
 export const toTagRefs = (tags: FormTag[]): TagRef[] => tags.map((t) => (t.id ? { id: t.id } : { name: t.name, color: t.color }));
 
+/** Without the ones deleted since they were chosen. */
+export const stillThere = (known: Tag[], tags: FormTag[]): FormTag[] => tags.filter((t) => !t.id || known.some((k) => k.id === t.id));
+
 export type TagOption = { kind: "tag"; tag: Tag } | { kind: "create"; name: string };
 
 const isChosen = (chosen: FormTag[], t: Pick<FormTag, "id" | "name">) =>

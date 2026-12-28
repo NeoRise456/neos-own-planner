@@ -1,6 +1,6 @@
 import type { Tag } from "@planner/core";
 import { expect, test } from "vitest";
-import { type TagOption, addTagOption, addTypedTag, nextTagTone, tagOptions, toTagRefs } from "../src/index";
+import { type TagOption, addTagOption, addTypedTag, nextTagTone, stillThere, tagOptions, toTagRefs } from "../src/index";
 
 const uni: Tag = { id: "t1", name: "Uni", color: "sky" };
 const community: Tag = { id: "t2", name: "Community", color: "sage" };
@@ -32,4 +32,9 @@ test("a typed name is taken whole: the tag with that name, a new one, or nothing
   expect(addTypedTag(known, [], "un")).toEqual([{ name: "un", color: nextTagTone(3) }]);
   expect(addTypedTag(known, [uni], "UNI")).toEqual([uni]);
   expect(addTypedTag(known, [uni], "  ")).toEqual([uni]);
+});
+
+test("a chosen tag deleted meanwhile goes; a new name stays", () => {
+  const gym = { name: "Gym", color: "rose" };
+  expect(stillThere([home], [uni, gym, home])).toEqual([gym, home]);
 });
