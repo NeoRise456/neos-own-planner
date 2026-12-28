@@ -2,12 +2,17 @@ import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type Consistency, type LocalDate, type Routine, routineStatus, todayOf } from "@planner/core";
 import { useData } from "@planner/data/react";
-import { useClock } from "@/lib/clock";
-import { useRoutineModel, useRoutineScores } from "@/lib/data-hooks";
+import {
+  groupRoutines,
+  periodLabel,
+  timeLeftLabel,
+  type Tone,
+  useClock,
+  usePlanLock,
+  useRoutineModel,
+  useRoutineScores,
+} from "@planner/app";
 import { usePageScroll } from "@/lib/page-scroll";
-import { usePlanLock } from "@/lib/plan-lock";
-import { groupRoutines, periodLabel, timeLeftLabel } from "@/lib/routine-view";
-import type { Tone } from "@/lib/tones";
 import { useUi } from "@/stores/ui";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Loader, Progress } from "@/components/ui/bits";
@@ -20,8 +25,8 @@ import { PlanLockNote } from "@/components/app/plan-lock";
 export const Route = createFileRoute("/routines/")({ component: RoutinesIndex });
 
 /**
- * Every routine as a card, in three groups: active, drafts, ended (order: lib/routine-view
- * `groupRoutines`). Ended ones pile up, so their cards are small and fold by year: the
+ * Every routine as a card, in three groups: active, drafts, ended (order: `groupRoutines`
+ * in @planner/app). Ended ones pile up, so their cards are small and fold by year: the
  * latest year is open, the others open on a click.
  */
 function RoutinesIndex() {

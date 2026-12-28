@@ -1,8 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { type Protocol, type ProtocolStatus, findProtocols, protocolStatus, sortByProtocolStatus, todayOf } from "@planner/core";
 import { cn } from "@/lib/cn";
-import { useClock } from "@/lib/clock";
-import { useProtocolMap, useRoutineModel } from "@/lib/data-hooks";
+import { useClock, useProtocolMap, useRoutineModel } from "@planner/app";
 import { Input } from "@/components/ui/field";
 
 const STATUS_LABEL: Record<ProtocolStatus, string> = { active: "Active", unused: "Unused", past: "Past" };

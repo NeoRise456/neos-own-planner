@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { formatOffset, useUi } from "@/stores/ui";
-import { useNow } from "@/lib/use-now";
+import { formatOffset, hasAccount, systemOffset, useAccount, useNow, useSettings, useStoredSettings } from "@planner/app";
+import { useUi } from "@/stores/ui";
 import type { SettingsChanges } from "@planner/core";
 import { useData } from "@planner/data/react";
-import { useAccount } from "@/lib/account";
-import { actOk } from "@/lib/data-hooks";
-import { hasAccount } from "@/lib/plan-lock";
-import { systemOffset, useSettings, useStoredSettings } from "@/lib/settings";
+import { actOk } from "@/lib/act";
 import { startupLocked, useStartup } from "@/lib/startup";
 import { Label } from "@/components/ui/bits";
 import { Select } from "@/components/ui/field";
@@ -24,7 +21,7 @@ export const Route = createFileRoute("/settings")({ component: SettingsPage });
 /** UTC−12:00 … UTC+14:00 in 30-minute steps. */
 const OFFSETS = Array.from({ length: (14 + 12) * 2 + 1 }, (_, i) => -12 * 60 + i * 30);
 
-/** Saves a change to the account-wide settings (lib/settings.ts); a refusal becomes a toast. */
+/** Saves a change to the account-wide settings (@planner/app); a refusal becomes a toast. */
 function useSaveSettings() {
   const { repos } = useData();
   return async (changes: SettingsChanges): Promise<boolean> => (repos ? actOk(repos.settings.edit(changes)) : false);

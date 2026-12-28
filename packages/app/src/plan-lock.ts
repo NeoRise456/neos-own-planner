@@ -7,7 +7,7 @@
 import { type SyncStatus, planEditIssue } from "@planner/core";
 import { type AccountState, currentAccount, useAccount } from "./account";
 
-/** This PC's data belongs to an account (also with its session ended). */
+/** This device's data belongs to an account (also with its session ended). */
 export function hasAccount(s: AccountState): boolean {
   return s.status === "signed-in" || s.status === "expired" || s.status === "signing-out";
 }
@@ -19,7 +19,7 @@ function syncStatusOf(s: AccountState): SyncStatus {
   };
 }
 
-/** For the repositories (`lib/db.ts`). */
+/** For the repositories (`openRepositories`). */
 export const currentSyncStatus = (): SyncStatus => syncStatusOf(currentAccount());
 
 /** Why routines and protocols can't be edited right now, or null when they can. */

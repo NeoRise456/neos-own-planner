@@ -29,14 +29,16 @@ import {
   taskState,
   todayOf,
 } from "@planner/core";
-import type { VisualState } from "@/components/ui/task-visuals";
-import type { Tone } from "@/lib/tones";
 import { glyphOf } from "./glyph";
+import type { Tone } from "./tones";
 
 /** "Fri 6 Nov" */
 export const dayShort = (d: LocalDate) => format(parseISO(d), "EEE d MMM");
 /** "Fri" */
 const weekday = (d: LocalDate) => format(parseISO(d), "EEE");
+
+/** The four ways a task can look. */
+export type VisualState = "todo" | "done" | "missed" | "cancelled";
 
 export function visualState(task: Task, clock: Clock): VisualState {
   const s = taskState(task, clock.at);

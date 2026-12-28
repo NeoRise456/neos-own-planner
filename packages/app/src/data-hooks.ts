@@ -21,9 +21,8 @@ import {
   routineConsistency,
   todoForDay,
 } from "@planner/core";
-import { type StoredEntry, isDataError } from "@planner/data";
+import type { StoredEntry } from "@planner/data";
 import { useData, useLive } from "@planner/data/react";
-import { toast } from "@/components/ui/toast";
 import type { Palette } from "./task-view";
 
 const EMPTY: never[] = [];
@@ -105,28 +104,4 @@ export function usePalette(): Palette {
     }
     return { tags, routineOf, entries: new Map(entries.map((e) => [e.id, e])) };
   }, [tags, routines, entries]);
-}
-
-/**
- * Runs a repository action; a refusal or failure becomes a toast instead of an
- * unhandled error. Resolves to the result, or undefined when it failed.
- */
-/** Like `act`, for when only success matters (also for actions that return nothing): true when it worked. */
-export async function actOk(action: Promise<unknown>, onDone?: string): Promise<boolean> {
-  let ok = false;
-  await act(action.then(() => (ok = true)), onDone);
-  return ok;
-}
-
-export async function act<T>(action: Promise<T>, onDone?: string | ((value: T) => void)): Promise<T | undefined> {
-  try {
-    const value = await action;
-    if (typeof onDone === "string") toast(onDone);
-    else onDone?.(value);
-    return value;
-  } catch (e) {
-    console.error(e);
-    toast(isDataError(e) ? e.message : `Something went wrong: ${e instanceof Error ? e.message : String(e)}`);
-    return undefined;
-  }
 }

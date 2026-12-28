@@ -6,7 +6,7 @@
 import { type ReactNode } from "react";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { cn } from "@/lib/cn";
-import { usePlanLock } from "@/lib/plan-lock";
+import { usePlanLock } from "@planner/app";
 import { Button } from "@/components/ui/button";
 import { Label, SectionHeader } from "@/components/ui/bits";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@/components/ui/icons";

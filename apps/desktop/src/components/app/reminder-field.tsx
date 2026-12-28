@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReminderKind, ReminderSetting } from "@planner/core";
 import { cn } from "@/lib/cn";
-import { leadLabel } from "@/lib/reminder-view";
+import { leadLabel } from "@planner/app";
 import { Field, Input, Select } from "@/components/ui/field";
 
 /** The offered leads, in minutes. Anything else is "Custom…". */

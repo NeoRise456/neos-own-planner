@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { type Tag, findTag, normalizeTagName, searchTags } from "@planner/core";
 import type { TagRef } from "@planner/data";
 import { cn } from "@/lib/cn";
-import { type Tone, nextTagTone, toneHex } from "@/lib/tones";
+import { nextTagTone, type Tone, toneHex } from "@planner/app";
 import { inputBase } from "@/components/ui/field";
 import { MoreButton, useFold } from "@/components/ui/bits";
 import { PlusIcon } from "@/components/ui/icons";

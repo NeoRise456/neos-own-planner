@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { type LocalTime, minutesToTime, parseTimeInput, splitDateTime, timeToMinutes } from "@planner/core";
 import { cn } from "@/lib/cn";
-import { useClock } from "@/lib/clock";
+import { useClock } from "@planner/app";
 import { Button } from "./button";
 import { ClearButton } from "./date-picker";
 import { ClockIcon } from "./icons";

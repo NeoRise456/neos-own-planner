@@ -12,8 +12,8 @@ export function useNow() {
   const { offset } = useSettings();
   const [ms, setMs] = useState(() => Date.now());
   useEffect(() => {
-    const id = window.setInterval(() => setMs(Date.now()), 15_000);
-    return () => window.clearInterval(id);
+    const id = setInterval(() => setMs(Date.now()), 15_000);
+    return () => clearInterval(id);
   }, []);
   // A Date whose *UTC* fields read as local time in the chosen zone.
   const shifted = new Date(ms + offset * 60_000);
