@@ -1,5 +1,5 @@
 /** Todo: a day's tasks (the desktop's `routes/todo.tsx`, in one column). */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 import { type DaySummary, type Tag, type Task, addDays, diffDays, daySummary, filterTodoDay, formatDuration, todayOf } from "@planner/core";
 import { groupCounts, type TaskView, useClock, usePalette, useTodoDay, viewOf } from "@planner/app";
@@ -42,6 +42,13 @@ type Item = { key: string } & (
   | { kind: "row"; row: Row }
 );
 
+/**
+ * Split screen or a floating window, with the keyboard open: the list and the add bar come first.
+ * Below `LOW` dp the summary and the progress bar leave; below `TINY`, the day too.
+ */
+const LOW = 400;
+const TINY = 300;
+
 const countOf = (d: Record<OpenSection | "done", Task[]>) => d.missed.length + d.scheduled.length + d.during.length + d.anytime.length + d.done.length;
 
 function sectionNote(key: OpenSection, tasks: Task[]): string {
@@ -70,6 +77,7 @@ export default function Todo() {
   const palette = usePalette();
   const { day: chosenDay, tagFilter: chosenTag, showDone, showCancelled, added, set } = useUi();
   useFreshStart();
+  const [room, setRoom] = useState(Infinity);
   // A filter on a tag that was deleted or merged away since is no filter.
   const tagFilter = chosenTag && palette.tags.has(chosenTag) ? chosenTag : null;
 
@@ -168,95 +176,101 @@ export default function Todo() {
   return (
     // Its "padding" replaces the bottom padding of its own style, so the screen's goes inside.
     <KeyboardAvoidingView behavior="padding" style={styles.screen} keyboardVerticalOffset={-insets.bottom}>
-      <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <View style={styles.bar}>
-          <View style={styles.dayLabel}>
-            {away === 0 ? <Label>{dayLabel}</Label> : <Text style={[text.label, styles.otherDay]}>{dayLabel}</Text>}
-            {!production && <Text style={[text.label, styles.dev]}>Dev</Text>}
+      <View style={styles.fill} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+        {room < TINY ? (
+          <View style={{ height: insets.top }} />
+        ) : (
+          <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
+            <View style={styles.bar}>
+              <View style={styles.dayLabel}>
+                {away === 0 ? <Label>{dayLabel}</Label> : <Text style={[text.label, styles.otherDay]}>{dayLabel}</Text>}
+                {!production && <Text style={[text.label, styles.dev]}>Dev</Text>}
+              </View>
+              <AccountAlert />
+              <RoundButton plain label="Settings" icon={SettingsIcon} onPress={nav.settings} />
+            </View>
+            <View style={styles.dayRow}>
+              <Pressable accessibilityRole="button" accessibilityHint="Go to a day" onPress={nav.goToDay} style={styles.date}>
+                <Text style={[text.title, styles.dateText]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                  {format(parseISO(day), "EEEE d MMM")}
+                </Text>
+                <ChevronDownIcon color={color.label} />
+              </Pressable>
+              <RoundButton label="Previous day" icon={ChevronLeftIcon} onPress={() => turn(-1)} />
+              <RoundButton label="Next day" icon={ChevronRightIcon} onPress={() => turn(1)} />
+            </View>
+            {filterName && (
+              <Pressable accessibilityRole="button" accessibilityHint="Shows every task" hitSlop={8} onPress={() => set({ tagFilter: null })} style={styles.only}>
+                <Text style={[text.meta, styles.onlyText]} numberOfLines={1}>
+                  {`Only ${filterName}${hidden > 0 ? ` · ${hidden} hidden` : ""}`}
+                </Text>
+                <Text style={[text.meta, { color: color.white }]}>Show all</Text>
+              </Pressable>
+            )}
+            {!!summary && room >= LOW && (
+              <Text style={[text.meta, { color: color.label }]} numberOfLines={1}>
+                {summary}
+              </Text>
+            )}
+            {counted > 0 && room >= LOW && (
+              <View style={styles.progress}>
+                <Progress value={(todo.done.length / counted) * 100} label={`Done ${dayLabel.toLowerCase()}`} />
+                <Text style={text.meta}>{`${todo.done.length} of ${counted} done`}</Text>
+              </View>
+            )}
           </View>
-          <AccountAlert />
-          <RoundButton plain label="Settings" icon={SettingsIcon} onPress={nav.settings} />
-        </View>
-        <View style={styles.dayRow}>
-          <Pressable accessibilityRole="button" accessibilityHint="Go to a day" onPress={nav.goToDay} style={styles.date}>
-            <Text style={[text.title, styles.dateText]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-              {format(parseISO(day), "EEEE d MMM")}
-            </Text>
-            <ChevronDownIcon color={color.label} />
-          </Pressable>
-          <RoundButton label="Previous day" icon={ChevronLeftIcon} onPress={() => turn(-1)} />
-          <RoundButton label="Next day" icon={ChevronRightIcon} onPress={() => turn(1)} />
-        </View>
-        {filterName && (
-          <Pressable accessibilityRole="button" accessibilityHint="Shows every task" hitSlop={8} onPress={() => set({ tagFilter: null })} style={styles.only}>
-            <Text style={[text.meta, styles.onlyText]} numberOfLines={1}>
-              {`Only ${filterName}${hidden > 0 ? ` · ${hidden} hidden` : ""}`}
-            </Text>
-            <Text style={[text.meta, { color: color.white }]}>Show all</Text>
-          </Pressable>
         )}
-        {!!summary && (
-          <Text style={[text.meta, { color: color.label }]} numberOfLines={1}>
-            {summary}
-          </Text>
-        )}
-        {counted > 0 && (
-          <View style={styles.progress}>
-            <Progress value={(todo.done.length / counted) * 100} label={`Done ${dayLabel.toLowerCase()}`} />
-            <Text style={text.meta}>{`${todo.done.length} of ${counted} done`}</Text>
+
+        <GestureDetector gesture={swipe}>
+          <View style={styles.fill}>
+            <Animated.View key={day} entering={from} style={styles.fill}>
+              <FlatList
+                ref={listRef}
+                data={items}
+                renderItem={renderItem}
+                keyExtractor={(i) => i.key}
+                contentContainerStyle={styles.content}
+                keyboardShouldPersistTaps="handled"
+                initialNumToRender={16}
+                // Not drawn yet: go near it, and then to it.
+                onScrollToIndexFailed={({ index, averageItemLength }) => {
+                  listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+                  setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5 }), 60);
+                }}
+                ListHeaderComponent={
+                  <>
+                    {dayTags.length > 0 && <TagFilter tags={dayTags} selected={tagFilter} onSelect={(id) => set({ tagFilter: id })} />}
+                    {!repos ? (
+                      <EmptyState glyph="Db" title="Nothing can be saved here" body={unavailable} />
+                    ) : error ? (
+                      <EmptyState glyph="Db" title="The tasks couldn't be read" body={error.message} />
+                    ) : isLoading ? (
+                      <Loader label="Loading tasks" />
+                    ) : (
+                      counted + todo.cancelled.length === 0 && (
+                        <Text style={[text.meta, styles.nothing]}>{filterName ? `Nothing tagged “${filterName}” on this day` : "Nothing planned for the day"}</Text>
+                      )
+                    )}
+                  </>
+                }
+                ListFooterComponent={
+                  away !== 0 ? (
+                    <View style={styles.today}>
+                      <Button label="Back to today" onPress={() => set({ day: null })} />
+                    </View>
+                  ) : undefined
+                }
+              />
+            </Animated.View>
+          </View>
+        </GestureDetector>
+
+        {repos && (
+          <View style={[styles.add, { paddingBottom: insets.bottom + 8 }]}>
+            <QuickAdd day={day} today={today} tagId={tagFilter} />
           </View>
         )}
       </View>
-
-      <GestureDetector gesture={swipe}>
-        <View style={styles.fill}>
-          <Animated.View key={day} entering={from} style={styles.fill}>
-            <FlatList
-              ref={listRef}
-              data={items}
-              renderItem={renderItem}
-              keyExtractor={(i) => i.key}
-              contentContainerStyle={styles.content}
-              keyboardShouldPersistTaps="handled"
-              initialNumToRender={16}
-              // Not drawn yet: go near it, and then to it.
-              onScrollToIndexFailed={({ index, averageItemLength }) => {
-                listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
-                setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5 }), 60);
-              }}
-              ListHeaderComponent={
-                <>
-                  {dayTags.length > 0 && <TagFilter tags={dayTags} selected={tagFilter} onSelect={(id) => set({ tagFilter: id })} />}
-                  {!repos ? (
-                    <EmptyState glyph="Db" title="Nothing can be saved here" body={unavailable} />
-                  ) : error ? (
-                    <EmptyState glyph="Db" title="The tasks couldn't be read" body={error.message} />
-                  ) : isLoading ? (
-                    <Loader label="Loading tasks" />
-                  ) : (
-                    counted + todo.cancelled.length === 0 && (
-                      <Text style={[text.meta, styles.nothing]}>{filterName ? `Nothing tagged “${filterName}” on this day` : "Nothing planned for the day"}</Text>
-                    )
-                  )}
-                </>
-              }
-              ListFooterComponent={
-                away !== 0 ? (
-                  <View style={styles.today}>
-                    <Button label="Back to today" onPress={() => set({ day: null })} />
-                  </View>
-                ) : undefined
-              }
-            />
-          </Animated.View>
-        </View>
-      </GestureDetector>
-
-      {repos && (
-        <View style={[styles.add, { paddingBottom: insets.bottom + 8 }]}>
-          <QuickAdd day={day} today={today} tagId={tagFilter} />
-        </View>
-      )}
     </KeyboardAvoidingView>
   );
 }
