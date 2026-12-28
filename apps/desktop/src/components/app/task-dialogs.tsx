@@ -1,27 +1,30 @@
 /**
- * The task form (new + edit) and Move — on the real database. Fields are checked by
- * @planner/core (`createTask` / `editTask`) before saving, so its messages show under the right field; the
- * repository checks again when it writes.
+ * The task form (new + edit) and Move — on the real database. What the fields do to each other and
+ * what they save is @planner/app's (`task-draft.ts`), checked by @planner/core before saving, so its
+ * messages show under the right field; the repository checks again when it writes.
  */
 import { useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
-import {
-  type Issue,
-  type Tag,
-  type Task,
-  type TaskFields,
-  createTask,
-  editTask,
-  endTimeOf,
-  formatDuration,
-  minutesBetween,
-  parseDuration,
-  scheduleForMove,
-  todayOf,
-  validateTask,
-} from "@planner/core";
+import { type Tag, type Task, type TaskFields, formatDuration, scheduleForMove, todayOf, validateTask } from "@planner/core";
 import { useRepos } from "@planner/data/react";
-import { type FormTag, currentClock, formSummary, hasAccount, readReminder, reminderDraft, toTagRefs, useAccount, useSettings, useTagMap } from "@planner/app";
+import {
+  type FormTag,
+  type TaskDraft,
+  type TaskDraftErrors,
+  currentClock,
+  draftLength,
+  draftSummary,
+  hasAccount,
+  readTaskDraft,
+  taskDraft,
+  toTagRefs,
+  useAccount,
+  useSettings,
+  useTagMap,
+  withDueDate,
+  withStartDate,
+  withStartTime,
+} from "@planner/app";
 import { act } from "@/lib/act";
 import { useUi } from "@/stores/ui";
 import { Button } from "@/components/ui/button";
@@ -36,13 +39,6 @@ import { ReminderField, RemindersNeedAccount } from "./reminder-field";
 import { TagBox } from "./tag-box";
 
 type OpenProps = { open: boolean; onOpenChange: (o: boolean) => void };
-
-/** Issues → the first message for each form field. */
-function byField(issues: Issue[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const i of issues) out[i.field ?? "form"] ??= i.message;
-  return out;
-}
 
 /* ── Task form (title, notes, tags, start, end, deadline, reminders) ─ */
 
@@ -66,134 +62,36 @@ function TaskForm({
   const settings = useSettings();
   /** Reminders are sent by the server: without an account the fields are hidden (and keep what they had). */
   const reminders = hasAccount(useAccount());
-  const [title, setTitle] = useState("");
-  const [notes, setNotes] = useState("");
+  const [draft, setDraft] = useState(() => taskDraft({}));
   const [tags, setTags] = useState<FormTag[]>([]);
-  const [startDate, setStartDate] = useState("");
-  const [startTime, setStartTime] = useState("");
-  const [dueDate, setDueDate] = useState("");
-  const [dueTime, setDueTime] = useState("");
-  /** With a start time the length is set as an end time; without one, as a duration. */
-  const [endTime, setEndTime] = useState("");
-  const [duration, setDuration] = useState("");
-  /** The deadline row shows once asked for (or when the task has one). */
+  /** The deadline row shows once asked for (or when the task has one); the protocol too. */
   const [deadlineOpen, setDeadlineOpen] = useState(false);
-  const [remindStart, setRemindStart] = useState(() => reminderDraft(undefined));
-  const [remindDue, setRemindDue] = useState(() => reminderDraft(undefined));
-  const [protocolId, setProtocolId] = useState("");
   const [protocolOpen, setProtocolOpen] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<TaskDraftErrors>({});
+  const write = (patch: Partial<TaskDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
   useEffect(() => {
     if (!p.open) return;
     const f: Partial<TaskFields> = task ?? initial ?? {};
-    setTitle(f.title ?? "");
-    setNotes(f.notes ?? "");
+    setDraft(taskDraft(f));
     setTags((f.tags ?? []).map((id) => tagMap.get(id)).filter((t): t is Tag => !!t));
-    setStartDate(f.startDate ?? "");
-    setStartTime(f.startTime ?? "");
-    setDueDate(f.dueDate ?? "");
-    setDueTime(f.dueTime ?? "");
-    const timed = f.startTime !== undefined && f.duration !== undefined;
-    setEndTime(timed ? endTimeOf(f.startTime!, f.duration!) : "");
-    setDuration(!timed && f.duration !== undefined ? formatDuration(f.duration) : "");
     setDeadlineOpen(f.dueDate !== undefined);
-    setRemindStart(reminderDraft(f.remindStart));
-    setRemindDue(reminderDraft(f.remindDue));
-    setProtocolId(f.protocolId ?? "");
     setProtocolOpen(f.protocolId !== undefined);
     setErrors({});
     // Only when the dialog opens — not when tags change while it's open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.open, task]);
 
-  const length = startTime && endTime ? minutesBetween(startTime, endTime) : null;
-
-  /** Changing the start keeps the length: the end moves along. Adding or removing the time switches end ↔ duration. */
-  function changeStartTime(next: string) {
-    if (next && startTime && length !== null) setEndTime(endTimeOf(next, length));
-    else if (next && !startTime) {
-      const typed = parseDuration(duration);
-      if (typed !== null) setEndTime(endTimeOf(next, typed));
-    } else if (!next && startTime) {
-      setDuration(length !== null ? formatDuration(length) : "");
-      setEndTime("");
-    }
-    setStartTime(next);
-  }
-
-  /** A day cleared takes its time with it (a time always goes with its date). */
-  function changeStartDate(next: string) {
-    if (!next) changeStartTime("");
-    setStartDate(next);
-  }
-  function changeDueDate(next: string) {
-    if (!next) setDueTime("");
-    setDueDate(next);
-  }
-
-  /** The length in minutes: from the end time with a start time, else the typed duration. */
-  function readLength(): { minutes?: number; error?: Record<string, string> } {
-    if (startTime) {
-      if (!endTime) return {};
-      return length !== null ? { minutes: length } : { error: { endTime: "The end has to be after the start." } };
-    }
-    if (duration.trim() === "") return {};
-    const m = parseDuration(duration);
-    return m !== null ? { minutes: m } : { error: { duration: "Use minutes or hours, like 20m, 1h or 1h 30m." } };
-  }
-
-  function fields(minutes: number | undefined): Partial<TaskFields> {
-    return {
-      title,
-      notes,
-      duration: minutes,
-      startDate: startDate || undefined,
-      startTime: startTime || undefined,
-      dueDate: dueDate || undefined,
-      dueTime: dueTime || undefined,
-      protocolId: protocolId || undefined,
-    };
-  }
-
-  function changes(): Partial<TaskFields> | null {
-    const { minutes, error } = readLength();
-    if (error) {
-      setErrors(error);
-      return null;
-    }
-    // A reminder whose field isn't on screen (no start time, no deadline time) keeps what it had.
-    const start = startTime ? readReminder(remindStart) : { setting: task?.remindStart };
-    const due = dueTime ? readReminder(remindDue) : { setting: task?.remindDue };
-    if ("error" in start || "error" in due) {
-      setErrors({ ...("error" in start && { remindStart: start.error }), ...("error" in due && { remindDue: due.error }) });
-      return null;
-    }
-    return { ...fields(minutes), remindStart: start.setting, remindDue: due.setting };
-  }
-
-  // What the task will do, as it's filled in.
-  const summary = (() => {
-    const { minutes, error } = readLength();
-    if (error) return null;
-    const f = fields(minutes);
-    return formSummary(
-      Object.fromEntries(Object.entries({ ...f, id: "preview", title: title.trim() || "Untitled", notes: undefined, tags: [] }).filter(([, v]) => v !== undefined)) as unknown as Task,
-    );
-  })();
+  const { startDate, startTime, dueDate, dueTime } = draft;
+  const length = draftLength(draft);
+  const summary = draftSummary(draft);
 
   async function save() {
-    const c = changes();
-    if (!c) return;
-    // Ask the rules first (tags can't make it invalid, so they're left out here).
-    const preview = task ? editTask(task, c) : createTask("preview", { ...c, title: c.title ?? "", tags: [] });
-    if (!preview.ok) {
-      setErrors(byField(preview.errors));
-      return;
-    }
+    const read = readTaskDraft(draft, task);
+    if ("errors" in read) return setErrors(read.errors);
     // New tag names are created in the same write as the task: all or nothing.
     const saved = await act(
-      task ? repos.tasks.edit(task, c, toTagRefs(tags)) : repos.tasks.create({ ...c, title: c.title ?? "", tags: [] }, toTagRefs(tags)),
+      task ? repos.tasks.edit(task, read.fields, toTagRefs(tags)) : repos.tasks.create({ ...read.fields, tags: [] }, toTagRefs(tags)),
     );
     if (!saved) return;
     p.onOpenChange(false);
@@ -226,20 +124,20 @@ function TaskForm({
           }}
         >
           <Field label="Title" error={errors.title}>
-            {(a) => <Input {...a} kind="title" value={title} onChange={(e) => setTitle(e.target.value)} />}
+            {(a) => <Input {...a} kind="title" value={draft.title} onChange={(e) => write({ title: e.target.value })} />}
           </Field>
-          <Field label="Notes">{(a) => <Textarea {...a} value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
+          <Field label="Notes">{(a) => <Textarea {...a} value={draft.notes} onChange={(e) => write({ notes: e.target.value })} />}</Field>
           <Field label="Tags" help="Type to search your tags. Enter adds the highlighted one; a new name is created when you save.">
             {(a) => <TagBox {...a} value={tags} onChange={setTags} known={[...tagMap.values()]} />}
           </Field>
           {/* Fields show up as they become relevant: a start time once there's a day, an end once there's a time. */}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Day" help={startDate ? undefined : "Optional. Without a day it's an anytime task."} error={errors.startDate}>
-              {(a) => <DateField {...a} value={startDate} onChange={changeStartDate} />}
+              {(a) => <DateField {...a} value={startDate} onChange={(day) => setDraft(withStartDate(draft, day))} />}
             </Field>
             {startDate ? (
               <Field label="Start time" error={errors.startTime}>
-                {(a) => <TimeField {...a} value={startTime} onChange={changeStartTime} />}
+                {(a) => <TimeField {...a} value={startTime} onChange={(time) => setDraft(withStartTime(draft, time))} />}
               </Field>
             ) : (
               <span />
@@ -250,15 +148,15 @@ function TaskForm({
                 help={length !== null ? `Length ${formatDuration(length)}` : "Optional: how long it takes"}
                 error={errors.endTime ?? errors.duration}
               >
-                {(a) => <TimeField {...a} placeholder="No end" value={endTime} onChange={setEndTime} />}
+                {(a) => <TimeField {...a} placeholder="No end" value={draft.endTime} onChange={(endTime) => write({ endTime })} />}
               </Field>
             ) : (
               <Field label="Duration" help="Planned time, e.g. 20m, 1h 30m" error={errors.duration}>
-                {(a) => <Input {...a} placeholder="—" value={duration} onChange={(e) => setDuration(e.target.value)} />}
+                {(a) => <Input {...a} placeholder="—" value={draft.duration} onChange={(e) => write({ duration: e.target.value })} />}
               </Field>
             )}
             {reminders && startTime && (
-              <ReminderField moment="start" value={remindStart} onChange={setRemindStart} fallback={settings.beforeStart} error={errors.remindStart} />
+              <ReminderField moment="start" value={draft.remindStart} onChange={(remindStart) => write({ remindStart })} fallback={settings.beforeStart} error={errors.remindStart} />
             )}
             {/* Said once: beside the end time, or with the deadline when there's no start time. */}
             {!reminders && startTime && <RemindersNeedAccount className="pt-[31px]" />}
@@ -267,11 +165,11 @@ function TaskForm({
             <div className="flex flex-col gap-2 border-t border-ink-line-soft pt-4">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Deadline" help="The latest it can be done." error={errors.dueDate}>
-                  {(a) => <DateField {...a} value={dueDate} onChange={changeDueDate} />}
+                  {(a) => <DateField {...a} value={dueDate} onChange={(day) => setDraft(withDueDate(draft, day))} />}
                 </Field>
                 {dueDate ? (
                   <Field label="Deadline time" help="Optional. Without one: the end of that day." error={errors.dueTime}>
-                    {(a) => <TimeField {...a} value={dueTime} onChange={setDueTime} />}
+                    {(a) => <TimeField {...a} value={dueTime} onChange={(time) => write({ dueTime: time })} />}
                   </Field>
                 ) : (
                   <span />
@@ -280,8 +178,8 @@ function TaskForm({
                   <ReminderField
                     moment="deadline"
                     label="Deadline reminder"
-                    value={remindDue}
-                    onChange={setRemindDue}
+                    value={draft.remindDue}
+                    onChange={(remindDue) => write({ remindDue })}
                     fallback={settings.beforeDue}
                     error={errors.remindDue}
                   />
@@ -294,8 +192,7 @@ function TaskForm({
                 className="-ml-3 self-start"
                 onClick={() => {
                   setDeadlineOpen(false);
-                  setDueDate("");
-                  setDueTime("");
+                  setDraft(withDueDate(draft, ""));
                 }}
               >
                 <CloseIcon size={10} />
@@ -311,7 +208,7 @@ function TaskForm({
 
           {protocolOpen ? (
             <Field label="Protocol" help="Its steps show when you open the task.">
-              {() => <ProtocolPicker value={protocolId} onChange={setProtocolId} />}
+              {() => <ProtocolPicker value={draft.protocolId} onChange={(protocolId) => write({ protocolId })} />}
             </Field>
           ) : (
             <Button variant="ghost" size="sm" className="-mt-2 -ml-3 self-start" onClick={() => setProtocolOpen(true)}>
