@@ -4,12 +4,12 @@
  * Rules live in @planner/core (names, merging) and @planner/data (one write each).
  */
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { findTag, normalizeTagName } from "@planner/core";
+import { normalizeTagName } from "@planner/core";
 import type { TagUse } from "@planner/data";
 import { useData, useLive } from "@planner/data/react";
 import { act } from "@/lib/act";
 import { cn } from "@/lib/cn";
-import { nextTagTone, type Tone, toneHex } from "@planner/app";
+import { deleteTagWarning, mergeTagWarning, newTag, tagDeleted, tagRename, tagsMerged, tagTaken, tagTasksLabel, type Tone, toneHex } from "@planner/app";
 import { Button, IconButton } from "@/components/ui/button";
 import { Input, inputBase } from "@/components/ui/field";
 import { Loader } from "@/components/ui/bits";
@@ -17,8 +17,6 @@ import { PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import { toast } from "@/components/ui/toast";
 import { ConfirmDialog, TonePicker } from "./dialogs";
-
-const tasksLabel = (n: number) => (n === 0 ? "No tasks" : n === 1 ? "1 task" : `${n} tasks`);
 
 export function TagManager() {
   const { repos, unavailable } = useData();
@@ -28,14 +26,10 @@ export function TagManager() {
   if (!repos) return <p className="m-0 font-ui text-[12px] text-fg-label">{unavailable}</p>;
 
   async function add() {
-    const n = normalizeTagName(name);
-    if (!n) return;
-    const same = findTag(tags, n);
-    if (same) {
-      toast(`There's already a tag “${same.name}”.`);
-      return;
-    }
-    if (await act(repos!.tags.ensure(n, nextTagTone(tags.length)))) setName("");
+    const next = newTag(tags, name);
+    if (next.kind === "taken") toast(tagTaken(next.tag.name));
+    if (next.kind !== "new") return;
+    if (await act(repos!.tags.ensure(next.name, next.color))) setName("");
   }
 
   return (
@@ -85,21 +79,12 @@ function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
   if (!repos) return null;
 
   async function saveName() {
-    const n = normalizeTagName(name);
-    if (n === "" || n === tag.name) {
+    const next = tagRename(all, tag, name);
+    if (next.kind === "same") {
       setName(tag.name);
       setTaken(null);
-      return;
-    }
-    const other = findTag(
-      all.filter((t) => t.id !== tag.id),
-      n,
-    );
-    if (other) {
-      setTaken(other);
-      return;
-    }
-    await act(repos!.tags.rename(tag.id, n));
+    } else if (next.kind === "taken") setTaken(next.tag);
+    else await act(repos!.tags.rename(tag.id, next.name));
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -116,8 +101,7 @@ function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
   async function remove() {
     const removed = await act(repos!.tags.remove(tag.id));
     if (!removed) return;
-    const n = removed.from.length;
-    toast(n ? `Deleted “${tag.name}” and took it off ${tasksLabel(n).toLowerCase()}.` : `Deleted “${tag.name}”.`, {
+    toast(tagDeleted(tag.name, removed.from.length), {
       action: { label: "Undo", onClick: () => void act(repos!.tags.restore(removed)) },
     });
   }
@@ -150,7 +134,7 @@ function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
           aria-invalid={taken ? true : undefined}
           className={cn(inputBase, "h-8 min-w-0 flex-1 border-transparent bg-transparent font-ui text-[13px] hover:border-ink-line")}
         />
-        <span className="w-[72px] shrink-0 text-right font-ui text-[12px] text-fg-label tabular-nums">{tasksLabel(tag.uses)}</span>
+        <span className="w-[72px] shrink-0 text-right font-ui text-[12px] text-fg-label tabular-nums">{tagTasksLabel(tag.uses)}</span>
         <IconButton label={`Delete ${tag.name}`} tone="muted" onClick={() => setDeleting(true)}>
           <TrashIcon />
         </IconButton>
@@ -158,7 +142,7 @@ function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
 
       {taken && (
         <div className="ml-10 flex flex-wrap items-center gap-2" role="alert">
-          <span className="font-ui text-[12px] text-error">There's already a tag “{taken.name}”.</span>
+          <span className="font-ui text-[12px] text-error">{tagTaken(taken.name)}</span>
           <Button size="sm" onClick={() => setMerging(true)}>
             Merge into “{taken.name}”
           </Button>
@@ -179,11 +163,7 @@ function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete “${tag.name}”?`}
-        body={
-          tag.uses === 0
-            ? "No task has this tag. You can undo for a few seconds afterwards."
-            : `It comes off ${tag.uses === 1 ? "the 1 task" : `the ${tag.uses} tasks`} that ${tag.uses === 1 ? "has" : "have"} it; the tasks themselves stay. You can undo for a few seconds afterwards.`
-        }
+        body={deleteTagWarning(tag.uses)}
         confirmLabel="Delete tag"
         onConfirm={() => void remove()}
       />
@@ -194,19 +174,11 @@ function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
           onOpenChange={setMerging}
           variant="primary"
           title={`Merge “${tag.name}” into “${taken.name}”?`}
-          body={`${
-            tag.uses === 0
-              ? "Nothing is tagged with it, so"
-              : tag.uses === 1
-                ? `The task tagged “${tag.name}” gets “${taken.name}” instead, and`
-                : `The ${tag.uses} tasks tagged “${tag.name}” get “${taken.name}” instead, and`
-          } “${tag.name}” is deleted. This can't be undone.`}
+          body={mergeTagWarning(tag.name, tag.uses, taken.name)}
           confirmLabel="Merge"
           cancelLabel="Cancel"
           onConfirm={() =>
-            void act(repos.tags.merge(tag.id, taken.id), (n) =>
-              toast(n ? `Merged. ${tasksLabel(n)} now ${n === 1 ? "has" : "have"} “${taken.name}”.` : `Merged into “${taken.name}”.`),
-            )
+            void act(repos.tags.merge(tag.id, taken.id), (n) => toast(tagsMerged(n, taken.name)))
           }
         />
       )}

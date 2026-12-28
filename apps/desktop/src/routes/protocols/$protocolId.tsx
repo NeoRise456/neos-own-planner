@@ -3,7 +3,20 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type LocalDate, type ProtocolStatus, type Routine, type RoutineEntry, protocolUsage, todayOf } from "@planner/core";
 import { useData, useLive } from "@planner/data/react";
 import { cn } from "@/lib/cn";
-import { periodLabel, routinesUsing, type Tone, toneHex, useClock, usePlanLock, useProtocolMap, useRoutineModel } from "@planner/app";
+import {
+  deleteProtocolWarning,
+  nobodyUsesIt,
+  periodLabel,
+  routinesUsing,
+  stepNumber,
+  type Tone,
+  toneHex,
+  useClock,
+  usePlanLock,
+  useProtocolMap,
+  useRoutineModel,
+  whyKeepProtocol,
+} from "@planner/app";
 import { act } from "@/lib/act";
 import { usePageScroll } from "@/lib/page-scroll";
 import { Chip, Label, Loader, MoreButton, useFold } from "@/components/ui/bits";
@@ -74,9 +87,7 @@ function ProtocolPage() {
             {usage.drafts.length > 0 && <Uses key={`drafts-${protocolId}`} label="In drafts" uses={usage.drafts} routines={routineById} today={today} dim />}
             {usage.past.length > 0 && <Uses key={`past-${protocolId}`} label="Used before by" uses={usage.past} routines={routineById} today={today} past dim />}
             {usage.active.length + usage.drafts.length + usage.past.length === 0 && (
-              <span className="font-ui text-[12px] text-fg-label">
-                No routine uses it yet{oneOffs.length ? ` · ${oneOffs.length} one-off ${oneOffs.length === 1 ? "task" : "tasks"}` : ""}
-              </span>
+              <span className="font-ui text-[12px] text-fg-label">{nobodyUsesIt(oneOffs.length)}</span>
             )}
           </div>
         </div>
@@ -96,7 +107,7 @@ function ProtocolPage() {
               key={`${i}-${s}`}
               className="group grid min-h-11 grid-cols-[34px_1fr_28px] items-center gap-2.5 rounded-btn border-b border-ink-line-faint px-1 hover:bg-ink-raised"
             >
-              <span className="font-ui text-[11px] text-fg-label tabular-nums">{String(i + 1).padStart(2, "0")}</span>
+              <span className="font-ui text-[11px] text-fg-label tabular-nums">{stepNumber(i)}</span>
               <StepText locked={locked} text={s} onSave={(t) => void act(repos.protocols.editStep(protocol.id, i, t))} />
               <button
                 type="button"
@@ -138,11 +149,7 @@ function ProtocolPage() {
               Delete protocol
             </Button>
           ) : (
-            <p className="m-0 font-ui text-[12px] text-fg-label">
-              {usage.status === "active"
-                ? `A running routine uses it, so it can't be deleted. Remove it from ${usage.active.length === 1 ? "that entry" : "those entries"} first.`
-                : "Past routines used it, so it's part of their history and can't be deleted. Pick it in an entry any time to use it again."}
-            </p>
+            <p className="m-0 font-ui text-[12px] text-fg-label">{whyKeepProtocol(usage)}</p>
           )}
         </div>
       </div>
@@ -151,7 +158,7 @@ function ProtocolPage() {
         open={delOpen}
         onOpenChange={setDelOpen}
         title={`Delete “${protocol.title}”?`}
-        body={deleteWarning(usage.drafts.length, oneOffs.length)}
+        body={deleteProtocolWarning(usage.drafts.length, oneOffs.length)}
         confirmLabel="Delete protocol"
         onConfirm={async () => {
           if (!(await act(repos.protocols.remove(protocol.id), "Protocol deleted."))) return;
@@ -265,13 +272,4 @@ function Uses({ label, uses, routines, today, past, dim }: { label: string; uses
       {folds && <MoreButton hidden={hidden} what="routines" onToggle={() => setOpen(!open)} />}
     </div>
   );
-}
-
-function deleteWarning(drafts: number, oneOffs: number): string {
-  const parts = [
-    drafts > 0 && `${drafts} draft ${drafts === 1 ? "entry" : "entries"}`,
-    oneOffs > 0 && `${oneOffs} one-off ${oneOffs === 1 ? "task" : "tasks"}`,
-  ].filter(Boolean);
-  if (parts.length === 0) return "Nothing uses it, so nothing else changes.";
-  return `No running or past routine uses it. ${parts.join(" and ")} will just lose it.`;
 }
