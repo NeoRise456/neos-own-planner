@@ -236,7 +236,7 @@ If the key leaks: Keys → delete it, make another and change the variable.
 | 8.3 | Task panel, form, move, tags, undo | Every action of the desktop's panel, except the "Later" rows |
 | 8.4 | Account and sync against a local server | The two-device cases pass: offline, conflict, refused, ended session, half a sign-out |
 | 8.5 | The signed app, then the real account | A week of use with nothing lost or duplicated |
-| 8.6 | Reminders by FCM | One arrives with the screen locked, the app closed and on mobile data; none for a ticked task; never twice |
+| 8.6 | Reminders by FCM | One arrives with the screen locked, the app closed and on mobile data; none for a ticked task; never twice, unless it's changed to a later time |
 | 8.7 | Calendar, routines, protocols, "Done" on the notification | Planned with what daily use shows |
 
 ## Who builds what

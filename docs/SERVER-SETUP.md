@@ -266,7 +266,7 @@ If `planner-sync-setup` ends with an error:
 
 Two deploys, so that if something fails it's clear which part did. Nothing changes for the desktop.
 
-1. **Deploy** without `FCM_SERVICE_ACCOUNT`. `planner-api`'s log says `ran 003_push_devices.sql`, then
+1. **Deploy** without `FCM_SERVICE_ACCOUNT`. `planner-api`'s log says `ran 003_push_devices.sql` and `ran 004_reminder_sent_again.sql`, then
    `Phone reminders off: FCM_SERVICE_ACCOUNT isn't set`. The signed-in desktops stay signed in. The
    version before this one also works on the new tables, so going back needs nothing else.
 2. **The key** (MOBILE.md "Firebase, once"), in PowerShell:

@@ -177,6 +177,7 @@ A reminder is a notification **before a moment of a task**: its start, or its de
 - **Copies of one entry at the same moment** (a count with an "all by" time: "Water ×4 by 20:00") send **one** reminder: "Water 1/4 · by 20:00".
 - **Made too late for its reminder** (a task at 16:00 created at 15:55 with a 10-minute reminder): the reminder goes out at once. A moment already past sends nothing.
 - **Moving a task** moves its reminder: the new moment gets a new reminder, even if the old one was already sent.
+- **Changing a reminder already sent** (rule for every device, PC and phone; decided 2026-12-28): if its new time is **later** than when it last went out, it goes out again ("1 day before" arrived, you change it to "10 min before" → you're reminded again 10 min before). If its new time is earlier, it doesn't: the one you got was already closer to the moment. The same when the default in Settings changes. The morning summary stays at one a day.
 - **The morning summary** (Settings: on by default, at **08:00**): one notification for the day — how many tasks, the first timed one, the deadlines due today ("Today: 6 tasks · first at 09:00 · 1 deadline"). Nothing to do that day → no summary.
 - **On the desktop**, clicking a reminder opens the app on that task; clicking the summary opens Todo.
 - Reminders use **your time zone setting** to turn "16:00" into a real moment, the same way "now" does.
@@ -184,7 +185,7 @@ A reminder is a notification **before a moment of a task**: its start, or its de
 ### Decided while building the reminder rules (phase 7.1)
 
 - **A task's own setting** is 0 to 10080 minutes (a week) before, or off. The server looks a week ahead for that reason.
-- **A reminder goes out from its time until its moment**: a task created at 15:55 for 16:00 gets its 10-minute reminder at once; a moment already past sends nothing. A reminder at the moment itself (0 min) can still go out up to 5 minutes late. Each one is sent once (a key per task, moment and kind; for copies of one entry, per entry).
+- **A reminder goes out from its time until its moment**: a task created at 15:55 for 16:00 gets its 10-minute reminder at once; a moment already past sends nothing. A reminder at the moment itself (0 min) can still go out up to 5 minutes late. Each one is sent once (a key per task, moment and kind; for copies of one entry, per entry), and again only if it's changed to a later time.
 - **The text**: on a phone, which may show it later, only "Starts 18:00" or "Due Fri 18 Dec 17:00". On the desktop, "Gym" · "Starts 18:00 · in 10m"; "Essay" · "Due 23:59 · in 1h 30m"; grouped copies "Water 1/3" (cancelled copies don't count, as in Todo). Another day reads "tomorrow 00:05" or "Fri 18 Dec 17:00".
 - **The summary counts** today's open tasks in Scheduled and During the day, copies of one entry once ("Water ×4" is one); anytime tasks and the Missed list aren't counted. "First at" is the first timed task still ahead. **Deadlines** are the calendar's flags: open tasks due today that started earlier or have no start ("Vitamins, by 12:00" isn't one). It goes out at its time, up to 5 minutes late; a device that isn't connected then doesn't get it.
 

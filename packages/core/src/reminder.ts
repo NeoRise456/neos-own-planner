@@ -9,6 +9,7 @@
  * - The lead is the task's own setting, else the default from Settings (10 min before a
  *   start, 30 before a deadline). Routine tasks inherit their entry's setting.
  * - Never for a task that's done, cancelled or missed by then.
+ * - One already sent goes out again only if it's changed to a later time ("1 day before" → "10 min before").
  * - Copies of one entry at the same moment ("Water ×4 by 20:00") send one reminder.
  */
 import {
@@ -69,8 +70,8 @@ export type ReminderKind = "start" | "deadline";
 
 export interface Reminder {
   /**
-   * Unique per reminder (kind + task, or entry for grouped copies, + moment). The server
-   * records it, so a reminder is never sent twice; a moved task gets a new key.
+   * Unique per moment (kind + task, or entry for grouped copies, + moment). The server
+   * records it with when it went out (`Sent`); a moved task gets a new key.
    */
   key: string;
   kind: ReminderKind;
@@ -138,20 +139,25 @@ function candidatesOf(task: Task, d: ReminderDefaults): Candidate[] {
   return reminderMoments(task, d).flatMap(({ kind, at, firesAt }) => (firesAt === null ? [] : [{ task, kind, at, firesAt }]));
 }
 
+/** What already went out: its key → the local time it last did. Null: not known, so never again. */
+export type Sent = ReadonlyMap<string, LocalDateTime | null>;
+
 export interface DueRemindersInput {
   /** One-offs and routine tasks (expanded, saved copies on top) around now — see `reminderRange`. */
   tasks: Task[];
   defaults: ReminderDefaults;
   now: Clock;
-  /** Keys already sent. */
-  sent?: ReadonlySet<string>;
+  sent?: Sent;
 }
 
 /**
  * The reminders to send now. One goes out from its `firesAt` until its moment (so a task
  * made too late for its reminder still gets it at once), or until `LATE_GRACE_MINUTES`
- * after `firesAt` when the moment is closer than that. Never before, never twice, never
- * for a task that's done, cancelled or missed.
+ * after `firesAt` when the moment is closer than that. Never before, never for a task
+ * that's done, cancelled or missed.
+ *
+ * One that went out does so again only when its `firesAt` is now later than that: its setting
+ * was changed to closer to the moment. Changed to earlier, the one sent was already closer.
  */
 export function dueReminders({ tasks, defaults, now, sent }: DueRemindersInput): Reminder[] {
   const groups = new Map<string, Candidate[]>();
@@ -167,7 +173,6 @@ export function dueReminders({ tasks, defaults, now, sent }: DueRemindersInput):
 
   const out: Reminder[] = [];
   for (const [key, members] of groups) {
-    if (sent?.has(key)) continue;
     const open = members
       .filter((c) => taskState(c.task, now.at) === "not_done")
       .sort((a, b) => (a.task.occurrenceSlot ?? 0) - (b.task.occurrenceSlot ?? 0));
@@ -175,6 +180,8 @@ export function dueReminders({ tasks, defaults, now, sent }: DueRemindersInput):
     if (!first) continue;
 
     const { firesAt } = first;
+    const last = sent?.get(key);
+    if (last === null || (last !== undefined && firesAt <= last)) continue;
     const graceEnd = addMinutes(firesAt, LATE_GRACE_MINUTES);
     const until = first.at > graceEnd ? first.at : graceEnd;
     if (now.at < firesAt || now.at > until) continue;
@@ -216,13 +223,13 @@ export interface MorningSummary {
 
 /**
  * Today's summary, if it's due now (from `summaryAt`, for `LATE_GRACE_MINUTES`), it's on,
- * it wasn't sent, and there's something to do. `tasks` = one-offs + routine tasks around today.
+ * none went out today (also after changing its time), and there's something to do. `tasks` = one-offs + routine tasks around today.
  */
 export function dueMorningSummary(input: {
   tasks: Task[];
   defaults: ReminderDefaults;
   now: Clock;
-  sent?: ReadonlySet<string>;
+  sent?: Sent;
 }): MorningSummary | null {
   const { tasks, defaults, now, sent } = input;
   if (!defaults.summaryOn) return null;

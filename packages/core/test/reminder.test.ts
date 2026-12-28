@@ -6,6 +6,7 @@ import {
   type ReminderDefaults,
   type Routine,
   type RoutineEntry,
+  type Sent,
   type Task,
   DEFAULT_REMINDERS,
   createTask,
@@ -30,7 +31,7 @@ const task = (fields: Partial<Task> & { id: string }): Task => ({ title: fields.
 const dentist = task({ id: "dentist", startDate: "2026-12-16", startTime: "16:00", duration: 60 });
 const essay = task({ id: "essay", dueDate: "2026-12-16", dueTime: "23:59" });
 
-const due = (tasks: Task[], now: string, defaults: ReminderDefaults = D, sent?: Set<string>) =>
+const due = (tasks: Task[], now: string, defaults: ReminderDefaults = D, sent?: Sent) =>
   dueReminders({ tasks, defaults, now: at(now), sent });
 const keys = (rs: Reminder[]) => rs.map((r) => r.key);
 
@@ -92,13 +93,34 @@ describe("which tasks remind you", () => {
     expect(due([now0], "2026-12-16T16:06")).toEqual([]);
   });
 
-  it("never twice: keys already sent are skipped", () => {
-    expect(due([dentist], "2026-12-16T15:52", D, new Set(["start:dentist:2026-12-16T16:00"]))).toEqual([]);
+  it("never twice while its setting stays", () => {
+    for (const last of ["2026-12-16T15:50", "2026-12-16T15:51", null]) {
+      expect(due([dentist], "2026-12-16T15:52", D, new Map([["start:dentist:2026-12-16T16:00", last]]))).toEqual([]);
+    }
+  });
+
+  it("changed to a later time, it goes out again; to an earlier one, it doesn't", () => {
+    const with_ = (remindStart: Task["remindStart"]) => [task({ ...dentist, remindStart })];
+    const sentAt = (last: string) => new Map([["start:dentist:2026-12-16T16:00", last]]);
+    // "1 day before" went out yesterday, now it's 10 minutes before.
+    expect(due(with_(10), "2026-12-16T15:49", D, sentAt("2026-12-15T16:00"))).toEqual([]);
+    expect(keys(due(with_(10), "2026-12-16T15:50", D, sentAt("2026-12-15T16:00")))).toEqual(["start:dentist:2026-12-16T16:00"]);
+    expect(due(with_(10), "2026-12-16T15:51", D, sentAt("2026-12-16T15:50"))).toEqual([]);
+    // The one 10 minutes before went out: an hour or a day before has nothing to add.
+    expect(due(with_(60), "2026-12-16T15:52", D, sentAt("2026-12-16T15:50"))).toEqual([]);
+    expect(due(with_("off"), "2026-12-16T15:50", D, sentAt("2026-12-15T16:00"))).toEqual([]);
+    // The default from Settings counts the same.
+    expect(due([dentist], "2026-12-16T15:55", { ...D, beforeStart: 5 }, sentAt("2026-12-16T15:50"))).toHaveLength(1);
+  });
+
+  it("made too late, it went out at once: changed to a time already gone, it doesn't repeat", () => {
+    const sent = new Map([["start:dentist:2026-12-16T16:00", "2026-12-16T15:56"]]);
+    expect(due([task({ ...dentist, remindStart: 5 })], "2026-12-16T15:57", D, sent)).toEqual([]);
   });
 
   it("moving a task gives it a new reminder", () => {
     const moved = task({ ...dentist, startTime: "17:00" });
-    const sent = new Set(["start:dentist:2026-12-16T16:00"]);
+    const sent = new Map([["start:dentist:2026-12-16T16:00", "2026-12-16T15:50"]]);
     expect(keys(due([moved], "2026-12-16T16:50", D, sent))).toEqual(["start:dentist:2026-12-16T17:00"]);
   });
 
@@ -256,7 +278,7 @@ describe("the morning summary", () => {
     task({ id: "milk" }), // anytime: not counted
     task({ id: "done", startDate: today, doneAt: "2026-12-16T07:00+01:00", loggedAt: "2026-12-16T07:00+01:00" }),
   ];
-  const summary = (now: string, defaults: ReminderDefaults = D, sent?: Set<string>) =>
+  const summary = (now: string, defaults: ReminderDefaults = D, sent?: Sent) =>
     dueMorningSummary({ tasks, defaults, now: at(now), sent });
 
   it("at 08:00: the open tasks of the day, the first one ahead, the deadlines", () => {
@@ -269,7 +291,9 @@ describe("the morning summary", () => {
     expect(summary("2026-12-16T07:59")).toBeNull();
     expect(summary("2026-12-16T08:05")).not.toBeNull();
     expect(summary("2026-12-16T08:06")).toBeNull();
-    expect(summary("2026-12-16T08:00", D, new Set(["summary:2026-12-16"]))).toBeNull();
+    expect(summary("2026-12-16T08:00", D, new Map([["summary:2026-12-16", "2026-12-16T08:00"]]))).toBeNull();
+    // Moved to later the same day: still one a day.
+    expect(summary("2026-12-16T09:00", { ...D, summaryAt: "09:00" }, new Map([["summary:2026-12-16", "2026-12-16T08:00"]]))).toBeNull();
     expect(summary("2026-12-16T08:00", { ...D, summaryOn: false })).toBeNull();
     expect(summary("2026-12-16T07:30", { ...D, summaryAt: "07:30" })).not.toBeNull();
   });

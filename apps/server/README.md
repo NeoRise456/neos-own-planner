@@ -86,7 +86,8 @@ publication and its grants follow the schema: `pnpm sync:setup` locally, on ever
 `src/reminders.ts`. At the start of every minute, for each account with a signed-in device, core
 decides what's due (PLAN.md §7a, TASK.md "Reminders") and it's sent to the desktops connected then
 and to every phone. Each reminder is recorded in `reminders_sent` before it's sent, also when nobody
-is connected: never twice, never later.
+is connected: never twice, never later. The one exception, for desktops and phones alike: a reminder
+changed to a time later than when it last went out (`sent_local`) goes out again.
 
 ### Desktop: a WebSocket
 

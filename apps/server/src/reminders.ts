@@ -6,6 +6,7 @@
 import {
   LATE_GRACE_MINUTES,
   type Reminder,
+  type Sent,
   type Task,
   addMinutes,
   clockFor,
@@ -43,6 +44,9 @@ export interface ReminderDeps {
 interface Due {
   message: DeviceMessage;
   forPhones: DeviceMessage;
+  /** The local time now, and the one it was for; none for the summary: one a day. */
+  sentLocal: string;
+  firesAt: string | null;
   expiresAt: number;
 }
 
@@ -54,13 +58,16 @@ export async function sendDueReminders({ db, hub, push }: ReminderDeps, instant 
 
   for (const row of await accountsWithDevices(db, instant)) {
     try {
-      const sentRows = await db.query<{ key: string }>("SELECT key FROM reminders_sent WHERE owner_id = $1", [row.account]);
-      const due = await dueMessages(db, row, instant, new Set(sentRows.map((r) => r.key)));
-      for (const { message, forPhones, expiresAt } of due) {
-        // Recorded first, and even with nobody connected: at most once, and never later.
+      const sentRows = await db.query<{ key: string; sent_local: string | null }>("SELECT key, sent_local FROM reminders_sent WHERE owner_id = $1", [row.account]);
+      const due = await dueMessages(db, row, instant, new Map(sentRows.map((r) => [r.key, r.sent_local])));
+      for (const { message, forPhones, sentLocal, firesAt, expiresAt } of due) {
+        // Recorded first, and even with nobody connected: at most once, unless it was changed to a later time (core's rule).
         const claimed = await db.query(
-          "INSERT INTO reminders_sent (owner_id, key, sent_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING key",
-          [row.account, message.key, now],
+          `INSERT INTO reminders_sent (owner_id, key, sent_at, sent_local) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (owner_id, key) DO UPDATE SET sent_at = EXCLUDED.sent_at, sent_local = EXCLUDED.sent_local
+             WHERE reminders_sent.sent_local COLLATE "C" < $5::text
+           RETURNING key`,
+          [row.account, message.key, now, sentLocal, firesAt],
         );
         if (claimed.length === 0) continue;
         hub.send(row.account, message);
@@ -91,11 +98,11 @@ function accountsWithDevices(db: Database, instant: number, owner: string | null
 /** A reminder already recorded, as a phone would get it now; undefined when it wouldn't. */
 async function stillDue(db: Database, owner: string, key: string, instant: number): Promise<DeviceMessage | undefined> {
   const [row] = await accountsWithDevices(db, instant, owner);
-  const due = row ? await dueMessages(db, row, instant, new Set()) : [];
+  const due = row ? await dueMessages(db, row, instant, new Map()) : [];
   return due.find((d) => d.message.key === key)?.forPhones;
 }
 
-async function dueMessages(db: Database, row: AccountRow, instant: number, sent: ReadonlySet<string>): Promise<Due[]> {
+async function dueMessages(db: Database, row: AccountRow, instant: number, sent: Sent): Promise<Due[]> {
   const settings = settingsFrom(settingsFromRow(row), offsetIn(row.time_zone, instant));
   const now = clockFor(settings, instant);
   const tasks = await tasksAround(db, row.account, reminderRange(now));
@@ -106,6 +113,8 @@ async function dueMessages(db: Database, row: AccountRow, instant: number, sent:
     return {
       message: { ...about, ...reminderText(r, now) },
       forPhones: { ...about, ...phoneReminderText(r, now) },
+      sentLocal: now.at,
+      firesAt: r.firesAt,
       expiresAt: momentToEpoch(toMoment(usefulUntil(r), settings.offset)),
     };
   });
@@ -115,6 +124,8 @@ async function dueMessages(db: Database, row: AccountRow, instant: number, sent:
     due.push({
       message,
       forPhones: message,
+      sentLocal: now.at,
+      firesAt: null,
       expiresAt: instant + LATE_GRACE_MINUTES * MINUTE,
     });
   }

@@ -40,7 +40,7 @@ An extended todo app that is easy to use and lets you set up recurring tasks for
 - Definitions live in `docs/PLAN.md`, `docs/TASK.md` and `docs/SYSTEMS.md`; they win over anything here.
 - Current state: v0.2, the desktop app on real data (tasks, tags, routines, protocols). Rules live in `packages/core`, data in SQLite on the device through PowerSync, synced through a self-hosted server in phase 7.
 - **Planned, undecided:** journaling. Its shape and how it relates to tasks are not designed yet; do not invent it.
-- **Reminders (phase 7)**: before a task's start (10 min by default) and before its deadline (30 min), changeable per task and per routine entry, plus a morning summary; sent by the server to every connected device. Offline, no reminders arrive and routines and protocols can't be edited; tasks still work.
+- **Reminders (phase 7)**: before a task's start (10 min by default) and before its deadline (30 min), changeable per task and per routine entry, plus a morning summary; sent by the server to every connected device. One already sent goes out again only if you change it to a later time, on the PC and the phone alike. Offline, no reminders arrive and routines and protocols can't be edited; tasks still work.
 - Not now: backup/export, priority, subtasks, 2FA, a dashboard.
 
 ## Brand Commitments

@@ -199,7 +199,7 @@ A device never chooses its own filter, so it can't receive someone else's rows.
       ▼
  Reminder scheduler (in apps/server) ── @planner/core: expand routines, reminder rules,
       │                                  the account's time zone → "due now"
-      │ one row per reminder in reminders_sent (unique: task + kind + moment)
+      │ one row per reminder in reminders_sent (unique: task + kind + moment; when)
       ▼
  every device of the account
       desktop: an open WebSocket from the app (phase 7), if it's connected
@@ -211,7 +211,7 @@ A device never chooses its own filter, so it can't receive someone else's rows.
 | Server-sent, desktop first | Phase 7 delivers to the desktop app only (no Web Push to the phone). The phone app adds FCM in phase 8, on the same scheduler |
 | Same rules everywhere | The scheduler runs `@planner/core` in Node (pure TS), so it produces exactly the routine tasks the devices show. Server and apps deploy from the same monorepo, so `core` matches |
 | Time zone | Tasks' times are local text ("16:00"); the scheduler turns them into instants with the account's time zone from `settings`. The server runs in UTC |
-| Never twice | `reminders_sent` (account, task id, kind = start / deadline / summary, moment) is unique; a moved task gets a new moment, so a new reminder |
+| Never twice | `reminders_sent` (account, task id, kind = start / deadline / summary, moment) is unique; a moved task gets a new moment, so a new reminder. **The exception, on every device** (decided 2026-12-28): one changed to a time later than when it last went out (`sent_local`) goes out again; changed to earlier, it doesn't (TASK.md "Reminders") |
 | Ticked in time → nothing | Before sending, the scheduler checks the task's state in Postgres; ticked or cancelled anywhere → not sent |
 | **Not connected → not delivered** | A device that isn't connected at that minute gets nothing, and **nothing is sent later**. No local backup on the device (decided 2026-12-16: keep it simple). **The phone's exception** (decided 2026-12-27): Google keeps a push that found no signal until the task's moment, so it arrives while it's still useful and never after. The app shows "Not connected" (section 7) |
 | The phone's push | `src/push.ts` and `src/fcm.ts`: straight to FCM's HTTP v1, never Expo's service. Drawn by Android with the app closed. The round doesn't wait for it, so a slow or broken Google delays neither the desktop nor the next round; a passing failure is tried again for up to two and a half minutes, as the same notification, never past the task's moment. Google gets the text, the task's id and its day |

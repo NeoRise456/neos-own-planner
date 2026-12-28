@@ -111,6 +111,34 @@ describe("a reminder", () => {
     expect(pc.keys()).toEqual(["start:gym:2026-12-16T18:00", "start:gym:2026-12-16T19:00"]);
   });
 
+  it("goes out again when it's changed to later, once, and not when it's changed to earlier", async () => {
+    const pc = await connect(neo);
+    await task(neo, "gym", { ...GYM, remind_start: "1440" });
+    await round("2026-12-15T18:00");
+    await server.db.exec("UPDATE tasks SET remind_start = '10'");
+    await round("2026-12-15T18:01");
+    await round("2026-12-16T17:49");
+    expect(pc.got).toHaveLength(1);
+    await round("2026-12-16T17:50");
+    await round("2026-12-16T17:51");
+    expect(pc.keys()).toEqual(["start:gym:2026-12-16T18:00", "start:gym:2026-12-16T18:00"]);
+    await server.db.exec("UPDATE tasks SET remind_start = '60'");
+    await round("2026-12-16T17:52");
+    expect(pc.got).toHaveLength(2);
+    await server.db.exec("UPDATE tasks SET remind_start = NULL");
+    await insert("settings", neo, { id: "settings", before_start: 5 });
+    await round("2026-12-16T17:55");
+    expect(pc.got).toHaveLength(3);
+  });
+
+  it("one sent before this rule never goes out again", async () => {
+    const pc = await connect(neo);
+    await task(neo, "gym", GYM);
+    await server.db.query("INSERT INTO reminders_sent (owner_id, key, sent_at) VALUES ($1, 'start:gym:2026-12-16T18:00', '2026-12-15T23:00Z')", [neo.id]);
+    await round("2026-12-16T17:50");
+    expect(pc.got).toEqual([]);
+  });
+
   it("is lost for a device that wasn't connected, even if it connects before the moment", async () => {
     await hub.register({ sessionId: neo.sessionId, ownerId: neo.id, kind: "desktop", timeZone: "America/Bogota" });
     await task(neo, "gym", GYM);
