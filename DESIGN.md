@@ -316,6 +316,8 @@ Signed in and not connected (or not caught up yet, or the session ended): every 
 ### Settings → Reminders
 The defaults, the same on every device: before a task starts, before a deadline (the reminder field without Default and Off), and the morning summary (switch + time). Each saves itself; a custom number on Enter or when you leave it. Without an account: only "Reminders come with an account."
 
+**On the phone**, above them, only when something is wrong: a title, one grey line and a white button ("Not turned on yet" → Turn on; "Notifications are off", or the kind that is off → Open Android's settings). Nothing when all is well. On phones that limit apps in the background, "Late or missing?" at the end, with a button to the app's page.
+
 ### Settings → Startup
 **Only with an account** (it is there for reminders, which need one; signing out turns it off). Without an account the section is hidden, unless the switch is already on from before, so it can be turned off. One switch row, "Open when the computer starts", **off by default**. Its state comes from Windows (the startup list), not our settings. In a dev build it's locked (50% opacity) with the hint "Only in the installed app: this dev build can't start on its own."
 

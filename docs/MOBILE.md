@@ -153,6 +153,11 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
 after signing in, with a line that says why. Two channels: "Reminders" and "Morning summary". Tapping one opens
 the task; the summary opens Todo.
 
+- **Asking** (`notifications/ask.tsx`): one cover after the welcome, or on opening for someone already signed in. Once per
+  account on this phone, whatever the answer; from then on it's in Settings.
+- **Settings → Reminders** (`notifications/settings.tsx`) says what Android holds back, with a button to its page. The rules
+  and the texts are `push-view.ts` in `packages/app`.
+
 **Server** (built 2026-12-27; the scheduler and the rules don't change; requests and fields in `apps/server/README.md`):
 - `devices` takes `android` rows with a push token; `PUT /api/devices/push` registers the token and the time zone
   when the app opens and when either changes. A token is never in two sessions; `null` removes it (permission denied).
@@ -236,7 +241,7 @@ first version; "Decide" rows aren't.
 
 | Case | Answer |
 |---|---|
-| ColorOS closes apps and holds back notifications | Notifications Android draws itself, without waking the app; a guide to allow auto-launch and lift the battery limit. Measured in 8.6 |
+| ColorOS closes apps and holds back notifications | Google's library draws them inside our process, so the phone must let it start, unless Google Play services draws them (`proxy` in FCM). On OPPO, realme and OnePlus, Settings explains it and opens the app's page (Battery usage). No "ignore battery optimizations" permission: Google doesn't accept it for apps that can use FCM. To be measured on the phone in 8.6 |
 | "Force stop" in Android's settings | No notifications until the app is opened again. Can't be fixed; said in the app |
 | Ticked, and the app closed at once | Saved, but it may upload on the next opening; its reminder could still arrive. If it happens often, upload in the background |
 | Android's backup restores an old database (EDGE-CASES C7–C9) | Backup off for this app |
