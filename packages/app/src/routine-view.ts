@@ -207,7 +207,7 @@ export interface RoutineQuestion {
 }
 
 /** What each step asks before it's done. */
-export function routineQuestion(step: RoutineStep, routine: Routine): RoutineQuestion {
+export function routineQuestion(step: RoutineStep, routine: Routine, today: LocalDate): RoutineQuestion {
   const draft = routine.publishedAt === undefined;
   switch (step) {
     case "publish":
@@ -217,7 +217,7 @@ export function routineQuestion(step: RoutineStep, routine: Routine): RoutineQue
         confirm: "Publish",
         cancel: "Not yet",
         variant: "primary",
-        done: "Published. Its tasks start today.",
+        done: `Published. Its tasks start ${routine.startDate > today ? `on ${short(routine.startDate, today)}` : "today"}.`,
       };
     case "end":
       return {

@@ -144,13 +144,13 @@ function RoutineScreen({ routine, entries, saved }: OpenRoutine) {
       </View>
 
       {menu && <Menu label={routine.title} note={<PlanLockNote />} items={items} onClosed={() => setMenu(false)} />}
-      {asking && <Asked step={asking} routine={routine} onClosed={() => setAsking(null)} onYes={take} />}
+      {asking && <Asked step={asking} routine={routine} today={today} onClosed={() => setAsking(null)} onYes={take} />}
     </DetailScreen>
   );
 }
 
-function Asked({ step, routine, onClosed, onYes }: { step: RoutineStep; routine: OpenRoutine["routine"]; onClosed: () => void; onYes: (step: RoutineStep, done: string) => void }) {
-  const { done, ...question } = routineQuestion(step, routine);
+function Asked({ step, routine, today, onClosed, onYes }: { step: RoutineStep; routine: OpenRoutine["routine"]; today: string; onClosed: () => void; onYes: (step: RoutineStep, done: string) => void }) {
+  const { done, ...question } = routineQuestion(step, routine, today);
   return <Confirm {...question} onClosed={onClosed} onConfirm={() => onYes(step, done)} />;
 }
 

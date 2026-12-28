@@ -38,9 +38,9 @@ const done = (day: string) => copy(day, { doneAt: `${day}T10:00-05:00` });
 
 test("the list's summary counts each group, and leaves out the empty ones", () => {
   const today = "2026-11-11";
-  expect(groupsSummary(groupRoutines([published], today))).toBe("1 active");
+  expect(groupsSummary(groupRoutines([published], "2026-11-11"))).toBe("1 active");
   const ended = (id: string, endDate: string): Routine => ({ ...published, id, startDate: "2024-01-01", endDate });
-  expect(groupsSummary(groupRoutines([base, { ...base, id: "d" }, ended("a", "2025-02-01"), ended("b", "2026-02-01")], today))).toBe("0 active · 2 drafts · 2 ended");
+  expect(groupsSummary(groupRoutines([base, { ...base, id: "d" }, ended("a", "2025-02-01"), ended("b", "2026-02-01")], "2026-11-11"))).toBe("0 active · 2 drafts · 2 ended");
 });
 
 test("removed entries aren't counted", () => {
@@ -97,9 +97,14 @@ test("what's offered agrees with core", () => {
 });
 
 test("deleting says what goes with it", () => {
-  expect(routineQuestion("delete", base).body).toMatch(/never published/);
-  expect(routineQuestion("delete", published).confirm).toBe("Delete routine");
-  expect(routineQuestion("publish", base).cancel).toBe("Not yet");
+  expect(routineQuestion("delete", base, "2026-11-11").body).toMatch(/never published/);
+  expect(routineQuestion("delete", published, "2026-11-11").confirm).toBe("Delete routine");
+  expect(routineQuestion("publish", base, "2026-11-11").cancel).toBe("Not yet");
+});
+
+test("publishing says when its tasks start", () => {
+  expect(routineQuestion("publish", base, "2026-11-11").done).toBe("Published. Its tasks start today.");
+  expect(routineQuestion("publish", { ...base, startDate: "2026-11-16" }, "2026-11-11").done).toBe("Published. Its tasks start on 16 Nov.");
 });
 
 test("each step runs its own action", async () => {

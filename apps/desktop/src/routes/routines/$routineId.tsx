@@ -253,7 +253,7 @@ function RoutinePage() {
       />
 
       {STEPS.map((step) => {
-        const { confirm: confirmLabel, cancel, done, ...question } = routineQuestion(step, routine);
+        const { confirm: confirmLabel, cancel, done, ...question } = routineQuestion(step, routine, today);
         return (
           <ConfirmDialog
             key={step}
