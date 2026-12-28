@@ -6,7 +6,7 @@
  * (docs/MOBILE.md, "Shared code").
  */
 import { column, PowerSyncDatabase, Schema, Table } from "@powersync/react-native";
-import { type SyncEngine, TRACK_PREVIOUS, openRepositories } from "@planner/app";
+import { type SyncEngine, openRepositories } from "@planner/app";
 import { type ColumnType, type Db, LOCAL_TABLES, TABLES } from "@planner/data";
 import type { DataContextValue, WatchDb } from "@planner/data/react";
 import { randomUUID } from "expo-crypto";
@@ -15,7 +15,7 @@ const columnsOf = (cols: Record<string, ColumnType>) =>
   Object.fromEntries(Object.entries(cols).map(([name, type]) => [name, column[type]]));
 
 const schema = new Schema({
-  ...Object.fromEntries(Object.entries(TABLES).map(([name, cols]) => [name, new Table(columnsOf(cols), { trackPrevious: TRACK_PREVIOUS[name] ?? false })])),
+  ...Object.fromEntries(Object.entries(TABLES).map(([name, cols]) => [name, new Table(columnsOf(cols))])),
   ...Object.fromEntries(Object.entries(LOCAL_TABLES).map(([name, cols]) => [name, new Table(columnsOf(cols), { localOnly: true })])),
 });
 

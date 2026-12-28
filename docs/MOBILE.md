@@ -65,8 +65,7 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   can't get into a log.
 - Only JSON is our server's answer: a café's Wi-Fi page, whatever its status, is having no connection. Redirects
   are never followed.
-- PowerSync uploads only the columns that changed, but the server settles a task's state as one block (TASK.md "On two
-  devices"). So the schema tracks their previous values (`TRACK_PREVIOUS`) and the connector sends the four together.
+- A task's state is completed from the row as it is before it goes (TASK.md "On two devices").
 - **Coming back to the front** (`wake`): away for a minute or more, the old connection isn't trusted. It says "not in
   step" at once, so routines lock until a new connection is. Offline, it tries at once.
 - **Which servers** (`apps/mobile/src/data/servers.ts`): the real ones only when Android itself says the installed app

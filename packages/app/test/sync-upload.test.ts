@@ -86,25 +86,29 @@ describe("what's sent", () => {
 });
 
 describe("a task's state goes whole, because the server settles it as one block", () => {
-  const changes = () => server.log.flatMap((r) => r.body!.changes!.map((c) => c.data));
-  const NONE = { done_at: null, logged_at: null, cancelled_at: null, state_at: null };
-  const queue = (table: string, opData: object, previousValues?: object) =>
-    db.execute("INSERT INTO ps_crud (tx_id, data) VALUES (1, ?)", [JSON.stringify({ op: "PATCH", table, id: "x", opData, previousValues })]);
-
-  test("with what didn't change, and only if it carries some of it", async () => {
-    await queue("tasks", { done_at: "10:00", logged_at: "10:00", state_at: "10:00" }, NONE);
-    await queue("tasks", { done_at: null, logged_at: null }, { done_at: "10:00", logged_at: "10:00", state_at: "10:00" }); // empty ones may be left out
-    await queue("tasks", { title: "New" }, NONE);
-    await queue("tasks", { done_at: null }); // queued before the schema said to track it
-    await queue("tags", { name: "New" });
+  test("from the row as it is now, also for a queue from before there was an account", async () => {
+    await db.record();
+    // What PowerSync queues, as sync.rs's test sees in the real one.
+    await db.execute("INSERT INTO tasks (id, title) VALUES ('minute', 'Gym'), ('cancelled', 'Essay'), ('gone', 'Old')");
+    const set = (id: string, sql: string) => db.execute(`UPDATE tasks SET ${sql} WHERE id = ?`, [id]);
+    await set("minute", "done_at = '10:00', logged_at = '10:00', state_at = '10:00'");
+    await set("minute", "done_at = NULL, logged_at = NULL, state_at = '10:00'");
+    await set("minute", "title = 'Gym, legs'");
+    await set("cancelled", "cancelled_at = '09:00', state_at = '09:00'");
+    await set("cancelled", "cancelled_at = NULL, state_at = '09:30'");
+    await set("cancelled", "done_at = '11:00', logged_at = '11:00', state_at = '11:00'");
+    await set("gone", "done_at = '08:00', logged_at = '08:00', state_at = '08:00'");
+    await db.execute("DELETE FROM tasks WHERE id = 'gone'");
+    await db.execute("INSERT INTO tasks (id, title, done_at, logged_at, state_at) VALUES ('new', 'Run', '12:00', '12:00', '12:00')");
     await send();
-    expect(changes()).toEqual([
-      { done_at: "10:00", logged_at: "10:00", cancelled_at: null, state_at: "10:00" },
-      { done_at: null, logged_at: null, cancelled_at: null, state_at: "10:00" },
-      { title: "New" },
-      { done_at: null },
-      { name: "New" },
-    ]);
+
+    const sent = (id: string) => server.log.flatMap((r) => r.body!.changes!.filter((c) => c.id === id).map((c) => c.data));
+    const open = { done_at: null, logged_at: null, cancelled_at: null, state_at: "10:00" };
+    const done = { done_at: "11:00", logged_at: "11:00", cancelled_at: null, state_at: "11:00" };
+    expect(sent("minute")).toEqual([{ title: "Gym" }, open, open, { title: "Gym, legs" }]);
+    expect(sent("cancelled")).toEqual([{ title: "Essay" }, done, done, done]);
+    expect(sent("gone")).toEqual([{ title: "Old" }, { done_at: "08:00", logged_at: "08:00", state_at: "08:00" }, null]);
+    expect(sent("new")).toEqual([{ title: "Run", done_at: "12:00", logged_at: "12:00", cancelled_at: null, state_at: "12:00" }]);
   });
 });
 

@@ -8,7 +8,7 @@
 import { runQuery } from "@planner/data";
 import { LOCAL_TABLES, TABLES } from "@planner/data/schema";
 import { type TestDb, testDb } from "../../data/test/sqlite";
-import { type EngineStatus, type QueuedChange, type SyncConnector, type SyncDb, TRACK_PREVIOUS } from "../src/index";
+import type { EngineStatus, QueuedChange, SyncConnector, SyncDb } from "../src/index";
 
 type Change = { op: "PUT" | "PATCH" | "DELETE"; table: string; id: string; data?: Record<string, unknown> };
 
@@ -221,18 +221,17 @@ export async function engine(retryMs = 5_000): Promise<Engine> {
     async record() {
       await db.execute("CREATE TABLE tx (n INTEGER)");
       await db.execute("INSERT INTO tx VALUES (0)");
-      const queue = (op: string, table: string, row: string, columns: string, before = "") =>
+      const queue = (op: string, table: string, row: string, columns: string) =>
         `INSERT INTO ps_crud (tx_id, data) VALUES ((SELECT n FROM tx), json_object('op', '${op}', 'table', '${table}', 'id', ${row}.id, 'opData',
-          (SELECT json(json_group_object(k, v)) FROM (${columns}))${before}));`;
+          (SELECT json(json_group_object(k, v)) FROM (${columns}))));`;
       for (const [table, columns] of Object.entries(TABLES)) {
         const names = Object.keys(columns);
+        // A new row carries what isn't empty.
         const set = names.map((n) => `SELECT '${n}' AS k, NEW.${n} AS v WHERE NEW.${n} IS NOT NULL`).join(" UNION ALL ");
         // An update carries the columns that changed, also the ones now empty.
         const changes = names.map((n) => `SELECT '${n}' AS k, NEW.${n} AS v WHERE NEW.${n} IS NOT OLD.${n}`).join(" UNION ALL ");
         await db.execute(`CREATE TRIGGER put_${table} AFTER INSERT ON ${table} BEGIN ${queue("PUT", table, "NEW", set)} END`);
-        const tracked = TRACK_PREVIOUS[table]?.columns.map((n) => `'${n}', OLD.${n}`).join(", ");
-        const before = tracked ? `, 'previousValues', json_object(${tracked})` : "";
-        await db.execute(`CREATE TRIGGER patch_${table} AFTER UPDATE ON ${table} BEGIN ${queue("PATCH", table, "NEW", changes, before)} END`);
+        await db.execute(`CREATE TRIGGER patch_${table} AFTER UPDATE ON ${table} BEGIN ${queue("PATCH", table, "NEW", changes)} END`);
         await db.execute(`CREATE TRIGGER del_${table} AFTER DELETE ON ${table} BEGIN
           INSERT INTO ps_crud (tx_id, data) VALUES ((SELECT n FROM tx), json_object('op', 'DELETE', 'table', '${table}', 'id', OLD.id)); END`);
       }

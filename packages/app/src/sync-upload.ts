@@ -16,12 +16,7 @@ export interface QueuedChange {
   id: string;
   /** An update carries only the columns whose value changed. */
   opData?: Record<string, unknown>;
-  /** What the columns in `TRACK_PREVIOUS` had before an update. */
-  previousValues?: Record<string, unknown>;
 }
-
-/** For each table's `trackPrevious` in the app's PowerSync schema: without it a state goes incomplete. */
-export const TRACK_PREVIOUS: Readonly<Record<string, { columns: string[] }>> = { tasks: { columns: [...TASK_STATE_COLUMNS] } };
 
 export interface UploadQueue {
   /** The queue's transactions, oldest first. Completing one also completes those before it. */
@@ -59,16 +54,17 @@ export async function sendOldest(
   ended: (session: Session) => Error,
   stop: AbortSignal,
 ): Promise<void> {
-  const changes: Outgoing[] = [];
+  const queued: QueuedChange[] = [];
   let last: { complete(): Promise<void> } | null = null;
   const transactions = db.getCrudTransactions()[Symbol.asyncIterator]();
-  while (changes.length < MAX_CHANGES) {
+  while (queued.length < MAX_CHANGES) {
     const next = await transactions.next();
     if (next.done) break;
-    for (const entry of next.value.crud) changes.push({ entry, json: toJson(entry) });
+    queued.push(...next.value.crud);
     last = next.value;
   }
   if (!last) return;
+  const changes: Outgoing[] = (await wholeStates(db, queued)).map((entry) => ({ entry, json: toJson(entry) }));
 
   const refused: Refused[] = [];
   for (const [from, to] of split(changes.map((c) => utf8Length(c.json)))) {
@@ -104,17 +100,34 @@ export async function sendOldest(
   }
 }
 
-const toJson = (entry: QueuedChange) => JSON.stringify({ op: entry.op, table: entry.table, id: entry.id, data: dataOf(entry) });
+const toJson = ({ op, table, id, opData }: QueuedChange) => JSON.stringify({ op, table, id, data: opData ?? null });
 
 /**
  * A task's state travels whole, because the server settles it as one block (TASK.md "On two
- * devices"). PowerSync leaves out what didn't change: unticking within the same minute would go
- * without its `state_at`, and lose; ticking wouldn't say that it's not cancelled.
+ * devices"). The queue leaves out what didn't change: an untick within the same minute would go
+ * without its `state_at` and lose, and a tick wouldn't say that the task isn't cancelled.
+ *
+ * What's missing comes from the row as it is now: PowerSync applies no download while changes
+ * wait, so it's the latest action on this device. An earlier change then already carries the final
+ * state, which the later ones repeat. It works for whatever was queued before, months ago too.
  */
-function dataOf({ op, table, opData, previousValues }: QueuedChange): Record<string, unknown> | null {
-  if (!opData) return null;
-  if (op !== "PATCH" || table !== "tasks" || !previousValues || !TASK_STATE_COLUMNS.some((c) => c in opData)) return opData;
-  return { ...Object.fromEntries(TASK_STATE_COLUMNS.map((c) => [c, previousValues[c] ?? null])), ...opData };
+async function wholeStates(db: Db, changes: QueuedChange[]): Promise<QueuedChange[]> {
+  const carriesState = ({ table, opData }: QueuedChange) => table === "tasks" && !!opData && TASK_STATE_COLUMNS.some((c) => c in opData);
+  const ids = [...new Set(changes.filter(carriesState).map((c) => c.id))];
+  if (ids.length === 0) return changes;
+  const rows = await db.getAll<{ id: string }>(
+    `SELECT id, ${TASK_STATE_COLUMNS.join(", ")} FROM tasks WHERE id IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify(ids)],
+  );
+  const now = new Map(rows.map(({ id, ...state }) => [id, state]));
+  const empty = Object.fromEntries(TASK_STATE_COLUMNS.map((c) => [c, null]));
+  return changes.map((change) => {
+    if (!carriesState(change)) return change;
+    const state = now.get(change.id);
+    if (state) return { ...change, opData: { ...change.opData, ...state } };
+    // Deleted since. A new row only leaves out what's empty.
+    return change.op === "PUT" ? { ...change, opData: { ...empty, ...change.opData } } : change;
+  });
 }
 
 /** Bytes this text takes when sent (not every engine has `TextEncoder`). */
