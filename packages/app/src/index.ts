@@ -10,6 +10,7 @@ export * from "./account-steps";
 export * from "./account-words";
 export * from "./actions";
 export * from "./clock";
+export * from "./color-math";
 export * from "./data-hooks";
 export * from "./draft-keeper";
 export * from "./glyph";

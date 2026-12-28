@@ -2,7 +2,7 @@
  * Where a screen can go. A task is opened with its id **and the day it's on**: a routine task
  * nobody touched isn't stored, and only its day can produce it (`useTask`, `task/use-task.ts`).
  */
-import type { LocalDate } from "@planner/core";
+import type { LocalDate, LocalTime } from "@planner/core";
 import { router } from "expo-router";
 
 /** Closes the screen on top. Opened from a notification there may be nothing under it: then Todo. */
@@ -12,7 +12,7 @@ export function goBack() {
 }
 
 export interface Screen {
-  /** Its file in `app/`. */
+  /** Its file in `app/`; for the sections, the one on screen ("index" = Todo). */
   name: string;
   /** The task it's about. */
   id?: string;
@@ -47,7 +47,7 @@ function open(...[href]: Parameters<typeof router.push>) {
 }
 
 /** What's half written in these is lost when they close. */
-const WRITING = ["task-form", "move", "sign-in"];
+const WRITING = ["task-form", "move", "sign-in", "routine-form", "routine-dates", "entry-form", "protocol-form"];
 
 export const nav = {
   /** Back to Todo from however deep. */
@@ -73,13 +73,32 @@ export const nav = {
   /** Done now / on time / pick a time, for a task whose time ran out. */
   lateTick: (id: string, day: LocalDate) => open({ pathname: "/late-tick", params: { id, day } }),
   editTask: (id: string, day: LocalDate) => open({ pathname: "/task-form", params: { id, day } }),
-  /** The full form for a new task; `day` = the day being looked at, `title` = what was already typed. */
-  newTask: (day: LocalDate, title = "") => open({ pathname: "/task-form", params: { day, title } }),
+  /**
+   * The full form for a new task; `day` = the day being looked at, `title` = what was already typed.
+   * From the calendar also the hour, how long (minutes) and the tag it's filtered by.
+   */
+  newTask: (day: LocalDate, title = "", { startTime, duration, tag }: { startTime?: LocalTime; duration?: number; tag?: string } = {}) =>
+    open({ pathname: "/task-form", params: { day, title, ...(startTime && { startTime }), ...(duration !== undefined && { duration: String(duration) }), ...(tag && { tag }) } }),
   /** The form with what was being written when the app closed (`task/kept-form.ts`). */
   continueForm: (id?: string, day?: LocalDate) => open({ pathname: "/task-form", params: { ...(id && { id }), ...(day && { day }), draft: "1" } }),
   move: (id: string, day: LocalDate) => open({ pathname: "/move", params: { id, day } }),
   goToDay: () => open("/go-to-day"),
+  // Routines and protocols. `new…` go to the form; the others to the thing itself, or a form about it.
+  routine: (id: string) => open({ pathname: "/routine", params: { id } }),
+  newRoutine: () => open("/routine-form"),
+  /** Title, purpose and color. */
+  editRoutine: (id: string) => open({ pathname: "/routine-form", params: { id } }),
+  /** Its dates, or the dates of the copy that starts it again. */
+  routineDates: (id: string, mode: "dates" | "duplicate") => open({ pathname: "/routine-dates", params: { id, mode } }),
+  newEntry: (routineId: string) => open({ pathname: "/entry-form", params: { routineId } }),
+  editEntry: (routineId: string, id: string) => open({ pathname: "/entry-form", params: { routineId, id } }),
+  protocol: (id: string) => open({ pathname: "/protocol", params: { id } }),
+  newProtocol: () => open("/protocol-form"),
+  /** Just made in its form: it takes the form's place, so Back returns to the list. */
+  madeRoutine: (id: string) => router.replace({ pathname: "/routine", params: { id } }),
+  madeProtocol: (id: string) => router.replace({ pathname: "/protocol", params: { id } }),
   settings: () => open("/settings"),
+  tags: () => open("/tags"),
   signIn: () => open("/sign-in"),
   timeZone: () => open("/time-zone"),
 };

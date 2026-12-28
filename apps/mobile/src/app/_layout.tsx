@@ -16,8 +16,8 @@ import { Snackbar } from "@/ui/snackbar";
 
 SplashScreen.preventAutoHideAsync();
 
-/** Todo is always under whatever opens first (a notification opens a task directly). */
-export const unstable_settings = { anchor: "index" };
+/** The sections, on Todo, are always under whatever opens first (a notification opens a task directly). */
+export const unstable_settings = { anchor: "(tabs)" };
 
 /** A `<Sheet>` over the screen behind; it animates itself. */
 const SHEET = { presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } } as const;
@@ -55,13 +55,20 @@ export default function RootLayout() {
         <StatusBar style="light" />
         <AccountLayer>
           <Stack screenLayout={({ children }) => <Covered>{children}</Covered>} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
-            <Stack.Screen name="index" />
+            <Stack.Screen name="(tabs)" />
             <Stack.Screen name="go-to-day" options={SHEET} />
             <Stack.Screen name="task" options={SHEET} />
             <Stack.Screen name="late-tick" options={SHEET} />
             <Stack.Screen name="task-form" options={FORM} />
             <Stack.Screen name="move" options={FORM} />
+            <Stack.Screen name="routine" />
+            <Stack.Screen name="routine-form" options={FORM} />
+            <Stack.Screen name="routine-dates" options={FORM} />
+            <Stack.Screen name="entry-form" options={FORM} />
+            <Stack.Screen name="protocol" />
+            <Stack.Screen name="protocol-form" options={FORM} />
             <Stack.Screen name="settings" />
+            <Stack.Screen name="tags" />
             <Stack.Screen name="sign-in" options={FORM} />
             <Stack.Screen name="time-zone" options={FORM} />
           </Stack>

@@ -1,6 +1,6 @@
 /**
  * Short messages at the bottom (the desktop's toasts), one at a time: a new one replaces the
- * last. Above every screen, the add bar and the keyboard.
+ * last. Above every screen, the add bar, the tab bar and the keyboard.
  *
  *   showMessage("Saved.")
  *   showMessage("Cancelled “Run”.", { label: "Undo", onPress })
@@ -8,10 +8,12 @@
  */
 import { useEffect, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text } from "react-native";
+import { useSegments } from "expo-router";
 import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 import { color, radius, text, TOUCH } from "@/theme";
+import { TAB_BAR } from "./tab-bar";
 
 export interface MessageAction {
   label: string;
@@ -71,6 +73,8 @@ export function Snackbar() {
   const message = useMessage((s) => s.message);
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
+  const [first] = useSegments();
+  const tabs = first === "(tabs)" && keyboard === 0 ? TAB_BAR : 0;
 
   useEffect(() => {
     if (!message) return;
@@ -85,7 +89,7 @@ export function Snackbar() {
       entering={FadeInDown.duration(200)}
       exiting={FadeOut.duration(150)}
       accessibilityLiveRegion="polite"
-      style={[styles.bar, { bottom: insets.bottom + keyboard + TOUCH + 24 }]}
+      style={[styles.bar, { bottom: insets.bottom + keyboard + tabs + TOUCH + 24 }]}
     >
       <Text style={[text.ui, styles.text]} numberOfLines={2}>{message.text}</Text>
       {message.action && (

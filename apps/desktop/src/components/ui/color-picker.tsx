@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { cn } from "@/lib/cn";
-import { luminance } from "@planner/app";
+import { clamp01, hexToHsv, hsvToHex, luminance, normalizeHex } from "@planner/app";
 import { Button } from "./button";
 import { inputBase } from "./field";
 
@@ -87,7 +87,7 @@ function useDrag(onMove: (x: number, y: number) => void) {
   const ref = useRef<HTMLDivElement>(null);
   const at = (e: PointerEvent<HTMLDivElement>) => {
     const r = ref.current!.getBoundingClientRect();
-    onMove(clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height));
+    onMove(clamp01((e.clientX - r.left) / r.width), clamp01((e.clientY - r.top) / r.height));
   };
   return {
     ref,
@@ -110,7 +110,7 @@ function Area({ hue, s, v, onChange }: { hue: number; s: number; v: number; onCh
     const m = moves[e.key];
     if (!m) return;
     e.preventDefault();
-    onChange(clamp(s + m[0]), clamp(v + m[1]));
+    onChange(clamp01(s + m[0]), clamp01(v + m[1]));
   };
   return (
     <div
@@ -159,35 +159,4 @@ function HueBar({ hue, onChange }: { hue: number; onChange: (h: number) => void 
       />
     </div>
   );
-}
-
-// ── Color math (display only) ──────────────────────────────────────────
-
-const clamp = (n: number) => Math.min(1, Math.max(0, n));
-
-/** "b9a6f0", "#B9A6F0", "#abc" → "#B9A6F0"; anything else → null. */
-export function normalizeHex(text: string): string | null {
-  let t = text.trim().replace(/^#/, "");
-  if (/^[0-9a-f]{3}$/i.test(t)) t = t.replace(/./g, (c) => c + c);
-  return /^[0-9a-f]{6}$/i.test(t) ? `#${t.toUpperCase()}` : null;
-}
-
-function hexToHsv(hex: string): { h: number; s: number; v: number } | null {
-  const n = normalizeHex(hex);
-  if (!n) return null;
-  const int = parseInt(n.slice(1), 16);
-  const [r, g, b] = [(int >> 16) / 255, ((int >> 8) & 255) / 255, (int & 255) / 255];
-  const max = Math.max(r, g, b);
-  const d = max - Math.min(r, g, b);
-  let h = 0;
-  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return { h: Math.round((h * 60 + 360) % 360), s: max ? d / max : 0, v: max };
-}
-
-function hsvToHex({ h, s, v }: { h: number; s: number; v: number }): string {
-  const f = (n: number) => {
-    const k = (n + h / 60) % 6;
-    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
-  };
-  return `#${[f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
 }

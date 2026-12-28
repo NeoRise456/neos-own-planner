@@ -66,12 +66,21 @@ export function useTappedNotifications() {
 }
 
 interface State {
+  index?: number;
   routes: { name: string; params?: object; state?: unknown }[];
 }
 
 /** The root layout's stack: the router keeps it inside a state of its own. */
 function screensIn(state: unknown): Screen[] {
   const { routes = [] } = (state ?? {}) as Partial<State>;
-  const inside = routes.length === 1 && routes[0]?.state;
-  return inside ? screensIn(inside) : routes.map(({ name, params }) => ({ name, id: (params as { id?: string } | undefined)?.id }));
+  const inside = routes.length === 1 && routes[0]?.name !== SECTIONS && routes[0]?.state;
+  return inside ? screensIn(inside) : routes.map((r) => ({ name: r.name === SECTIONS ? sectionIn(r.state) : r.name, id: (r.params as { id?: string } | undefined)?.id }));
+}
+
+const SECTIONS = "(tabs)";
+
+/** The section on screen. Until one is opened there's no state: it's Todo. */
+function sectionIn(state: unknown): string {
+  const { routes = [], index = 0 } = (state ?? {}) as Partial<State>;
+  return routes[index]?.name ?? "index";
 }

@@ -1,7 +1,7 @@
 /** The task form, new and edit (DESIGN.md "Task form"). What its fields do to each other and what they save is @planner/app's (`task-draft.ts`). */
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, StyleSheet, Text, View } from "react-native";
-import { type LocalDate, type Tag, type Task, type TaskFields, formatDuration, todayOf, validateTask } from "@planner/core";
+import { type LocalDate, type LocalTime, type Tag, type Task, type TaskFields, formatDuration, todayOf, validateTask } from "@planner/core";
 import {
   changedTags,
   currentClock,
@@ -75,10 +75,13 @@ export default function TaskFormRoute() {
 
 /** Opened with the title typed in quick-add, if any. The day being looked at (a day gone by isn't one to plan on), and the tag Todo is filtered by, so the task shows there. */
 function NewTask({ known, kept }: { known: Tag[]; kept: KeptForm | null }) {
-  const { day, title } = useLocalSearchParams<{ day?: LocalDate; title?: string }>();
-  const tagFilter = useUi((s) => s.tagFilter);
+  const { day, title, startTime, duration, tag } = useLocalSearchParams<{ day?: LocalDate; title?: string; startTime?: LocalTime; duration?: string; tag?: string }>();
+  const todoTag = useUi((s) => s.tagFilter);
   const today = todayOf(currentClock());
-  return <TaskForm known={known} kept={kept} title={title} initial={{ startDate: day && day >= today ? day : undefined, tags: tagFilter ? [tagFilter] : [] }} />;
+  // An hour touched on the calendar counts as it is, also on a day gone by.
+  const startDate = day && (startTime || day >= today) ? day : undefined;
+  const chosen = tag ?? todoTag;
+  return <TaskForm known={known} kept={kept} title={title} initial={{ startDate, startTime: startDate && startTime, duration: startTime && duration ? Number(duration) : undefined, tags: chosen ? [chosen] : [] }} />;
 }
 
 /** Keeps what it opened with: a change from another device doesn't take away what's being written, and only what's different is saved. */

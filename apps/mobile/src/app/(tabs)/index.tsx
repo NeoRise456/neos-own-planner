@@ -176,8 +176,8 @@ export default function Todo() {
   }
 
   return (
-    // Its "padding" replaces the bottom padding of its own style, so the screen's goes inside.
-    <KeyboardAvoidingView behavior="padding" style={styles.screen} keyboardVerticalOffset={-insets.bottom}>
+    // The tab bar has the phone's own bar under it, and leaves while the keyboard is up.
+    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
       <View style={styles.fill} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
         {room < TINY ? (
           <View style={{ height: insets.top }} />
@@ -268,7 +268,7 @@ export default function Todo() {
         </GestureDetector>
 
         {repos && (
-          <View style={[styles.add, { paddingBottom: insets.bottom + 8 }]}>
+          <View style={styles.add}>
             <QuickAdd day={day} today={today} tagId={tagFilter} />
           </View>
         )}
@@ -320,5 +320,5 @@ const styles = StyleSheet.create({
     borderBottomColor: color.lineSoft,
   },
   today: { marginTop: 28, alignItems: "center" },
-  add: { paddingHorizontal: 20, paddingTop: 8, borderTopWidth: 1, borderTopColor: color.lineFaint, backgroundColor: color.bg },
+  add: { paddingHorizontal: 20, paddingVertical: 8, borderTopWidth: 1, borderTopColor: color.lineFaint, backgroundColor: color.bg },
 });
