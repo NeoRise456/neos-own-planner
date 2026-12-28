@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccountSettings } from "@/account/settings";
 import { actOk } from "@/lib/act";
 import { goBack, nav } from "@/lib/nav";
+import { BatteryHelp, PushNoticeRow } from "@/notifications/settings";
 import { LeadSetting, RemindersNeedAccount } from "@/task/reminder-field";
 import { color, font, radius, text } from "@/theme";
 import { RoundButton } from "@/ui/button";
@@ -64,11 +65,11 @@ function RemindersSection() {
   const settings = useSettings();
   const owned = hasAccount(useAccount());
   const save = async (changes: SettingsChanges) => (repos ? actOk(repos.settings.edit(changes)) : false);
-  // Step 8.6 puts here whether Android lets the app show them.
   return (
     <Section title="Reminders" description="A notification before a task starts and before its deadline. These are the defaults; a task can have its own.">
       {owned ? (
         <View style={styles.block}>
+          <PushNoticeRow />
           <LeadSetting moment="start" label="Before a task starts" value={settings.beforeStart} onSave={(m) => save({ beforeStart: m })} />
           <LeadSetting moment="deadline" label="Before a deadline" value={settings.beforeDue} onSave={(m) => save({ beforeDue: m })} />
           <View style={styles.line} />
@@ -79,6 +80,7 @@ function RemindersSection() {
             onChange={(on) => void save({ summaryOn: on })}
           />
           {settings.summaryOn && <TimeField label="Sent at" required value={settings.summaryAt} onChange={(at) => void (at && save({ summaryAt: at }))} />}
+          <BatteryHelp />
         </View>
       ) : (
         <RemindersNeedAccount />

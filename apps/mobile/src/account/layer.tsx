@@ -4,8 +4,8 @@
  * which, so a step that was cut off by closing the app comes back by itself.
  *
  * Android's Back: the question before the first upload → Cancel · a first sync or signing out →
- * leaves the app, which goes on · welcome → Open my planner. A first sync that can still be
- * undone has "Not now".
+ * leaves the app, which goes on · welcome → Open my planner · the question
+ * about reminders → Not now. A first sync that can still be undone has "Not now".
  *
  * An ended session and refused changes cover nothing: the app keeps working (`alert.tsx`, Settings).
  */
@@ -17,6 +17,7 @@ import { useData } from "@planner/data/react";
 import { account } from "@/lib/account";
 import { act } from "@/lib/act";
 import { nav } from "@/lib/nav";
+import { AskReminders, useAsksForReminders } from "@/notifications/ask";
 import { color, font, radius, text } from "@/theme";
 import { Button } from "@/ui/button";
 import { showMessage } from "@/ui/snackbar";
@@ -48,6 +49,8 @@ export function AccountLayer({ children }: { children: ReactNode }) {
     nav.todo();
   }, []);
 
+  const asksForReminders = useAsksForReminders();
+
   const cover =
     state.status === "confirm-upload" ? (
       <ConfirmUpload state={state} />
@@ -57,6 +60,8 @@ export function AccountLayer({ children }: { children: ReactNode }) {
       <FirstSync state={state} />
     ) : state.status === "signed-in" && greet === user ? (
       <Welcome state={state} onDone={openPlanner} />
+    ) : state.status === "signed-in" && asksForReminders ? (
+      <AskReminders userId={state.user.id} />
     ) : null;
 
   return (
@@ -178,7 +183,7 @@ function useLasts(value: boolean, ms: number): boolean {
   return value && lasted;
 }
 
-/** Once, after the first download. Step 8.6 asks here for the permission to show reminders. */
+/** Once, after the first download. The question about reminders comes after it. */
 function Welcome({ state: { user, sync }, onDone }: { state: In<"signed-in">; onDone: () => void }) {
   return (
     <Cover
