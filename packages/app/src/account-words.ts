@@ -92,7 +92,7 @@ export function signInError(r: Exclude<SignInResult, { ok: true }>, device: Devi
     case "wrong-credentials":
       return "Wrong username or password.";
     case "rate-limited":
-      return `Too many tries. Try again in ${r.retryAfterSeconds} s.`;
+      return `Too many tries. Try again in ${r.retryAfterSeconds}\u00a0s.`;
     case "unreachable":
       return "Can't reach the server. Check your connection and try again.";
     case "other-account":

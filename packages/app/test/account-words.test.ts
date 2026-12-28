@@ -76,7 +76,7 @@ describe("the state", () => {
 
 test("why signing in failed", () => {
   expect(signInError({ ok: false, reason: "wrong-credentials" }, "phone")).toBe("Wrong username or password.");
-  expect(signInError({ ok: false, reason: "rate-limited", retryAfterSeconds: 42 }, "phone")).toBe("Too many tries. Try again in 42 s.");
+  expect(signInError({ ok: false, reason: "rate-limited", retryAfterSeconds: 42 }, "phone")).toBe("Too many tries. Try again in 42\u00a0s.");
   expect(signInError({ ok: false, reason: "other-account", owner: "neo" }, "phone")).toBe("This phone holds neo's data. Sign in as neo, or remove that data first.");
   expect(signInError({ ok: false, reason: "unknown" }, "phone")).toBe("Something went wrong. Try again.");
 });
