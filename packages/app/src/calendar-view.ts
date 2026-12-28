@@ -253,6 +253,9 @@ const AGENDA_STEP = 14;
  * The agenda from `from` on, worked out as it's asked for: `read(100)` gives at least that many
  * rows, or all there are. Routine tasks are the costly part (a year of them is thousands), and most
  * of the time nobody scrolls past the first weeks.
+ *
+ * A task that runs over several days ("Essay, by Sun") is listed once, on the first of them (and
+ * today), then as a deadline: repeated every day it would bury the rest.
  */
 export function agendaReader({ oneOffs, saved, routines, entries, from, to, today, tagId, palette }: AgendaInput): (atLeast: number) => AgendaPage {
   const rows: AgendaRow[] = [];
@@ -262,9 +265,12 @@ export function agendaReader({ oneOffs, saved, routines, entries, from, to, toda
   const last = minDate(to, [...lastOf(oneOffs), ...lastOf(saved), ...running].reduce(maxDate, maxDate(from, today)));
   let next = from;
   let gap: LocalDate | null = null;
+  const listed = new Set<string>();
 
   function add(d: CalendarDay) {
-    const items = monthItems(d, palette);
+    const during = d.during.filter((t) => !listed.has(t.id) || d.day === today);
+    for (const t of tasksOnDays([d])) listed.add(t.id);
+    const items = monthItems({ ...d, during }, palette);
     if (!items.length && d.day !== from && d.day !== today) {
       gap ??= d.day;
       return;

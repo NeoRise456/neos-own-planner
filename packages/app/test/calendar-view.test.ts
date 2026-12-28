@@ -206,9 +206,31 @@ describe("agenda", () => {
     expect(page.tasks.map((x) => x.title)).toEqual(["gym", "bill"]);
   });
 
-  test("a deadline far away shows every day until then, and stops where it's told", () => {
-    const page = read({ oneOffs: [t("book", { startDate: TODAY, dueDate: "2030-01-01" })], to: "2027-01-10" })(1000);
+  test("a task of several days is listed on the first one, today, and as its deadline", () => {
+    const essay = t("essay", { startDate: "2026-12-26", dueDate: "2026-12-31" });
+    const report = t("report", { startDate: "2026-12-29", startTime: "09:00", dueDate: "2027-01-01" });
+    const page = read({ from: "2026-12-25", oneOffs: [essay, report] })(1000);
+    expect(say(page.rows)).toEqual([
+      "2026-12-25 empty",
+      "2026-12-26",
+      "essay",
+      "2026-12-27..2026-12-27",
+      "2026-12-28",
+      "essay",
+      "2026-12-29",
+      "report",
+      "2026-12-30..2026-12-30",
+      "2026-12-31",
+      "essay",
+      "2027-01-01",
+      "report",
+    ]);
+  });
+
+  test("it never goes past the last day it's given", () => {
+    const page = read({ routines: [morning], entries: ENTRIES, palette: PLAN, to: "2027-01-10" })(10_000);
     expect(page.rows.at(-1)).toMatchObject({ kind: "item", day: "2027-01-10" });
+    expect(page.done).toBe(true);
   });
 
   test("its headings and gaps in words", () => {
