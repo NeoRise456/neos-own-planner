@@ -159,7 +159,7 @@ components:
 
 # Design System: planner
 
-The handoff this was built from is `design/DESIGN.md` (+ `design/tokens.css`, `design/screens/`). This file records the system **as implemented**, including the changes approved since (listed under Do's and Don'ts). Code tokens: `apps/desktop/src/styles/tokens.css` and `index.css`; tone helpers: `apps/desktop/src/lib/tones.ts`.
+The handoff this was built from is `design/DESIGN.md` (+ `design/tokens.css`, `design/screens/`). This file records the system **as implemented**, including the changes approved since (listed under Do's and Don'ts). Code tokens: `apps/desktop/src/styles/tokens.css` and `index.css`; tone helpers: `packages/app/src/tones.ts`.
 
 ## Overview
 
@@ -323,7 +323,7 @@ The defaults, the same on every device: before a task starts, before a deadline 
 Each tag is a row: a 32px color swatch (opens the tone picker), the name as an input that only shows its border on hover/focus (Enter or leaving saves, Escape puts it back), "N tasks" in label grey, and a muted trash button. A name another tag has turns the field red and offers **Merge into “X”** (with a confirm) or **Keep**. Deleting asks first (danger confirm saying how many tasks lose the tag), then gives a toast with Undo.
 
 ### Routine and protocol lists
-The only place that lists them. Code: `components/app/list-page.tsx`, `routes/routines/index.tsx`, `routes/protocols/index.tsx`; the order is `groupRoutines` (`lib/routine-view.ts`) and core's `sortByProtocolStatus`.
+The only place that lists them. Code: `components/app/list-page.tsx`, `routes/routines/index.tsx`, `routes/protocols/index.tsx`; the order is `groupRoutines` (`packages/app/src/routine-view.ts`) and core's `sortByProtocolStatus`.
 - **Heading:** the totals in label type ("1 active · 2 drafts · 8 ended"), the title, and the page's one white button, "New …". Groups are a section label with their order in words on the right ("First to end first"); cards sit in equal columns of at least 270px, 12px apart. The whole card is the link; hover steps the grey, nothing lifts.
 - **Active** (running, then not started yet): tone mark, title 18/800, purpose, consistency at 28/800 with a 3px white bar, "41 days left" / "Ends today" / "Starts 18 Jan", then its dates and entries. The first to end comes first; the ones not started go last, the first to start first.
 - **Drafts:** outlined mark, no numbers, "No entries yet" or "2 entries ready". The first to start first.

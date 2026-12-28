@@ -50,7 +50,7 @@ reminders with the app closed.
 | **`packages/app`** (`@planner/app`, new) | What both apps share above the data: hooks, labels, tones, settings, clock, plan lock, the account's steps, and the TypeScript sync connector. No DOM, no Tauri, no React Native, so each app passes in what differs (toasts, the account backend) |
 | Screens and components | Not shared: `apps/mobile` draws its own |
 
-The account's order of steps (`account-live.ts`) stays **one copy**. What it asked Rust for becomes an
+The account's order of steps (`packages/app/src/account-steps.ts`) stays **one copy**. What it asked Rust for becomes an
 interface with two implementations: Rust on the desktop, TypeScript on the phone. The connector follows
 the rules and tests of `src-tauri/src/sync.rs`: in order, whole transactions, up to 500 changes a request,
 split when too large, refused changes written down before the queue forgets them, the owner checked before
