@@ -79,13 +79,37 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   opened with its **id and day** and read with `useRouteTask()` (`task/use-task.ts`), because a routine task nobody
   touched isn't stored.
 - **`<Sheet>`** (`ui/sheet.tsx`) is a whole route. Inside it, close with `useSheetClose()`, never `goBack()`:
-  it animates out and then runs what you give it (going to another screen, for example).
+  it animates out and then runs what you give it (going to another screen, for example). It also closes when pulled down
+  from anywhere while its content is at the top.
+- **A sheet about one task** draws its content inside `<RouteTask>` (`task/task-state.tsx`), which handles loading, unreadable
+  and gone (deleted here or on another device). The panel is `task/task-panel.tsx`.
+- **`<FormScroll>`** (`ui/scroll.tsx`) is the scroll view of sheets and forms. A field that opens a list under itself calls
+  `useHoldInSight(block, open)`, so the keyboard never covers it. `<TagBox>` (`task/tag-box.tsx`) does; its logic is shared
+  with the desktop's (`tag-picker.ts` in `packages/app`).
+- **`<LinkedText>`** (`ui/linked-text.tsx`) shows text someone wrote (notes): its links, emails and phones open. What
+  counts as one is `linkParts` (`links.ts` in `packages/app`).
 - **`act()` / `actOk()`** (`lib/act.ts`) run every write; `showMessage(text, action?)` (`ui/snackbar.tsx`) says it.
   What can be done to a task is in `task/use-task-actions.ts`.
+- **Account** (`account/`): `<AccountLayer>` (`layer.tsx`) wraps the screens, hands the database to `account.attach` and
+  covers whatever is open while a step needs an answer or can't be interrupted (first upload, first download, welcome,
+  signing out); the account's state says which. Back cancels the upload, opens the planner from the welcome, and in the
+  others leaves the app, which goes on. An ended session and refused changes cover nothing: a mark in Todo's header
+  (`alert.tsx`) and Settings. The texts are `@planner/app`'s (`account-words.ts`), shared with the desktop.
 - **Look:** `theme/index.ts` holds the values of `tokens.css` as `color`, `radius`, `font`, `text` and `TOUCH`. Plain
   `StyleSheet`; don't invent colors, radii or fonts. Weights are families (`font.*`), never `fontWeight`. The
   small pieces are in `ui/`: `Button`, `RoundButton`, `Check`, `Label`, `SectionHeader`, `Progress`, `ToneMark`,
   `EmptyState`, `Loader`, `MonthCalendar`, the icons.
+- **Forms:** `<FormScreen>` (`ui/form-screen.tsx`) is a full-screen form: ✕ and title at the top, its actions fixed above the
+  keyboard. Fields are `Input`, `DateField`, `TimeField` and `Select` (`ui/`), all with `label`, `help` and `error`.
+- **What a field opens** (a month, the time wheels, a list) goes in `<Picker>` (`ui/sheet.tsx`): the sheet's panel without a
+  route, drawn by `<OverlayHost>` over every screen, so a field works the same in a form and in a sheet. Never Android's `Modal`.
+- **The time wheels** (`ui/wheel.tsx`) turn on the UI thread. The time changes only with Set, which waits
+  for them to stop; any other way out keeps it.
+- **What's being written survives the app being closed:** `useDraftKeeper(id)` (`packages/app`) has `keep(value)`, called on
+  every change, and `drop()`, when it's saved or discarded; `repos.drafts.get(id)` reads it. It's a table of this phone only:
+  never uploaded, wiped on signing out. The task form keeps `KeptForm` (`task/kept-form.ts`) and `<ContinueDraft>` offers it
+  when Todo opens. A form keeps its `saving` on after it saved, so a tap while the screen leaves does nothing.
+- **A task deleted while its form is open** doesn't close it (`whenGone` of `<RouteTask>`): Save offers to add it as a new one.
 - **Touch:** at least 48 (`TOUCH`), or a `hitSlop` that reaches it. There is no hover: what the desktop shows on hover
   is a button here. Every control has a role and a label.
 - **Keyboard:** `KeyboardAvoidingView` "padding" replaces its own bottom padding, so the safe-area padding goes on a
@@ -165,8 +189,11 @@ If the key leaks: Keys → delete it, make another and change the variable.
 
 ## Installing and updating
 
-- One command builds the signed APK and installs it over the old one by USB; data stays.
-- The signing key lives in `C:\Users\Neo\.neoplanner\`, its password in the user's own Gradle settings, and a copy
+- `pnpm --filter mobile release` builds the signed APK and installs it over the old one by USB; data stays. The version is
+  the one in `apps/mobile/package.json`. It remakes `android/` for the real app: before building "NeoPlanner Dev" again,
+  `npx expo prebuild --platform android --clean`.
+- The signing key lives in `C:\Users\Neo\.neoplanner\`, its place and password (`NEOPLANNER_STORE_FILE`,
+  `NEOPLANNER_STORE_PASSWORD`) in the user's own `~/.gradle/gradle.properties`, and a copy
   outside the PC. Without it the app can't be updated, only uninstalled. Never in the repo, which is public;
   neither is `google-services.json`.
 
@@ -200,6 +227,8 @@ Branches merge into **`phase-8-mobile`**, never straight into `main`. Nothing is
 
 ## Risks and edge cases
 
+How a person uses the phone (taps, keyboard, calls, midnight, lost phone…): [EDGE-CASES-MOBILE.md](EDGE-CASES-MOBILE.md), not approved yet.
+
 | Case | Answer |
 |---|---|
 | ColorOS closes apps and holds back notifications | Notifications Android draws itself, without waking the app; a guide to allow auto-launch and lift the battery limit. Measured in 8.6 |
@@ -207,6 +236,7 @@ Branches merge into **`phase-8-mobile`**, never straight into `main`. Nothing is
 | Ticked, and the app closed at once | Saved, but it may upload on the next opening; its reminder could still arrive. If it happens often, upload in the background |
 | Android's backup restores an old database (EDGE-CASES C7–C9) | Backup off for this app |
 | Uninstalled or lost without an account | That data is gone, as on the PC (L5). Settings says so |
+| **An error nobody catches** makes React Native empty its queue (`RuntimeScheduler_Modern::handleTaskError`), with the database's answers in it: every later write waits forever ("connecting" for good) | Tried on 2026-12-27. The installed app closes and starts again with everything saved; only the development app stays hung: close it. In tests, never throw from the debugger while queries run |
 | Killed during the first upload or a sign-out | The desktop's steps, which already continue where they were |
 | Hours in the background | On return: the time, the day and the connection are refreshed |
 | Travelling | A new time zone registers the device again |

@@ -6,10 +6,9 @@
  * "Create …": that tag is kept here, marked new, and made when the task is saved.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { type Tag, findTag, normalizeTagName, searchTags } from "@planner/core";
-import type { TagRef } from "@planner/data";
+import type { Tag } from "@planner/core";
 import { cn } from "@/lib/cn";
-import { nextTagTone, type Tone, toneHex } from "@planner/app";
+import { type FormTag, type TagOption, type Tone, addTagOption, addTypedTag, tagOptions, toneHex } from "@planner/app";
 import { inputBase } from "@/components/ui/field";
 import { MoreButton, useFold } from "@/components/ui/bits";
 import { PlusIcon } from "@/components/ui/icons";
@@ -18,13 +17,6 @@ import { TagChip } from "./todo";
 
 /** How many chosen tags it shows before "+N more". */
 const CHOSEN_SHOWN = 8;
-
-/** A tag in a form: an existing one (id), or a name to create on save. */
-export type FormTag = { id?: string; name: string; color: string };
-
-export const toTagRefs = (tags: FormTag[]): TagRef[] => tags.map((t) => (t.id ? { id: t.id } : { name: t.name, color: t.color }));
-
-type Option = { kind: "tag"; tag: Tag } | { kind: "create"; name: string };
 
 export function TagBox({
   value,
@@ -47,16 +39,7 @@ export function TagBox({
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
 
-  const chosen = (t: Pick<FormTag, "id" | "name">) =>
-    value.some((v) => (t.id && v.id === t.id) || v.name.toLocaleLowerCase() === t.name.toLocaleLowerCase());
-
-  const options = useMemo<Option[]>(() => {
-    const { matches, create } = searchTags(known, text);
-    const out: Option[] = matches.filter((t) => !chosen(t)).map((tag) => ({ kind: "tag", tag }));
-    if (create && !chosen({ name: create })) out.push({ kind: "create", name: create });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [known, text, value]);
+  const options = useMemo(() => tagOptions(known, value, text), [known, value, text]);
 
   // Typing starts again from the first match.
   useEffect(() => setActive(0), [text]);
@@ -73,21 +56,16 @@ export function TagBox({
     onChange(next);
   }
 
-  const newCount = value.filter((t) => !t.id).length;
-
-  function pick(o: Option) {
-    if (o.kind === "tag") change([...value, { id: o.tag.id, name: o.tag.name, color: o.tag.color }]);
-    else change([...value, { name: o.name, color: nextTagTone(known.length + newCount) }]);
+  function pick(o: TagOption) {
+    change(addTagOption(known, value, o));
     setText("");
   }
 
   /** Enter with no option highlighted: that exact name (never a partial match). Leaving the box adds nothing. */
   function takeTyped() {
-    const name = normalizeTagName(text);
     setText("");
-    if (!name || chosen({ name })) return;
-    const tag = findTag(known, name);
-    change([...value, tag ? { id: tag.id, name: tag.name, color: tag.color } : { name, color: nextTagTone(known.length + newCount) }]);
+    const next = addTypedTag(known, value, text);
+    if (next !== value) change(next);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {

@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { type Tag, type Task, dateTime, inMissedList, momentLocal, splitDateTime, tickOptions, toMoment } from "@planner/core";
 import { useRepos } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import {
   currentClock,
   hasAccount,
+  momentLabel,
   type Palette,
   panelLine,
   reminderLines,
   type TaskView,
   toneHex,
   toneOf,
+  toTagRefs,
   useAccount,
   useClock,
   useProtocolMap,
@@ -31,7 +32,7 @@ import { Check, ToneMark } from "@/components/ui/task-visuals";
 import { toast } from "@/components/ui/toast";
 import { EditTaskDialog, MoveTaskDialog } from "./task-dialogs";
 import { SidePanel } from "./side-panel";
-import { TagBox, toTagRefs } from "./tag-box";
+import { TagBox } from "./tag-box";
 
 /**
  * The task panel closes when you click outside it (in Todo and in the Calendar). Not on clicks
@@ -156,12 +157,6 @@ export function TaskRow({
     </div>
   );
 }
-
-/** "Fri 6 Nov 23:59" — for the late-tick options. */
-const momentLabel = (m: string) => {
-  const { date, time } = splitDateTime(momentLocal(m));
-  return `${format(parseISO(date), "EEE d MMM")} ${time}`;
-};
 
 /**
  * Ticking after the time ran out (TASK.md "Ticking"): Done now / Done on time / Pick a time.

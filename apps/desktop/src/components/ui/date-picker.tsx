@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { format, parseISO } from "date-fns";
 import { type LocalDate, addDays, daysInMonth, isoWeekday, makeDate, parseDate, todayOf } from "@planner/core";
 import { cn } from "@/lib/cn";
-import { useClock } from "@planner/app";
+import { dayLabel, useClock } from "@planner/app";
 import { Button, RoundButton } from "./button";
 import { inputBase } from "./field";
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "./icons";
@@ -26,11 +26,6 @@ export interface DateFieldProps {
   min?: LocalDate;
   max?: LocalDate;
   className?: string;
-}
-
-/** "Wed 11 Nov", with the year when it isn't this year. */
-function dayLabel(d: LocalDate, today: LocalDate) {
-  return format(parseISO(d), d.slice(0, 4) === today.slice(0, 4) ? "EEE d MMM" : "EEE d MMM yyyy");
 }
 
 export function DateField({ value, onChange, required, placeholder = "No date", min, max, className, ...aria }: DateFieldProps) {

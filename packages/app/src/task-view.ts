@@ -34,6 +34,8 @@ import type { Tone } from "./tones";
 
 /** "Fri 6 Nov" */
 export const dayShort = (d: LocalDate) => format(parseISO(d), "EEE d MMM");
+/** What a date field says: "Fri 6 Nov", with the year when it isn't this one. */
+export const dayLabel = (d: LocalDate, today: LocalDate) => (d.slice(0, 4) === today.slice(0, 4) ? dayShort(d) : format(parseISO(d), "EEE d MMM yyyy"));
 /** "Fri" */
 const weekday = (d: LocalDate) => format(parseISO(d), "EEE");
 
@@ -90,6 +92,23 @@ function scheduleLabel(task: Task, day: LocalDate): string {
 export function doneLabel(doneAt: Moment, day: LocalDate): string {
   const { date, time } = splitDateTime(momentLocal(doneAt));
   return date === day ? `done ${time}` : `done ${dayShort(date)} ${time}`;
+}
+
+/** "Fri 6 Nov 23:59": when it was done or ticked, and the choices of a late tick. */
+export function momentLabel(moment: Moment): string {
+  const { date, time } = splitDateTime(momentLocal(moment));
+  return `${dayShort(date)} ${time}`;
+}
+
+/**
+ * What to say when a task that starts on a later day is ticked: with routines, tomorrow's list
+ * looks like today's. Null for any other task.
+ */
+export function doneAheadLabel(task: Task, clock: Clock): string | null {
+  if (task.startDate === undefined) return null;
+  const ahead = diffDays(todayOf(clock), task.startDate);
+  if (ahead <= 0) return null;
+  return `Done, for ${ahead === 1 ? "tomorrow" : dayShort(task.startDate)}`;
 }
 
 /** "Missed · 09:00" (today) or "Missed · Fri 6 Nov". */
