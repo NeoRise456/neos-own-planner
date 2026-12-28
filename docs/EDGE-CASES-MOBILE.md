@@ -3,7 +3,7 @@
 Collected 2026-12-27. [EDGE-CASES.md](EDGE-CASES.md) has the cases of logic (accounts, sync, data). This list is about
 **how a person uses a phone**: thumbs, pockets, showers, buses, calls, other people. The **Code** rows are
 approved (user, 2026-12-27) except P60, P61, P111 and P112, which come after the first version: they also touch the
-server or the desktop. The day still ends at midnight (P52) until the user says otherwise. The other rows aren't approved yet.
+server or the desktop. What was tried is under "Results", at the end. The day still ends at midnight (P52) until the user says otherwise. The other rows aren't approved yet.
 
 **How to approve:** each case has a number and a proposal. "All yes, except P12 and P40" is enough. Once
 decided, the answer goes into the doc it belongs to (MOBILE.md, TASK.md, DESIGN.md).
@@ -257,3 +257,47 @@ They're likely to happen in the first week, or they lose something.
 1. Decide the **Code** and **Decide** rows.
 2. The accepted **Code** rows become tasks for the branch that owns that screen.
 3. The **Test** rows are the checklist for step 8.5, with the phone in hand.
+
+## Results
+
+Tried on the user's phone (OPPO CPH2699, Android 16, development build) on 2026-12-27, unless it says otherwise.
+A case that isn't here hasn't been tried.
+
+| # | Result |
+|---|---|
+| P1 | **Fixed.** Two quick taps tick one task. A tap 0.6 s later, on the row that took its place, ticks that one |
+| P2 | **Fixed.** Undo brought back the same time |
+| P3 | **Fixed.** Slide, white "Tomorrow", "Done, for tomorrow" with Undo. Open: a task with only a deadline, ticked from tomorrow's list, leaves it with no message |
+| P4 | **Fixed.** A double tap on Add adds one and opens nothing |
+| P5 | **Fixed** for a task, the month and "+". Not tried on Settings or on the panel's Edit since the fix |
+| P6 | **Fixed.** Three taps move once |
+| P14 | **Fixed.** Every sheet closes that way; the wheels and the tag list don't close it |
+| P15 | **Fixed.** Set waits and keeps the number it stops on |
+| P19 | **Fixed.** The title goes along, and leaving the form asks before losing it |
+| P21 | **Fixed.** The list moves to the new row with the keyboard open. The glow wasn't caught in a picture |
+| P25 | **Fixed.** 200 characters, the rest goes to the notes. Routines' titles aren't limited |
+| P26 | Holds in titles. Not tried in a tag's name |
+| P32 | As described: "6" is 06:00 |
+| P34 | **Fixed.** The right addresses are asked for; no other app was really opened |
+| P36 | **Fixed**, also for an edit and for a task deleted meanwhile. Signing out wasn't tried |
+| P37 | **Fixed.** Half a title was there after killing the app |
+| P39 | Holds going to the background and back. No real call |
+| P40, P46 | Hold after 45 s in the background: the late tick saved the new time. Not with the screen locked, nor a day later |
+| P47 | As described (read only) |
+| P48 | **Fixed** for deletes. Cancels share one Undo too, not tried |
+| P49, P50, P51 | Hold; P50 **fixed** |
+| P53, P57 | **Fixed** in the code. Not tried across a real midnight |
+| P54, P55 | **Fixed.** Tried with the hour shortened to 5 s |
+| P63 | Holds: 22:00 to 02:00 is refused |
+| P82 | Holds with a link to a task that doesn't exist. Not from a real reminder |
+| P97, P98 | **Fixed.** The other device was simulated |
+| P101 | Holds, simulated: Done turns into Undo |
+| P118 | **Fixed.** The flag that keeps the screen on was read; nobody waited for it |
+| P129 | "Dev" beside the day: **fixed**. The icon needs a new build |
+| P137 | **Fixed.** With more than 100 rows, 4 of 226 frames were late while scrolling |
+| P142 | Holds: one tap per copy |
+| P146 | Holds in the list. Not tried in the panel |
+| P149 | Holds on the phone. Now a second tap within 0.6 s doesn't count |
+
+Also found and fixed: in the development build a tick took 0.8-1 s to show, because the list waited for the database,
+and a second tap in that time failed with "It's already done.". The check now changes at once.
