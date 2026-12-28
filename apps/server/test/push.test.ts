@@ -141,7 +141,7 @@ describe("a reminder on the phone", () => {
     const tag = "start:gym:2026-12-16T18:00";
     expect(google.got.find((m) => m.token === "phone")).toEqual({
       token: "phone",
-      data: { type: "reminder", taskId: "gym", day: "2026-12-16", tag, title: "Gym", message: "Starts 18:00", channelId: "reminders" },
+      data: { type: "reminder", taskId: "gym", day: "2026-12-16", tag, title: "Gym", message: "Starts 18:00", channelId: "reminders", categoryId: "reminder" },
       android: { priority: "HIGH", ttl: "600s" },
     });
   });

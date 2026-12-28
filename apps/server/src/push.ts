@@ -12,6 +12,8 @@ import type { Fcm } from "./fcm";
 
 /** The Android channels the app creates (docs/MOBILE.md). One that doesn't exist loses its settings. */
 export const CHANNEL = { reminder: "reminders", summary: "summary" } as const;
+/** The buttons the app gives a reminder ("Done"). A phone whose app never made it shows the reminder with none. */
+export const REMINDER_CATEGORY = "reminder";
 
 /** Waits between tries: about two and a half minutes in all. Google asks for 10 s at least. */
 const RETRY_MS = [10_000, 20_000, 40_000, 80_000];
@@ -129,6 +131,7 @@ export function notificationOf(message: DeviceMessage) {
     title: letters.length > TITLE_MAX ? `${letters.slice(0, TITLE_MAX - 1).join("")}…` : message.title,
     body: message.body,
     channel: CHANNEL[message.type],
+    ...(message.type === "reminder" && { category: REMINDER_CATEGORY }),
     tag: message.key,
     data: { type: message.type, day: message.day, ...(message.type === "reminder" && { taskId: message.taskId }) },
   };

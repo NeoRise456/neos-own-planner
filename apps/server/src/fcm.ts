@@ -59,6 +59,8 @@ export interface FcmNotification {
   body: string;
   /** The app's Android channel. */
   channel: string;
+  /** Which of the app's sets of buttons it carries. Unset: none. */
+  category?: string;
   /** What it's about. One with the same tag replaces the one on screen. */
   tag: string;
   /** What the app reads when it's tapped. Text only. */
@@ -164,10 +166,10 @@ export function createFcm(credential: FcmCredential, { fetch: request = fetch, n
  * `notification` on purpose: of several of those waiting for a phone without signal, Google
  * only delivers the last. expo-notifications draws it instead, in native code, from these names.
  */
-function messageOf({ token, title, body, channel, tag, data, expiresAt }: FcmNotification, now: number) {
+function messageOf({ token, title, body, channel, category, tag, data, expiresAt }: FcmNotification, now: number) {
   return {
     token,
-    data: { ...data, title, message: body, channelId: channel, tag },
+    data: { ...data, title, message: body, channelId: channel, ...(category !== undefined && { categoryId: category }), tag },
     android: {
       // What a message with only data doesn't get by itself: it wakes a sleeping phone.
       priority: "HIGH",

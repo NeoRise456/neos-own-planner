@@ -43,7 +43,7 @@ it("sends what push.ts sends, to the phones that can get it, and says why the ot
   expect(google.got).toEqual([
     {
       token: "secret-token",
-      data: { type: "reminder", taskId: "push-try", day: "2026-12-16", tag, title: "Test reminder", message: "Starts 18:00", channelId: "reminders" },
+      data: { type: "reminder", taskId: "push-try", day: "2026-12-16", tag, title: "Test reminder", message: "Starts 18:00", channelId: "reminders", categoryId: "reminder" },
       android: { priority: "HIGH", ttl: "600s" },
     },
   ]);
@@ -90,7 +90,7 @@ it("the one Play services draws carries the same", async () => {
     {
       token: "t",
       notification: { title: "Test reminder", body: "Starts 18:00" },
-      data: { type: "reminder", taskId: "push-try", day: "2026-12-16", tag },
+      data: { type: "reminder", taskId: "push-try", day: "2026-12-16", categoryId: "reminder", tag },
       android: { priority: "HIGH", ttl: "600s", notification: { channel_id: "reminders", tag, proxy: "ALLOW" } },
     },
   ]);
