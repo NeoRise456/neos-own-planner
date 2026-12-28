@@ -4,31 +4,33 @@ import {
   type Clock,
   type Routine,
   type Task,
-  addDays,
-  canDeleteRoutine,
-  expandRoutineTasks,
-  maxDate,
-  minDate,
   routineConsistency,
   routineStatus,
-  taskState,
   todayOf,
 } from "@planner/core";
 import type { StoredEntry } from "@planner/data";
 import { useData, useLive } from "@planner/data/react";
 import {
+  consistencyLine,
   entryLabel,
   glyphOf,
+  liveEntries,
+  percentLabel,
   periodLabel,
+  recentStates,
+  routineQuestion,
+  type RoutineStep,
+  routineSteps,
+  routineTone,
   statusLabel,
-  type Tone,
+  takeRoutineStep,
   toneHex,
   useClock,
   usePlanLock,
   useProtocolMap,
   useRoutineModel,
 } from "@planner/app";
-import { act, actOk } from "@/lib/act";
+import { actOk } from "@/lib/act";
 import { usePageScroll } from "@/lib/page-scroll";
 import { Button } from "@/components/ui/button";
 import { Chip, EmptyState, Label, Loader, Progress } from "@/components/ui/bits";
@@ -40,9 +42,7 @@ import { PlanLockNote } from "@/components/app/plan-lock";
 
 export const Route = createFileRoute("/routines/$routineId")({ component: RoutinePage });
 
-type Confirm = "publish" | "end" | "unpublish" | "delete" | null;
-/** How many recent occurrences each entry row shows as squares. */
-const RECENT = 16;
+const STEPS: RoutineStep[] = ["publish", "end", "unpublish", "delete"];
 
 /**
  * Routine detail — screens/30-routines, on real data. Status, consistency and what may
@@ -68,7 +68,7 @@ function RoutinePage() {
   const [editOpen, setEditOpen] = useState(false);
   const [datesOpen, setDatesOpen] = useState(false);
   const [dupOpen, setDupOpen] = useState(false);
-  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [confirm, setConfirm] = useState<RoutineStep | null>(null);
   const locked = usePlanLock() !== null;
   const main = usePageScroll(`/routines/${routineId}`, routine !== undefined);
 
@@ -87,16 +87,19 @@ function RoutinePage() {
   const status = routineStatus(routine, today);
   const draft = status === "draft";
   const ended = status === "ended";
-  const tone = (routine.color ?? "stone") as Tone;
-  const hasDone = saved.some((t) => t.doneAt !== undefined);
-  const deletable = canDeleteRoutine(routine, saved).ok;
-  const live = entries.filter((e) => e.removedFrom === undefined || e.removedFrom > today);
-  const { done, missed, rate } = stats!.overall;
+  const tone = routineTone(routine);
+  const live = liveEntries(entries, today);
+  const steps = routineSteps(routine, live.length, saved, clock);
+  const { rate } = stats!.overall;
 
   const openEntry = (e?: StoredEntry) => {
     setEditing(e);
     setEntryOpen(true);
   };
+
+  async function take(step: RoutineStep, id: string, done: string) {
+    if ((await actOk(takeRoutineStep(step, id, repos!.routines), done)) && step === "delete") navigate({ to: "/routines" });
+  }
 
   return (
     <main ref={main} className="min-w-0 flex-1 px-12 pt-6 pb-20">
@@ -122,15 +125,15 @@ function RoutinePage() {
         <PlanLockNote className="mt-6" />
 
         {draft ? (
-          <DraftCard ready={entries.length} locked={locked} onPublish={() => setConfirm("publish")} />
+          <DraftCard ready={live.length} locked={locked} onPublish={() => setConfirm("publish")} />
         ) : (
           <section className="mt-8 flex flex-col gap-[14px] rounded-tile border border-ink-line-soft px-[22px] py-5">
             <div className="flex flex-wrap items-baseline gap-[14px]">
               <span className="read text-[56px] leading-[52px] font-extrabold tracking-[-.03em] text-fg-white">
-                {rate === null ? "—" : `${Math.round(rate * 100)}%`}
+                {percentLabel(stats!.overall)}
               </span>
               <span className="font-ui text-[12px] text-fg-label">
-                {rate === null ? (status === "upcoming" ? "It hasn't started yet." : "Nothing to count yet.") : `${done} of ${done + missed} done`}
+                {consistencyLine(stats!.overall, status)}
               </span>
             </div>
             <Progress value={rate === null ? 0 : rate * 100} label="Consistency" color={ended ? "#6B6B6B" : "#FFFFFF"} />
@@ -217,7 +220,7 @@ function RoutinePage() {
               </Button>
             )}
           </div>
-          {!draft && !hasDone && (
+          {steps.unpublish === null && (
             // Published, nothing done yet: the "published by mistake" way out.
             <div className="flex flex-wrap items-center gap-2 rounded-tile bg-ink-raised px-4 py-3">
               <span className="mr-auto font-ui text-[12px] text-fg-label">Published by mistake? Nothing in it is done yet.</span>
@@ -230,7 +233,7 @@ function RoutinePage() {
               </Button>
             </div>
           )}
-          {!deletable && (
+          {steps.delete && (
             <p className="m-0 font-ui text-[12px] text-fg-label">
               It has done tasks, so it can't be deleted or moved back to draft.{" "}
               {ended ? "Its history stays." : "End it to stop it: that keeps its history."}
@@ -249,49 +252,20 @@ function RoutinePage() {
         onCreated={(id) => navigate({ to: "/routines/$routineId", params: { routineId: id } })}
       />
 
-      <ConfirmDialog
-        open={confirm === "publish"}
-        onOpenChange={(o) => !o && setConfirm(null)}
-        variant="primary"
-        title={`Publish “${routine.title}”?`}
-        body="Its tasks start showing in Todo and Calendar from today, or from its start date if that's later. Nothing before is filled in as missed. After this, entry changes apply from today on and the start date is locked."
-        confirmLabel="Publish"
-        cancelLabel="Not yet"
-        onConfirm={() => void act(repos!.routines.publish(routine.id), "Published. Its tasks start today.")}
-      />
-      <ConfirmDialog
-        open={confirm === "end"}
-        onOpenChange={(o) => !o && setConfirm(null)}
-        variant="primary"
-        title={`End “${routine.title}” today?`}
-        body="Everything done, missed or cancelled stays as it is. Nothing new shows after today. To come back to it later, duplicate it."
-        confirmLabel="End routine"
-        onConfirm={() => void act(repos!.routines.end(routine.id), "Ended. Its history stays.")}
-      />
-      <ConfirmDialog
-        open={confirm === "unpublish"}
-        onOpenChange={(o) => !o && setConfirm(null)}
-        variant="primary"
-        title="Move back to draft?"
-        body="Its tasks disappear from Todo and Calendar until you publish it again, and tasks you had moved or cancelled go away. Nothing in it is done yet, so no history is lost."
-        confirmLabel="Back to draft"
-        onConfirm={() => void act(repos!.routines.unpublish(routine.id), "Back to draft.")}
-      />
-      <ConfirmDialog
-        open={confirm === "delete"}
-        onOpenChange={(o) => !o && setConfirm(null)}
-        title={draft ? `Delete the draft “${routine.title}”?` : `Delete “${routine.title}”?`}
-        body={
-          draft
-            ? "It was never published, so nothing is lost."
-            : "Nothing in it is done yet, but its missed and cancelled tasks go too. To stop a routine and keep its history, end it instead."
-        }
-        confirmLabel={draft ? "Delete draft" : "Delete routine"}
-        onConfirm={async () => {
-          if (!(await actOk(repos!.routines.remove(routine.id), draft ? "Draft deleted." : "Routine deleted."))) return;
-          navigate({ to: "/routines" });
-        }}
-      />
+      {STEPS.map((step) => {
+        const { confirm: confirmLabel, cancel, done, ...question } = routineQuestion(step, routine);
+        return (
+          <ConfirmDialog
+            key={step}
+            open={confirm === step}
+            onOpenChange={(o) => !o && setConfirm(null)}
+            confirmLabel={confirmLabel}
+            cancelLabel={cancel}
+            onConfirm={() => void take(step, routine.id, done)}
+            {...question}
+          />
+        );
+      })}
     </main>
   );
 }
@@ -323,20 +297,8 @@ function EntryRow({
   onOpen: () => void;
   locked: boolean;
 }) {
-  const today = todayOf(clock);
   const title = entry.versions[entry.versions.length - 1]!.title;
-  const recent = useMemo(() => {
-    if (!showStats) return [];
-    const to = minDate(today, routine.endDate);
-    const from = maxDate(routine.startDate, addDays(to, -90));
-    if (to < from) return [];
-    return expandRoutineTasks({ routines: [routine], entries: [entry], saved, from, to })
-      .filter((t) => t.occurrenceDate! <= to)
-      .sort((a, b) => a.occurrenceDate!.localeCompare(b.occurrenceDate!) || a.occurrenceSlot! - b.occurrenceSlot!)
-      .map((t) => taskState(t, clock.at))
-      .filter((s) => s === "done" || s === "missed")
-      .slice(-RECENT);
-  }, [showStats, today, routine, entry, saved, clock.at]);
+  const recent = useMemo(() => (showStats ? recentStates({ routine, entry, saved, clock }) : []), [showStats, routine, entry, saved, clock]);
   const counted = score ? score.done + score.missed : 0;
 
   return (

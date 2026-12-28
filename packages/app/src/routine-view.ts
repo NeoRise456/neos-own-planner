@@ -5,6 +5,8 @@
  */
 import { format, parseISO } from "date-fns";
 import {
+  type Clock,
+  type Consistency,
   type EntryBlueprint,
   type LocalDate,
   type Protocol,
@@ -12,15 +14,25 @@ import {
   type RoutineEntry,
   type RoutineStatus,
   type Rule,
+  type Task,
   addDays,
+  canDeleteRoutine,
   diffDays,
+  endRoutine,
   endTimeOf,
+  expandRoutineTasks,
   formatDuration,
   matchesRule,
   maxDate,
+  minDate,
   routineStatus,
   slotDuration,
+  taskState,
+  todayOf,
+  unpublishRoutine,
 } from "@planner/core";
+import type { RoutineRepository } from "@planner/data";
+import type { Tone } from "./tones";
 
 export const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -113,6 +125,135 @@ export function groupRoutines(routines: Routine[], today: LocalDate): RoutineGro
     drafts: of("draft").sort(by("startDate")),
     ended: [...years].map(([year, list]) => ({ year, routines: list })),
   };
+}
+
+/** "1 active · 2 drafts · 8 ended" */
+export function groupsSummary({ active, drafts, ended }: RoutineGroups): string {
+  const over = ended.reduce((n, y) => n + y.routines.length, 0);
+  return [`${active.length} active`, drafts.length && `${drafts.length} ${drafts.length === 1 ? "draft" : "drafts"}`, over && `${over} ended`].filter(Boolean).join(" · ");
+}
+
+/** Its color: a routine without one is stone. */
+export const routineTone = (r: Pick<Routine, "color">): Tone => (r.color ?? "stone") as Tone;
+
+/** The entries it has now: not the ones removed, whose past stays as history. */
+export const liveEntries = <E extends RoutineEntry>(entries: E[], today: LocalDate): E[] => entries.filter((e) => e.removedFrom === undefined || e.removedFrom > today);
+
+/** How many entries each routine has now, by routine id. */
+export function entryCounts(entries: RoutineEntry[], today: LocalDate): Map<string, number> {
+  const n = new Map<string, number>();
+  for (const e of liveEntries(entries, today)) n.set(e.routineId, (n.get(e.routineId) ?? 0) + 1);
+  return n;
+}
+
+/** "No entries yet" · "1 entry" · "3 entries" */
+export const entriesLabel = (n: number) => (n === 0 ? "No entries yet" : `${n} ${n === 1 ? "entry" : "entries"}`);
+
+/** Whole percents; null while nothing counts yet. */
+export const percentOf = (score?: Consistency): number | null => (score?.rate == null ? null : Math.round(score.rate * 100));
+/** "82%", or "—" while nothing counts yet. */
+export const percentLabel = (score?: Consistency) => (percentOf(score) === null ? "—" : `${percentOf(score)}%`);
+
+/** Beside a routine's big number: "23 of 28 done", or why there's none. */
+export function consistencyLine({ done, missed, rate }: Consistency, status: RoutineStatus): string {
+  if (rate === null) return status === "upcoming" ? "It hasn't started yet." : "Nothing to count yet.";
+  return `${done} of ${done + missed} done`;
+}
+
+/** How an entry's latest tasks went, the oldest first: the squares on its row. What was cancelled or is still to do isn't there. */
+export function recentStates({ routine, entry, saved, clock }: { routine: Routine; entry: RoutineEntry; saved: Task[]; clock: Clock }, n = 16): ("done" | "missed")[] {
+  const to = minDate(todayOf(clock), routine.endDate);
+  const from = maxDate(routine.startDate, addDays(to, -90));
+  if (to < from) return [];
+  return expandRoutineTasks({ routines: [routine], entries: [entry], saved, from, to })
+    .filter((t) => t.occurrenceDate! <= to)
+    .sort((a, b) => a.occurrenceDate!.localeCompare(b.occurrenceDate!) || a.occurrenceSlot! - b.occurrenceSlot!)
+    .map((t) => taskState(t, clock.at))
+    .filter((s) => s === "done" || s === "missed")
+    .slice(-n);
+}
+
+// ── What can be done to a whole routine ──────────────────────────────────
+
+/** The steps that are asked about first (its dates, its title and a copy have their own forms). */
+export type RoutineStep = "publish" | "end" | "unpublish" | "delete";
+
+/**
+ * Each step it can be offered in its state: null = it can be done; a text = not now, and why.
+ * One that makes no sense there is missing (ending a draft, publishing twice). The rules are core's.
+ */
+export function routineSteps(routine: Routine, entryCount: number, saved: Task[], clock: Clock): Partial<Record<RoutineStep, string | null>> {
+  const status = routineStatus(routine, todayOf(clock));
+  if (status === "draft") return { publish: entryCount === 0 ? "Add at least one entry to publish." : null, delete: null };
+  const history = `It has done tasks. ${status === "ended" ? "Its history stays." : "End it to stop it: that keeps its history."}`;
+  const ending = endRoutine(routine, saved, clock);
+  return {
+    ...(status === "ended" ? {} : { end: !ending.ok ? ending.errors[0]!.message : routine.endDate <= todayOf(clock) ? "It already ends today." : null }),
+    unpublish: unpublishRoutine(routine, [], saved).ok ? null : "It has done tasks.",
+    delete: canDeleteRoutine(routine, saved).ok ? null : history,
+  };
+}
+
+export interface RoutineQuestion {
+  title: string;
+  body: string;
+  /** What the button that does it says. */
+  confirm: string;
+  /** Not given = "Keep it". */
+  cancel?: string;
+  variant: "primary" | "danger";
+  /** Said once it's done. */
+  done: string;
+}
+
+/** What each step asks before it's done. */
+export function routineQuestion(step: RoutineStep, routine: Routine): RoutineQuestion {
+  const draft = routine.publishedAt === undefined;
+  switch (step) {
+    case "publish":
+      return {
+        title: `Publish “${routine.title}”?`,
+        body: "Its tasks start showing in Todo and Calendar from today, or from its start date if that's later. Nothing before is filled in as missed. After this, entry changes apply from today on and the start date is locked.",
+        confirm: "Publish",
+        cancel: "Not yet",
+        variant: "primary",
+        done: "Published. Its tasks start today.",
+      };
+    case "end":
+      return {
+        title: `End “${routine.title}” today?`,
+        body: "Everything done, missed or cancelled stays as it is. Nothing new shows after today. To come back to it later, duplicate it.",
+        confirm: "End routine",
+        variant: "primary",
+        done: "Ended. Its history stays.",
+      };
+    case "unpublish":
+      return {
+        title: "Move back to draft?",
+        body: "Its tasks disappear from Todo and Calendar until you publish it again, and tasks you had moved or cancelled go away. Nothing in it is done yet, so no history is lost.",
+        confirm: "Back to draft",
+        variant: "primary",
+        done: "Back to draft.",
+      };
+    case "delete":
+      return {
+        title: draft ? `Delete the draft “${routine.title}”?` : `Delete “${routine.title}”?`,
+        body: draft
+          ? "It was never published, so nothing is lost."
+          : "Nothing in it is done yet, but its missed and cancelled tasks go too. To stop a routine and keep its history, end it instead.",
+        confirm: draft ? "Delete draft" : "Delete routine",
+        variant: "danger",
+        done: draft ? "Draft deleted." : "Routine deleted.",
+      };
+  }
+}
+
+/** Does it. Run it through `actOk`, with the question's `done`. */
+export function takeRoutineStep(step: RoutineStep, id: string, repo: Pick<RoutineRepository, "publish" | "end" | "unpublish" | "remove">): Promise<unknown> {
+  if (step === "publish") return repo.publish(id);
+  if (step === "end") return repo.end(id);
+  if (step === "unpublish") return repo.unpublish(id);
+  return repo.remove(id);
 }
 
 /**

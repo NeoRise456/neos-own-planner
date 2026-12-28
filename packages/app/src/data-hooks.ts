@@ -28,11 +28,11 @@ import type { Palette } from "./task-view";
 const EMPTY: never[] = [];
 
 /** Every routine and every entry, live. */
-export function useRoutineModel(): { routines: Routine[]; entries: StoredEntry[]; isLoading: boolean } {
+export function useRoutineModel(): { routines: Routine[]; entries: StoredEntry[]; isLoading: boolean; error?: Error } {
   const { repos } = useData();
   const r = useLive(repos ? repos.routines.all() : null);
   const e = useLive(repos ? repos.routines.entries() : null);
-  return { routines: r.data, entries: e.data, isLoading: r.isLoading || e.isLoading };
+  return { routines: r.data, entries: e.data, isLoading: r.isLoading || e.isLoading, error: r.error ?? e.error };
 }
 
 /** The routine tasks placed on the days from `from` to `to` (fresh + saved), live. */

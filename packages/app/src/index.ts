@@ -22,6 +22,7 @@ export * from "./push-view";
 export * from "./reminder-draft";
 export * from "./reminder-notice";
 export * from "./reminder-view";
+export * from "./routine-draft";
 export * from "./routine-view";
 export * from "./settings";
 export * from "./steady-rows";

@@ -7,20 +7,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   type EntryBlueprint,
-  type Issue,
   type PerDay,
   type Routine,
   type Rule,
   type SlotTime,
   type Tag,
-  addDays,
-  createRoutine,
-  diffDays,
   endTimeOf,
   formatDuration,
   isDraft,
   isoWeekday,
-  maxDate,
   minutesBetween,
   parseDate,
   parseDuration,
@@ -33,15 +28,25 @@ import type { StoredEntry } from "@planner/data";
 import { useRepos } from "@planner/data/react";
 import { cn } from "@/lib/cn";
 import {
+  datesForm,
+  datesSaved,
+  datesToSave,
   dayShort,
   type FormTag,
   hasAccount,
   isCustomTone,
+  issuesByField,
   luminance,
   MONTHS,
+  NEW_ROUTINE,
+  newRoutineDates,
   nextDays,
   readReminder,
   reminderDraft,
+  restartDates,
+  type RoutineErrors,
+  routineErrors,
+  routineWords,
   type Tone,
   TONE_NAMES,
   toneHex,
@@ -154,13 +159,6 @@ export function TonePicker({ value, onChange }: { value: Tone; onChange: (t: Ton
 
 /* ── Routine: new, edit, dates, duplicate ─────────────────────────── */
 
-/** Issues → the first message for each form field. */
-function byField(issues: Issue[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const i of issues) out[(i.field ?? "form").split(".")[0]!] ??= i.message;
-  return out;
-}
-
 /** A new routine: always a draft (nothing shows until it's published). */
 export function NewRoutineDialog({ open, onOpenChange, onCreated }: OpenProps & { onCreated: (id: string) => void }) {
   const locked = usePlanLock() !== null;
@@ -169,16 +167,16 @@ export function NewRoutineDialog({ open, onOpenChange, onCreated }: OpenProps & 
   const [title, setTitle] = useState("");
   const [purpose, setPurpose] = useState("");
   const [start, setStart] = useState(today);
-  const [end, setEnd] = useState(addDays(today, 83));
-  const [tone, setTone] = useState<Tone>("lilac");
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [end, setEnd] = useState(() => newRoutineDates(today).endDate);
+  const [tone, setTone] = useState<Tone>(NEW_ROUTINE.color);
+  const [errors, setErrors] = useState<RoutineErrors>({});
 
   useEffect(() => {
     if (!open) return;
     setTitle("");
     setPurpose("");
     setStart(today);
-    setEnd(addDays(today, 83));
+    setEnd(newRoutineDates(today).endDate);
     setErrors({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -186,8 +184,8 @@ export function NewRoutineDialog({ open, onOpenChange, onCreated }: OpenProps & 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const fields = { title, purpose, startDate: start, endDate: end, color: tone };
-    const check = createRoutine("preview", fields);
-    if (!check.ok) return setErrors(byField(check.errors));
+    const wrong = routineErrors(fields);
+    if (wrong) return setErrors(wrong);
     const r = await act(repos.routines.create(fields));
     if (!r) return;
     onOpenChange(false);
@@ -233,15 +231,17 @@ export function NewRoutineDialog({ open, onOpenChange, onCreated }: OpenProps & 
 export function EditRoutineDialog({ routine, ...p }: OpenProps & { routine: Routine }) {
   const locked = usePlanLock() !== null;
   const repos = useRepos();
-  const [title, setTitle] = useState(routine.title);
-  const [purpose, setPurpose] = useState(routine.purpose ?? "");
-  const [tone, setTone] = useState<Tone>((routine.color ?? "stone") as Tone);
+  const words = routineWords(routine);
+  const [title, setTitle] = useState(words.title);
+  const [purpose, setPurpose] = useState(words.purpose);
+  const [tone, setTone] = useState(words.color);
   const [error, setError] = useState<string>();
   useEffect(() => {
     if (!p.open) return;
-    setTitle(routine.title);
-    setPurpose(routine.purpose ?? "");
-    setTone((routine.color ?? "stone") as Tone);
+    const now = routineWords(routine);
+    setTitle(now.title);
+    setPurpose(now.purpose);
+    setTone(now.color);
     setError(undefined);
   }, [p.open, routine]);
 
@@ -292,22 +292,17 @@ export function DatesDialog({ routine, ...p }: OpenProps & { routine: Routine })
   return (
     <Dialog open={p.open} onOpenChange={p.onOpenChange}>
       <DialogContent
-        title={draft ? "Change dates" : "Change end date"}
-        description={
-          draft
-            ? "It's a draft, so both dates are free. Once published, the start is locked."
-            : "Earlier: not before its last done task, and touched tasks after the new end go away. Later: it keeps going until then."
-        }
+        {...datesForm(routine)}
         width={420}
       >
         <form
           className="flex flex-col gap-4"
           onSubmit={async (e) => {
             e.preventDefault();
-            const out = await act(repos.routines.edit(routine.id, draft ? { startDate: start, endDate: end } : { endDate: end }));
+            const out = await act(repos.routines.edit(routine.id, datesToSave(routine, { startDate: start, endDate: end })));
             if (!out) return;
             p.onOpenChange(false);
-            toast(draft ? `${dayShort(out.startDate)} → ${dayShort(out.endDate)}.` : `Ends ${dayShort(out.endDate)}.`);
+            toast(datesSaved(out));
           }}
         >
           <div className={cn("grid gap-3", draft && "grid-cols-2")}>
@@ -334,16 +329,15 @@ export function DuplicateDialog({ routine, onCreated, ...p }: OpenProps & { rout
   const locked = usePlanLock() !== null;
   const repos = useRepos();
   const today = todayOf(useClock());
-  const length = diffDays(routine.startDate, routine.endDate);
+  const dates = restartDates(routine, today);
   const [title, setTitle] = useState(routine.title);
-  const [start, setStart] = useState(today);
-  const [end, setEnd] = useState(addDays(today, length));
+  const [start, setStart] = useState(dates.startDate);
+  const [end, setEnd] = useState(dates.endDate);
   useEffect(() => {
     if (!p.open) return;
-    const from = maxDate(today, addDays(routine.endDate, 1));
     setTitle(routine.title);
-    setStart(from);
-    setEnd(addDays(from, length));
+    setStart(dates.startDate);
+    setEnd(dates.endDate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.open, routine]);
 
@@ -602,7 +596,7 @@ export function EntryDialog({ routine, entry, ...p }: OpenProps & { routine: Rou
     if ("error" in built) return setErrors(built.error);
     const b = built.b;
     const check = validateBlueprint(b);
-    if (check.errors.length) return setErrors(byField(check.errors));
+    if (check.errors.length) return setErrors(issuesByField(check.errors));
     const refs = toTagRefs(tags);
     const saved = await act(entry ? repos.routines.changeEntry(entry.id, b, refs) : repos.routines.addEntry(routine.id, b, refs));
     if (!saved) return;

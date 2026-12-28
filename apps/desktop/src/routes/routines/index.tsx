@@ -3,10 +3,15 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type Consistency, type LocalDate, type Routine, routineStatus, todayOf } from "@planner/core";
 import { useData } from "@planner/data/react";
 import {
+  entriesLabel,
+  entryCounts,
   groupRoutines,
+  groupsSummary,
+  percentLabel,
+  percentOf,
   periodLabel,
+  routineTone,
   timeLeftLabel,
-  type Tone,
   useClock,
   usePlanLock,
   useRoutineModel,
@@ -36,11 +41,7 @@ function RoutinesIndex() {
   const { routines, entries, isLoading } = useRoutineModel();
   const scores = useRoutineScores(routines, entries, clock);
   const groups = useMemo(() => groupRoutines(routines, today), [routines, today]);
-  const entryCount = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const e of entries) if (e.removedFrom === undefined || e.removedFrom > today) n.set(e.routineId, (n.get(e.routineId) ?? 0) + 1);
-    return n;
-  }, [entries, today]);
+  const entryCount = useMemo(() => entryCounts(entries, today), [entries, today]);
   const { endedYears, set } = useUi();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
@@ -79,16 +80,12 @@ function RoutinesIndex() {
     );
 
   const { active, drafts, ended } = groups;
-  const endedCount = ended.reduce((n, y) => n + y.routines.length, 0);
-  const summary = [`${active.length} active`, drafts.length && `${drafts.length} ${drafts.length === 1 ? "draft" : "drafts"}`, endedCount && `${endedCount} ended`]
-    .filter(Boolean)
-    .join(" · ");
   const endedCard = (r: Routine) => <EndedCard key={r.id} routine={r} today={today} score={scores.get(r.id)} />;
 
   return (
     <main ref={main} className="min-w-0 flex-1 px-12 pt-11 pb-20">
       <div className="mx-auto max-w-[1020px]">
-        <ListHeading title="Routines" summary={summary} action="New routine" onAction={() => setCreating(true)} />
+        <ListHeading title="Routines" summary={groupsSummary(groups)} action="New routine" onAction={() => setCreating(true)} />
 
         <CardGroup label="Active" order="First to end first" empty={active.length === 0 && "Nothing is running. Publish a draft, or duplicate an ended routine to start it again."}>
           <CardGrid>
@@ -130,14 +127,11 @@ function RoutinesIndex() {
   );
 }
 
-const entriesLabel = (n: number) => (n === 0 ? "No entries yet" : `${n} ${n === 1 ? "entry" : "entries"}`);
-const percent = (score?: Consistency) => (score?.rate == null ? null : Math.round(score.rate * 100));
-
 function CardTitle({ routine, filled }: { routine: Routine; filled: boolean }) {
   return (
     <span className="flex min-w-0 items-start gap-3">
       <span className="pt-[5px]">
-        <ToneMark tone={(routine.color ?? "stone") as Tone} filled={filled} />
+        <ToneMark tone={routineTone(routine)} filled={filled} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="read truncate text-[18px] leading-6 font-extrabold tracking-[-.01em] text-fg-white" title={routine.title}>
@@ -154,17 +148,16 @@ function CardTitle({ routine, filled }: { routine: Routine; filled: boolean }) {
 
 /** Running or about to start: how it's going and how long is left. */
 function ActiveCard({ routine, today, score, entries }: { routine: Routine; today: LocalDate; score?: Consistency; entries: number }) {
-  const pct = percent(score);
   const running = routineStatus(routine, today) === "active";
   return (
     <ListCard to="/routines/$routineId" params={{ routineId: routine.id }}>
       <CardTitle routine={routine} filled={running} />
       <span className="mt-auto flex flex-col gap-2.5">
         <span className="flex items-baseline justify-between gap-3">
-          <span className="read text-[28px] leading-7 font-extrabold tracking-[-.02em] text-fg-white tabular-nums">{pct === null ? "—" : `${pct}%`}</span>
+          <span className="read text-[28px] leading-7 font-extrabold tracking-[-.02em] text-fg-white tabular-nums">{percentLabel(score)}</span>
           <span className="font-ui text-[12px] text-fg">{timeLeftLabel(routine, today)}</span>
         </span>
-        <Progress thin value={pct ?? 0} label={`Consistency of ${routine.title}`} />
+        <Progress thin value={percentOf(score) ?? 0} label={`Consistency of ${routine.title}`} />
         <span className="flex justify-between gap-3 font-ui text-[11px] leading-[14px] text-fg-label">
           <span>{periodLabel(routine, today)}</span>
           <span className="shrink-0">{entriesLabel(entries)}</span>
@@ -188,14 +181,13 @@ function DraftCard({ routine, today, entries }: { routine: Routine; today: Local
 
 /** Over: its name, when it was, and what it came to. */
 function EndedCard({ routine, today, score }: { routine: Routine; today: LocalDate; score?: Consistency }) {
-  const pct = percent(score);
   return (
     <ListCard quiet to="/routines/$routineId" params={{ routineId: routine.id }}>
       <span className="flex min-w-0 items-baseline gap-3">
         <span className="read min-w-0 flex-1 truncate text-[15px] leading-5 font-bold text-fg" title={routine.title}>
           {routine.title}
         </span>
-        <span className="shrink-0 font-ui text-[13px] text-fg-secondary tabular-nums">{pct === null ? "—" : `${pct}%`}</span>
+        <span className="shrink-0 font-ui text-[13px] text-fg-secondary tabular-nums">{percentLabel(score)}</span>
       </span>
       <span className="font-ui text-[11px] leading-[14px] text-fg-label">{periodLabel(routine, today)}</span>
     </ListCard>
