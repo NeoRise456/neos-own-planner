@@ -70,6 +70,7 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   step" at once, so routines lock until a new connection is. Offline, it tries at once.
 - **Which servers** (`apps/mobile/src/data/servers.ts`): the real ones only when Android itself says the installed app
   is `com.neo.planner` and it isn't a development build. Anything else uses `localhost`.
+- **The database opens once per process** (`openData`): Android can rebuild the screen while the app goes on.
 - `packages/app/test/engine.ts` pretends PowerSync's SDK. **Change `sync.rs` and these files together.**
 
 ## How the app is built (`apps/mobile/src`)
