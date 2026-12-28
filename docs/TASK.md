@@ -207,6 +207,7 @@ With sync on, two devices can change the same task before they've seen each othe
 The other way round (ticked by mistake at 09:00, cancelled at 10:00) ends cancelled: the latest decision counts. A task is never left both done and cancelled.
 
 - `state_at` is the device's clock at the moment of the action, compared as UTC. A device whose clock is badly off can win when it shouldn't; accepted for one person's own devices.
+- PowerSync's queue holds only the columns that changed (an untick in the same minute has no `state_at`), so the connector adds the missing ones from the row as it is when it uploads. Changes queued before there was an account too.
 - Editing the done time ("Pick a time…") counts as an action too, so it sets `state_at`.
 - Existing tasks get `state_at` from `logged_at` or `cancelled_at` before the first upload.
 
