@@ -7,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AccountLayer } from "@/account/layer";
 import { openData } from "@/data/db";
+import { ContinueDraft } from "@/task/continue-draft";
 import { color } from "@/theme";
 import { OverlayHost } from "@/ui/overlay";
 import { Snackbar } from "@/ui/snackbar";
@@ -60,6 +61,7 @@ export default function RootLayout() {
             <Stack.Screen name="sign-in" options={FORM} />
             <Stack.Screen name="time-zone" options={FORM} />
           </Stack>
+          <ContinueDraft />
           <OverlayHost />
         </AccountLayer>
         <Snackbar />

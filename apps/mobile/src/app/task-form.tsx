@@ -1,5 +1,5 @@
 /** The task form, new and edit (DESIGN.md "Task form"). What its fields do to each other and what they save is @planner/app's (`task-draft.ts`). */
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, StyleSheet, Text, View } from "react-native";
 import { type LocalDate, type Tag, type Task, type TaskFields, formatDuration, todayOf, validateTask } from "@planner/core";
 import {
@@ -10,11 +10,13 @@ import {
   type FormTag,
   hasAccount,
   readTaskDraft,
+  stillThere,
   type TaskDraft,
   type TaskDraftErrors,
   taskDraft,
   toTagRefs,
   useAccount,
+  useDraftKeeper,
   useSettings,
   withDueDate,
   withStartDate,
@@ -25,6 +27,7 @@ import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { act } from "@/lib/act";
 import { closeAll, goBack } from "@/lib/nav";
 import { useUi } from "@/stores/ui";
+import { type KeptForm, TASK_FORM } from "@/task/kept-form";
 import { ProtocolField } from "@/task/protocol-field";
 import { ReminderField, RemindersNeedAccount } from "@/task/reminder-field";
 import { TagBox } from "@/task/tag-box";
@@ -42,8 +45,14 @@ import { showMessage } from "@/ui/snackbar";
 import { TimeField } from "@/ui/time-field";
 
 export default function TaskFormRoute() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const tags = useLive(useRepos().tags.all());
+  const { id, draft } = useLocalSearchParams<{ id?: string; draft?: string }>();
+  const repos = useRepos();
+  const tags = useLive(repos.tags.all());
+  /** What was being written when the app closed; undefined while it's read. */
+  const [kept, setKept] = useState<KeptForm | null | undefined>(draft ? undefined : null);
+  useEffect(() => {
+    if (draft) void act(repos.drafts.get<KeptForm>(TASK_FORM)).then((found) => setKept(found ?? null));
+  }, [draft, repos]);
   const frame = (state: ReactNode) => (
     <FormScreen title={id ? "Edit task" : "New task"} onClose={goBack}>
       {state}
@@ -51,37 +60,67 @@ export default function TaskFormRoute() {
   );
   // The form opens with the task's tags: without them, saving would take them off.
   if (tags.error) return frame(<EmptyState glyph="Db" title="The tags couldn't be read" body={tags.error.message} />);
-  if (tags.isLoading) return frame(<Loader label="Loading the form" />);
-  if (id) return <RouteTask frame={frame}>{(task) => <TaskForm task={task} initial={task} known={tags.data} />}</RouteTask>;
-  return <NewTask known={tags.data} />;
+  if (tags.isLoading || kept === undefined) return frame(<Loader label="Loading the form" />);
+  if (!id) return <NewTask known={tags.data} kept={kept} />;
+  return (
+    <RouteTask
+      frame={frame}
+      // Deleted while it's being written: the form stays with everything in it, and can be added as a new task.
+      whenGone={(last) => (last || kept) && <TaskForm gone task={last} initial={last ?? {}} known={tags.data} kept={kept} />}
+    >
+      {(task) => <TaskForm task={task} initial={task} known={tags.data} kept={kept} />}
+    </RouteTask>
+  );
 }
 
-/** The day being looked at (a day gone by isn't one to plan on), and the tag Todo is filtered by, so the task shows there. */
-function NewTask({ known }: { known: Tag[] }) {
-  const { day } = useLocalSearchParams<{ day?: LocalDate }>();
+/** Opened with the title typed in quick-add, if any. The day being looked at (a day gone by isn't one to plan on), and the tag Todo is filtered by, so the task shows there. */
+function NewTask({ known, kept }: { known: Tag[]; kept: KeptForm | null }) {
+  const { day, title } = useLocalSearchParams<{ day?: LocalDate; title?: string }>();
   const tagFilter = useUi((s) => s.tagFilter);
   const today = todayOf(currentClock());
-  return <TaskForm known={known} initial={{ startDate: day && day >= today ? day : undefined, tags: tagFilter ? [tagFilter] : [] }} />;
+  return <TaskForm known={known} kept={kept} title={title} initial={{ startDate: day && day >= today ? day : undefined, tags: tagFilter ? [tagFilter] : [] }} />;
 }
 
 /** Keeps what it opened with: a change from another device doesn't take away what's being written, and only what's different is saved. */
-function TaskForm({ task, initial, known }: { task?: Task; initial: Partial<TaskFields>; known: Tag[] }) {
+function TaskForm({
+  task,
+  gone = false,
+  initial,
+  title: typed,
+  known,
+  kept,
+}: {
+  task?: Task;
+  /** The task was deleted meanwhile. */
+  gone?: boolean;
+  initial: Partial<TaskFields>;
+  /** Already typed somewhere else: it counts as written here. */
+  title?: string;
+  known: Tag[];
+  kept: KeptForm | null;
+}) {
   const repos = useRepos();
   const settings = useSettings();
   /** Reminders are sent by the server: without an account the fields are hidden (and keep what they had). */
   const reminders = hasAccount(useAccount());
-  const [opened] = useState(() => ({
-    draft: taskDraft(initial),
-    tags: (initial.tags ?? []).map((id) => known.find((t) => t.id === id)).filter((t) => t !== undefined) as FormTag[],
-  }));
-  const [draft, setDraft] = useState(opened.draft);
-  const [tags, setTags] = useState(opened.tags);
+  const { day } = useLocalSearchParams<{ day?: LocalDate }>();
+  const [opened] = useState(
+    () =>
+      kept?.opened ?? {
+        draft: taskDraft(initial),
+        tags: (initial.tags ?? []).map((id) => known.find((t) => t.id === id)).filter((t) => t !== undefined) as FormTag[],
+      },
+  );
+  const [draft, setDraft] = useState<TaskDraft>(kept?.draft ?? { ...opened.draft, title: typed ?? opened.draft.title });
+  const [tags, setTags] = useState(kept?.tags ?? opened.tags);
   /** Shown once asked for, or when the task has one. */
-  const [deadlineOpen, setDeadlineOpen] = useState(initial.dueDate !== undefined);
-  const [protocolOpen, setProtocolOpen] = useState(initial.protocolId !== undefined);
+  const [deadlineOpen, setDeadlineOpen] = useState(!!draft.dueDate);
+  const [protocolOpen, setProtocolOpen] = useState(!!draft.protocolId);
   const [errors, setErrors] = useState<TaskDraftErrors>({});
+  /** Stays on once it's saved: a tap while the screen leaves doesn't save it again. */
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [offering, setOffering] = useState(false);
 
   /** What was wrong was about how it was: it's checked again on Save. */
   const change = (next: (d: TaskDraft) => TaskDraft) => {
@@ -90,6 +129,21 @@ function TaskForm({ task, initial, known }: { task?: Task; initial: Partial<Task
   };
   const write = (patch: Partial<TaskDraft>) => change((d) => ({ ...d, ...patch }));
   const changed = JSON.stringify([draft, tags]) !== JSON.stringify([opened.draft, opened.tags]);
+
+  // Written down as it changes, in case the system closes the app. A form nobody wrote in doesn't touch what's there.
+  const keeper = useDraftKeeper<KeptForm>(TASK_FORM);
+  const wrote = useRef(false);
+  useEffect(() => {
+    if (saving) return;
+    if (changed) void keeper.keep({ id: task?.id, day, draft, tags, opened });
+    else if (wrote.current) void keeper.drop();
+    wrote.current = changed;
+  }, [keeper, changed, saving, task?.id, day, draft, tags, opened]);
+  const discard = () => {
+    void keeper.drop();
+    goBack();
+  };
+
   const length = draftLength(draft);
   const summary = draftSummary(draft);
 
@@ -107,8 +161,8 @@ function TaskForm({ task, initial, known }: { task?: Task; initial: Partial<Task
     }, [close]),
   );
 
-  async function save() {
-    const read = readTaskDraft(draft, task && { task, opened: opened.draft });
+  async function save(asNew = !task) {
+    const read = readTaskDraft(draft, task && !gone ? { task, opened: opened.draft } : undefined);
     if ("errors" in read) {
       setErrors(read.errors);
       // Its field may be out of sight.
@@ -116,18 +170,20 @@ function TaskForm({ task, initial, known }: { task?: Task; initial: Partial<Task
       return;
     }
     setErrors({});
+    if (gone && !asNew) return setOffering(true);
     setSaving(true);
+    const now = stillThere(known, tags);
     // New tag names are created in the same write as the task: all or nothing.
     const saved = await act(
-      task
-        ? repos.tasks.edit(task, read.fields, changedTags(tags, opened.tags))
-        : repos.tasks.create({ ...read.fields, title: draft.title, tags: [] }, toTagRefs(tags)),
+      task && !asNew
+        ? repos.tasks.edit(task, read.fields, changedTags(now, stillThere(known, opened.tags)))
+        : repos.tasks.create({ ...read.fields, title: draft.title, tags: [] }, toTagRefs(now)),
     );
-    setSaving(false);
-    if (!saved) return;
+    if (!saved) return setSaving(false);
+    void keeper.drop();
     goBack();
     const warning = validateTask(saved).warnings[0];
-    showMessage([task ? "Saved." : `Added “${saved.title}”.`, warning?.message].filter(Boolean).join(" "));
+    showMessage([task && !asNew ? "Saved." : `Added “${saved.title}”.`, warning?.message].filter(Boolean).join(" "));
   }
 
   return (
@@ -250,18 +306,23 @@ function TaskForm({ task, initial, known }: { task?: Task; initial: Partial<Task
         </View>
       )}
       {!!errors.form && <Text style={[text.meta, { color: color.danger }]}>{errors.form}</Text>}
-      {task && <DeleteTask task={task} />}
+      {task && !gone && <DeleteTask task={task} onDeleted={() => void keeper.drop()} />}
 
       {leaving && (
         <Picker label="Unsaved changes" onClosed={() => setLeaving(false)}>
-          <Discard isNew={!task} />
+          <Discard isNew={!task} onDiscard={discard} />
+        </Picker>
+      )}
+      {offering && (
+        <Picker label="This task was deleted" onClosed={() => setOffering(false)}>
+          <AddAgain onAdd={() => void save(true)} />
         </Picker>
       )}
     </FormScreen>
   );
 }
 
-function DeleteTask({ task }: { task: Task }) {
+function DeleteTask({ task, onDeleted }: { task: Task; onDeleted: () => void }) {
   const actions = useTaskActions(task);
   return (
     <View style={styles.delete}>
@@ -270,7 +331,9 @@ function DeleteTask({ task }: { task: Task }) {
         icon={TrashIcon}
         label="Delete"
         onPress={async () => {
-          if (await actions.remove()) closeAll();
+          if (!(await actions.remove())) return;
+          onDeleted();
+          closeAll();
         }}
       />
     </View>
@@ -278,14 +341,28 @@ function DeleteTask({ task }: { task: Task }) {
 }
 
 /** Leaving would lose what was written. */
-function Discard({ isNew }: { isNew: boolean }) {
+function Discard({ isNew, onDiscard }: { isNew: boolean; onDiscard: () => void }) {
   const close = useSheetClose();
   return (
     <View style={styles.discard}>
       <Text style={text.body}>{isNew ? "Leave without adding this task?" : "Leave without saving your changes?"}</Text>
       <View style={styles.pair}>
-        <Button grow variant="danger" label="Discard" onPress={() => close(goBack)} />
+        <Button grow variant="danger" label="Discard" onPress={() => close(onDiscard)} />
         <Button grow label="Keep editing" onPress={() => close()} />
+      </View>
+    </View>
+  );
+}
+
+/** Deleted, here or on another device, while it was being edited. */
+function AddAgain({ onAdd }: { onAdd: () => void }) {
+  const close = useSheetClose();
+  return (
+    <View style={styles.discard}>
+      <Text style={text.body}>Add it as a new task, with what you wrote?</Text>
+      <View style={styles.pair}>
+        <Button grow label="Keep editing" onPress={() => close()} />
+        <Button grow variant="primary" label="Add task" onPress={() => close(onAdd)} />
       </View>
     </View>
   );

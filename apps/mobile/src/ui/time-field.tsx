@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { type LocalTime, parseTimeInput, splitDateTime } from "@planner/core";
 import { useClock } from "@planner/app";
@@ -41,11 +41,16 @@ function TimeWheels({ value, onSet }: { value: LocalTime | ""; onSet: (value: Lo
   /** What the box says while it's being typed (null = the time). */
   const [typed, setTyped] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
+  /** Set was pressed: it's done once the wheels stop, with the number they stop on. */
+  const [setting, setSetting] = useState(false);
+  const [turning, setTurning] = useState({ hours: false, minutes: false });
   const hours = useRef<WheelHandle>(null);
   const minutes = useRef<WheelHandle>(null);
 
   function show(next: LocalTime) {
     setTime(next);
+    // They roll to a time that's already known.
+    setTurning({ hours: false, minutes: false });
     hours.current?.roll(hourOf(next));
     minutes.current?.roll(minuteOf(next));
   }
@@ -64,21 +69,27 @@ function TimeWheels({ value, onSet }: { value: LocalTime | ""; onSet: (value: Lo
   }
 
   function set() {
-    const read = typed === null ? time : parseTimeInput(typed);
-    if (!read) return setBad(true);
-    onSet(read);
-    close();
+    if (typed !== null && !parseTimeInput(typed)) return setBad(true);
+    setSetting(true);
   }
+  const ready = setting && !turning.hours && !turning.minutes;
+  useEffect(() => {
+    if (!ready) return;
+    onSet(time);
+    close();
+    // Once: closing takes a moment, and the time is set already.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 
   return (
     <View style={styles.picker}>
       <View style={styles.wheels}>
         <View style={styles.band} />
-        <Wheel ref={hours} count={24} value={hourOf(time)} label="Hour" onTurn={(h) => turn((t) => pad(h) + t.slice(2))} />
+        <Wheel ref={hours} count={24} value={hourOf(time)} label="Hour" onTurn={(h) => turn((t) => pad(h) + t.slice(2))} onMoving={(hours) => setTurning((t) => ({ ...t, hours }))} />
         <Text style={[text.ui, styles.colon]} allowFontScaling={false}>
           :
         </Text>
-        <Wheel ref={minutes} count={60} value={minuteOf(time)} label="Minute" onTurn={(m) => turn((t) => t.slice(0, 3) + pad(m))} />
+        <Wheel ref={minutes} count={60} value={minuteOf(time)} label="Minute" onTurn={(m) => turn((t) => t.slice(0, 3) + pad(m))} onMoving={(minutes) => setTurning((t) => ({ ...t, minutes }))} />
       </View>
       <Input
         label="Or type it"

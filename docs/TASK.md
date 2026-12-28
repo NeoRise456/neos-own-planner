@@ -218,7 +218,8 @@ The other way round (ticked by mistake at 09:00, cancelled at 10:00) ends cancel
 - Used to filter the Todo list and color/filter the Calendar.
 
 ## Rules / validation
-- `title` must not be empty (trimmed).
+- `title` must not be empty (trimmed), and has up to 200 characters: a longer one (a message pasted) keeps its
+  beginning, up to a whole word, and the rest goes to the top of the notes. A longer title from before stays until it's changed.
 - `duration`, if set, must be > 0.
 - A time (start or due) always goes with its date.
 - `due_date` before `start_date` → allowed, with a warning.
