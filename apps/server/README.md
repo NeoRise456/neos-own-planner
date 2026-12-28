@@ -77,8 +77,8 @@ POST /api/upload
 **The synced tables** (`migrations/001_synced_tables.sql`) mirror `packages/data`'s schema plus
 `owner_id`. The key is `(owner_id, id)`, because ids are only unique inside an account
 (`settings` has the same one everywhere). A new synced table or column needs a new numbered file
-in `migrations/` (never edit one that has run); a table also goes in `powersync/powersync.yaml`,
-the publication and its grants (`pnpm sync:setup` locally, docs/SERVER-SETUP.md §6.2 in production).
+in `migrations/` (never edit one that has run); a table also goes in `powersync/powersync.yaml`. The
+publication and its grants follow the schema: `pnpm sync:setup` locally, on every deploy in production.
 
 ## Reminders
 

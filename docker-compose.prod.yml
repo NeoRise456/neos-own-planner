@@ -1,11 +1,12 @@
-# Production: Postgres + the API (+ PowerSync from step 7.5). Deployed by Dokploy as one
-# Compose app; setup and first start in docs/SERVER-SETUP.md.
+# Production: Postgres, the API and PowerSync. Deployed by Dokploy as one Compose app; setup and
+# first start in docs/SERVER-SETUP.md.
 #
-# Nothing here publishes a port (`ports:`): Traefik reaches `planner-api` (and later
-# `planner-powersync`) through the domains set in Dokploy, and Postgres is only reachable inside
+# Nothing here publishes a port (`ports:`): Traefik reaches `planner-api` and
+# `planner-powersync` through the domains set in Dokploy, and Postgres is only reachable inside
 # this app's network. The `planner-` names are on purpose: services with a domain share
 # `dokploy-network` with the VPS's other apps, where a plain `api` could be someone else's.
-# Every ${VAR} comes from the app's Environment tab in Dokploy (docs/SERVER-SETUP.md §4).
+# Every ${VAR} comes from the app's Environment tab in Dokploy (docs/SERVER-SETUP.md §4); a
+# missing ${VAR:?…} stops the deploy before anything changes.
 services:
   planner-postgres:
     image: postgres:17            # stay on 17: a major upgrade needs a dump + restore
@@ -49,33 +50,47 @@ services:
     expose:
       - "3000"
 
-  # ── Stage 2 (step 7.5): uncomment once the app's tables, the publication and the
-  #    powersync.yaml File Mount exist (docs/SERVER-SETUP.md §5, §6.2) ─────────────────
-  # planner-powersync:
-  #   image: journeyapps/powersync-service:1.32.4  # an exact version, never `latest`
-  #   restart: unless-stopped
-  #   command: ["start", "-r", "unified"]          # API + replication in one process
-  #   depends_on:
-  #     planner-postgres:
-  #       condition: service_healthy
-  #     planner-api:
-  #       condition: service_healthy
-  #   environment:
-  #     POWERSYNC_CONFIG_PATH: /config/powersync.yaml
-  #     PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@planner-postgres:5432/planner
-  #     PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@planner-postgres:5432/powersync_storage
-  #     PS_JWKS_URI: http://planner-api:3000/api/auth/jwks   # see the ⚠️ in docs/SERVER-SETUP.md §5.2
-  #     PS_AUDIENCE: ${POWERSYNC_AUDIENCE}           # the same value the API signs with
-  #     PS_ADMIN_TOKEN: ${POWERSYNC_ADMIN_TOKEN}     # diagnostics API
-  #   volumes:
-  #     - ../files/powersync.yaml:/config/powersync.yaml:ro   # Dokploy File Mount
-  #   expose:
-  #     - "8080"
-  #   healthcheck:
-  #     test: ["CMD", "node", "-e", "fetch('http://localhost:8080/probes/liveness').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-  #     interval: 10s
-  #     timeout: 3s
-  #     retries: 15
+  # Runs once per deploy, then stops ("Exited (0)" is right): PowerSync's roles, publication and
+  # storage database, as the superuser. If it fails, the API stays up and PowerSync waits.
+  planner-sync-setup:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    command: ["node", "--import", "tsx", "scripts/sync-setup.ts"]
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      planner-api:
+        condition: service_healthy   # it makes the tables on start
+    environment:
+      # The password goes apart: inside a URL, some characters would break it.
+      DATABASE_URL: postgres://${POSTGRES_USER}@planner-postgres:5432/planner
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POWERSYNC_REPL_PASSWORD: ${POWERSYNC_REPL_PASSWORD:?add it in the Environment tab (openssl rand -hex 32)}
+      POWERSYNC_STORAGE_PASSWORD: ${POWERSYNC_STORAGE_PASSWORD:?add it in the Environment tab (openssl rand -hex 32)}
+
+  planner-powersync:
+    build: ./apps/server/powersync   # the official image, a pinned version, with our config in it
+    restart: unless-stopped
+    depends_on:
+      planner-postgres:
+        condition: service_healthy
+      planner-sync-setup:
+        condition: service_completed_successfully
+    environment:
+      PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@planner-postgres:5432/planner
+      PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@planner-postgres:5432/powersync_storage
+      PS_JWKS_URI: http://planner-api:3000/api/auth/jwks
+      PS_AUDIENCE: ${POWERSYNC_AUDIENCE:?add it in the Environment tab}   # the same value the API signs with
+      PS_ADMIN_TOKEN: ${POWERSYNC_ADMIN_TOKEN:?add it in the Environment tab (openssl rand -hex 32)}   # diagnostics API
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/probes/liveness').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 15
 
 volumes:
   postgres-data:

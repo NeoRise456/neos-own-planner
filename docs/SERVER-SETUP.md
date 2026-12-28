@@ -11,15 +11,14 @@ Architecture and decisions: PLAN.md §7 and §7a. Account edge cases: EDGE-CASES
 - ⚠️ **assumption**: reasonable, not confirmed. Check it on the first deploy.
 - ⏳ **pending**: not done yet.
 
-**What exists today:** `apps/server` (the server side of 7.4 and 7.5: accounts, the app's tables,
-`/api/upload`, the PowerSync config) and the production compose file `docker-compose.prod.yml` at
-the repo root (stage 1 active, PowerSync commented out). **What doesn't:** the desktop app's side
-of sync and the reminder scheduler (7.6). The setup goes in **two stages**:
+**What exists today:** `apps/server` (accounts, the app's tables, `/api/upload`, the reminder
+scheduler, the PowerSync config) and the production compose file `docker-compose.prod.yml` at the
+repo root, with everything in it. The setup goes in **two stages**:
 
 | Stage | When | What goes live |
 |---|---|---|
-| **1. Accounts** | now (7.3 + 7.4) | Postgres + the API: sign in, JWT, JWKS. No sync yet |
-| **2. Sync** | 7.5 | The app's tables, the `powersync` publication, the PowerSync Service and its domain |
+| **1. Accounts** | live since 2026-12-27 (7.3 + 7.4) | Postgres + the API: sign in, JWT, JWKS. No sync yet |
+| **2. Sync** | 7.5 | PowerSync: three variables, one deploy and its domain (§6.2) |
 
 ```
                      internet (HTTPS, Let's Encrypt)
@@ -96,8 +95,7 @@ Menu names follow Dokploy's docs as of 2026-12-27 (the version with the project 
    (public, so the GitHub provider or plain Git both work), branch `main`. Dokploy builds what is
    **pushed** to GitHub, not what is on your PC.
 4. **Compose path:** `./docker-compose.prod.yml` (the file below, at the **repo root**).
-   It sits at the root because Dokploy's File Mounts are referenced as `../files/…` relative to
-   the compose file (✅ Dokploy docs), and the API image builds from the repo root.
+   It sits at the root because the API image builds from the repo root.
 5. **Networks: nothing to set.** ✅ *Isolated Deployments* is deprecated and no longer offered for
    new services. Dokploy adds only the services that have a domain to `dokploy-network` and keeps
    them on the app's own network too, so `planner-postgres` stays private. Services on
@@ -118,86 +116,15 @@ Menu names follow Dokploy's docs as of 2026-12-27 (the version with the project 
 
 ### 3.2 The compose file (`docker-compose.prod.yml` at the repo root)
 
-Stage 1 runs `planner-postgres` + `planner-api`; the `planner-powersync` block is uncommented in stage 2. The repo file is
-the source of truth; this copy shows its shape. Checked 2026-12-26: `docker compose config`
-accepts it, and the image's install step (`pnpm install --frozen-lockfile --filter server`) works
-on the committed lockfile.
+| Service | What it is |
+|---|---|
+| `planner-postgres` | The database. Never published |
+| `planner-api` | The API. On start it makes or updates the tables, then serves |
+| `planner-sync-setup` | The API's image, run **once per deploy** as the superuser (`scripts/sync-setup.ts`): PowerSync's roles and their passwords, what it may read, the publication, the `powersync_storage` database. Then it stops: **`Exited (0)` is its normal state** |
+| `planner-powersync` | The PowerSync Service with our config inside its image (`apps/server/powersync/Dockerfile`) |
 
-```yaml
-# Production: Postgres + the API (+ PowerSync from step 7.5). Deployed by Dokploy.
-# Nothing here publishes a port: Traefik reaches the API and PowerSync through Dokploy's domains.
-services:
-  planner-postgres:
-    image: postgres:17            # stay on 17: a major upgrade needs a dump + restore
-    restart: unless-stopped
-    command:
-      - postgres
-      - -c
-      - wal_level=logical          # PowerSync reads changes through logical replication
-      - -c
-      - max_slot_wal_keep_size=2GB # if PowerSync is down for long, WAL can't fill the disk
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: planner
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d planner"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
-
-  planner-api:
-    build:
-      context: .
-      dockerfile: apps/server/Dockerfile
-    restart: unless-stopped
-    depends_on:
-      planner-postgres:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgres://planner_api:${PLANNER_API_PASSWORD}@planner-postgres:5432/planner
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL}
-      POWERSYNC_AUDIENCE: ${POWERSYNC_AUDIENCE}
-      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
-      SIGN_IN_PER_MINUTE: ${SIGN_IN_PER_MINUTE:-5}
-      PORT: "3000"
-    expose:
-      - "3000"
-
-  # ── Stage 2 (7.5) ───────────────────────────────────────────────
-  # planner-powersync:
-  #   image: journeyapps/powersync-service:1.32.4  # an exact version, never `latest`
-  #   restart: unless-stopped
-  #   command: ["start", "-r", "unified"]          # API + replication in one process
-  #   depends_on:
-  #     planner-postgres:
-  #       condition: service_healthy
-  #     planner-api:
-  #       condition: service_healthy
-  #   environment:
-  #     POWERSYNC_CONFIG_PATH: /config/powersync.yaml
-  #     PS_SOURCE_URI: postgres://powersync_role:${POWERSYNC_REPL_PASSWORD}@planner-postgres:5432/planner
-  #     PS_STORAGE_URI: postgres://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@planner-postgres:5432/powersync_storage
-  #     PS_JWKS_URI: http://planner-api:3000/api/auth/jwks   # see the ⚠️ in docs/SERVER-SETUP.md §5.2
-  #     PS_AUDIENCE: ${POWERSYNC_AUDIENCE}           # the same value the API signs with
-  #     PS_ADMIN_TOKEN: ${POWERSYNC_ADMIN_TOKEN}     # diagnostics API
-  #   volumes:
-  #     - ../files/powersync.yaml:/config/powersync.yaml:ro   # Dokploy File Mount (§5)
-  #   expose:
-  #     - "8080"
-  #   healthcheck:
-  #     test: ["CMD", "node", "-e", "fetch('http://localhost:8080/probes/liveness').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-  #     interval: 10s
-  #     timeout: 3s
-  #     retries: 15
-
-volumes:
-  postgres-data:
-```
+The order is postgres → api (healthy) → sync-setup (finished without errors) → powersync. If
+sync-setup fails, the deploy says so, the API stays up, and its log in **Containers** has the reason.
 
 Notes:
 
@@ -209,13 +136,12 @@ Notes:
 - ⚠️ `max_slot_wal_keep_size=2GB` is our choice, not a PowerSync default. PowerSync's docs say to
   keep it at half the disk or less; if the slot is ever dropped, PowerSync replicates again from
   scratch, which is quick for one person's planner. Lower it if the VPS disk is small.
-- ⚠️ `build.context: .` assumes Dokploy runs compose from the repo root (where this file is).
-  Check it with **Preview Compose** and the first build log.
 - ✅ The API image copies `packages/core` and `packages/data` too (the upload rules live there) and
   installs with `--filter server...`.
 - ✅ Dokploy: files from the repo can't be mounted with `./…` paths (each deploy re-clones the
-  repo and the mounts go empty). Config files go in **Settings → Volumes** as a File Mount and are
-  mounted from `../files/…`. That's why the PowerSync config is a File Mount.
+  repo and the mounts go empty). That's why the PowerSync config is copied into an image instead.
+- The three stage-2 variables and `POWERSYNC_AUDIENCE` are required (`${VAR:?…}`): without one of
+  them the deploy stops with its name, before touching what's running.
 
 ## 4. Environment variables
 
@@ -235,9 +161,9 @@ connection URLs (`DATABASE_URL`, `PS_SOURCE_URI`), where `/`, `+`, `@` or `=` wo
 | `TRUSTED_ORIGINS` | api | leave empty (default `http://tauri.localhost,http://localhost:1420`) | Only matters for requests from the webview. Sign-in is planned to go through Rust (PLAN.md 7.4), where CORS doesn't apply |
 | `TRUSTED_PROXIES` | api | leave empty | ⚠️ Traefik is the only proxy and replaces any `X-Forwarded-For` a visitor sends. Confirm with the rate-limit test in §8 |
 | `SIGN_IN_PER_MINUTE` | api | `5` (default) | Login tries per IP per minute |
-| `POWERSYNC_REPL_PASSWORD` | powersync (stage 2) | random | Password of `powersync_role` |
-| `POWERSYNC_STORAGE_PASSWORD` | powersync (stage 2) | random | Password of `powersync_storage_user` |
-| `POWERSYNC_ADMIN_TOKEN` | powersync (stage 2) | random | Opens PowerSync's diagnostics API (§7.2). Only in Dokploy's Environment |
+| `POWERSYNC_REPL_PASSWORD` | sync-setup, powersync | random, hex only | Password of `powersync_role`. To change it: edit it here and deploy |
+| `POWERSYNC_STORAGE_PASSWORD` | sync-setup, powersync | random, hex only | Password of `powersync_storage_user`. Same |
+| `POWERSYNC_ADMIN_TOKEN` | powersync | random | Opens PowerSync's diagnostics API (§7.2). Only in Dokploy's Environment |
 
 `PORT` is fixed to 3000 in the compose file. ✅ PowerSync's `!env` tag only substitutes variables
 whose names start with `PS_`, which is why the compose file passes everything to it as `PS_…`.
@@ -262,84 +188,31 @@ which stamps `owner_id` from the session and applies the rules (PLAN.md §7 "Wri
 
 ### 5.2 The config file (`apps/server/powersync/powersync.yaml`)
 
-The Dokploy File Mount `powersync.yaml` is an **exact copy** of this file: what differs between
-machines, and every secret, comes from the `PS_…` variables in the compose file.
-
-```yaml
-# PowerSync Service config (docs/PLAN.md §7, docs/SERVER-SETUP.md §5). It only sends rows
-# down to devices; uploads go through the API (/api/upload). Everything that differs between
-# machines comes from the environment: `!env` only reads variables that start with PS_.
-replication:
-  connections:
-    - type: postgresql
-      uri: !env PS_SOURCE_URI
-      sslmode: disable # only on Docker's internal network
-
-storage:
-  type: postgresql
-  uri: !env PS_STORAGE_URI
-  sslmode: disable
-
-port: 8080
-
-# A device gets its own account's rows and nothing else: auth.user_id() is the `sub` of the
-# JWT the API signed. A new synced table goes here, in the publication and in its grants.
-sync_config:
-  content: |
-    config:
-      edition: 3
-    streams:
-      my_data:
-        auto_subscribe: true
-        queries:
-          - SELECT * FROM tasks WHERE owner_id = auth.user_id()
-          - SELECT * FROM tags WHERE owner_id = auth.user_id()
-          - SELECT * FROM routines WHERE owner_id = auth.user_id()
-          - SELECT * FROM routine_entries WHERE owner_id = auth.user_id()
-          - SELECT * FROM protocols WHERE owner_id = auth.user_id()
-          - SELECT * FROM settings WHERE owner_id = auth.user_id()
-
-client_auth:
-  jwks_uri: !env PS_JWKS_URI # the API's /api/auth/jwks, over the internal network
-  audience:
-    - !env PS_AUDIENCE # exactly the API's POWERSYNC_AUDIENCE
-
-# Diagnostics API (POST /api/admin/v1/diagnostics): replication state and errors.
-api:
-  tokens:
-    - !env PS_ADMIN_TOKEN
-
-telemetry:
-  disable_telemetry_sharing: true
-
-system:
-  logging:
-    level: info
-    format: text
-```
+`apps/server/powersync/Dockerfile` copies it into the PowerSync image, so a change to it goes live
+with a normal push and deploy. What differs between machines, and every secret, comes from the
+`PS_…` variables in the compose file.
 
 - ✅ Format (`replication`, `storage`, `sync_config`, `client_auth.jwks_uri` / `audience`,
   `api.tokens`, `telemetry`), `config: edition: 3`, `auto_subscribe` inside each stream, several
   `queries` in one stream, `auth.user_id()` = the JWT `sub`.
-- ⚠️ `PS_JWKS_URI: http://planner-api:3000/…` assumes the compose service name `planner-api` resolves inside
-  the app's own network (normal Docker Compose behaviour). **Not tried in Dokploy yet.** Locally,
-  PowerSync 1.32.4 accepted `http://host.docker.internal:…` (the dev compose) and, on 2026-12-26,
-  the API's service name with this compose file (then called `api`). If it refuses the internal address, set
-  `client_auth.block_local_jwks: false` or point `PS_JWKS_URI` at
+- `PS_JWKS_URI` is `http://planner-api:3000/…`, over the app's own network. PowerSync 1.32.4
+  accepts it ✅ (2026-12-27, this compose file on a local Docker). If a later version refuses an
+  internal address, set `client_auth.block_local_jwks: false` or point it at
   `https://api.planner.neomaticlabs.com/api/auth/jwks`.
-- Every table listed here must also be in the publication and its grants (§6.2).
-- After changing the File Mount, **redeploy** the compose so PowerSync restarts with the new
-  config. A changed sync config makes PowerSync process the data again, while the old config
-  keeps serving until that's done ✅.
+- **A new synced table** goes in `packages/data`'s schema, a migration, and this file. The
+  publication and the grants follow the schema on the next deploy; a test fails if this file and
+  the schema don't list the same tables.
+- A changed sync config makes PowerSync process the data again, while the old config keeps
+  serving until that's done ✅.
 
 ## 6. First start
 
 ### 6.1 Stage 1 — accounts
 
 1. **DNS** records from §1.
-2. **Dokploy:** the compose app from §3.1 with the stage-1 file and the stage-1 variables from §4.
-   **Deploy.** The `planner-api` container will fail and restart until step 3 is done: the role it
-   connects as doesn't exist yet (the log says `password authentication failed for user "planner_api"`).
+2. **Dokploy:** the compose app from §3.1 with all the variables from §4. **Deploy.** This first
+   one stops with `planner-api is unhealthy`: the role it connects as doesn't exist until step 3
+   (its log says `password authentication failed for user "planner_api"`).
 3. **Create the API's database role.** Dokploy → the compose → **Containers** →
    the `planner-postgres` container's menu → **Terminal** (or `docker exec -it <postgres container> sh` over SSH), then
    `psql -U postgres -d planner`:
@@ -350,7 +223,7 @@ system:
    In Postgres 15+ the `public` schema belongs to the database owner, so `planner_api` can create
    tables there: Better Auth's and the app's ✅ (this order rehearsed locally with this compose
    file, 2026-12-26).
-4. **Restart `planner-api`** (**Containers** → its menu → **Restart**, or redeploy). On start it runs `migrate` (Better Auth's tables: `user`,
+4. **Deploy again.** On start `planner-api` runs `migrate` (Better Auth's tables: `user`,
    `session`, `account`, `verification`, `jwks`, `rateLimit`; then the app's, from
    `apps/server/migrations/`), then the server ✅ (`Dockerfile`). The first time, the log shows
    `create table …` and `ran 001_synced_tables.sql`; after that, `tables up to date`.
@@ -370,34 +243,23 @@ system:
 
 ### 6.2 Stage 2 — sync
 
-Rehearsed locally on 2026-12-26 (this SQL, this compose file, two accounts); not on the VPS yet.
+No SQL, no File Mount: the deploy does it (§3.2). It doesn't matter if some of it was already done
+by hand; it's brought to the same state, passwords included.
 
-1. **The app's tables:** nothing to do, the API makes them on start (§6.1, step 4). Check with `\dt`
-   that `tasks`, `tags`, `routines`, `routine_entries`, `protocols` and `settings` are there.
-2. **PowerSync's roles, publication and storage database** (`psql -U postgres -d planner`):
-   ```sql
-   -- Reads changes; may only SELECT the app's tables (never Better Auth's).
-   CREATE ROLE powersync_role WITH REPLICATION BYPASSRLS LOGIN PASSWORD '<POWERSYNC_REPL_PASSWORD>';
-   GRANT SELECT ON tasks, tags, routines, routine_entries, protocols, settings TO powersync_role;
+1. **Environment:** add `POWERSYNC_REPL_PASSWORD`, `POWERSYNC_STORAGE_PASSWORD` and
+   `POWERSYNC_ADMIN_TOKEN` (§4), each with its own `openssl rand -hex 32`. Save.
+2. **Deploy.** `planner-sync-setup` ends as `Exited (0)` with `PowerSync can read: tasks, tags, …`
+   in its log; `planner-powersync` turns healthy.
+3. **Domain** `sync.planner.neomaticlabs.com` → service `planner-powersync`, port 8080, HTTPS, Let's
+   Encrypt. **Deploy** again.
+4. Run the stage-2 checks in §8.
 
-   -- Must be named "powersync". Lists the app's tables only: PowerSync reads everything in the
-   -- publication, synced or not, and Better Auth's tables hold sessions and signing keys.
-   CREATE PUBLICATION powersync FOR TABLE tasks, tags, routines, routine_entries, protocols, settings;
+If `planner-sync-setup` ends with an error:
 
-   -- PowerSync's own storage, in a second database on the same server.
-   CREATE DATABASE powersync_storage;
-   CREATE USER powersync_storage_user WITH PASSWORD '<POWERSYNC_STORAGE_PASSWORD>';
-   GRANT CREATE ON DATABASE powersync_storage TO powersync_storage_user;
-   ```
-   ✅ (PowerSync source and storage setup). There's no `FOR ALL TABLES` and no default
-   privileges on purpose, so a **new synced table** later needs
-   `ALTER PUBLICATION powersync ADD TABLE …;` and `GRANT SELECT ON … TO powersync_role;`.
-3. **File Mount** `powersync.yaml`: paste `apps/server/powersync/powersync.yaml` as it is (§5.2).
-4. Uncomment the `planner-powersync` service in the compose file, add the three stage-2 variables (§4),
-   **deploy**.
-5. **Domain** `sync.planner.neomaticlabs.com` → service `planner-powersync`, port 8080, HTTPS, Let's
-   Encrypt. Redeploy.
-6. Run the stage-2 checks in §8.
+| Its log says | What to do |
+|---|---|
+| `password authentication failed for user "postgres"` | `POSTGRES_PASSWORD` isn't the one the volume was made with (Postgres only reads it the first time). In `planner-postgres`' terminal: `psql -U postgres -d planner`, then `\password postgres`, and type the value from Environment |
+| `POWERSYNC_… can only have letters and digits` | Make that one again with `openssl rand -hex 32` |
 
 ## 7. Backups, monitoring, updates
 
@@ -445,8 +307,8 @@ Rehearsed locally on 2026-12-26 (this SQL, this compose file, two accounts); not
 
 - **The API:** push to `main`, then **Deploy** in Dokploy (or turn on Autodeploy). The container
   migrates on start ✅. A few seconds of downtime are fine: the app works offline and uploads later.
-- **PowerSync:** change the pinned tag on purpose after reading its release notes, then deploy ✅
-  (stable tags like `1.23.0`; `latest` is for development only). Like the Tauri plugin, never
+- **PowerSync:** change the pinned tag on purpose after reading its release notes (in
+  `apps/server/powersync/Dockerfile` and the development compose), then deploy ✅ (stable tags like `1.23.0`; `latest` is for development only). Like the Tauri plugin, never
   automatically.
 - **Postgres:** `postgres:17` gets minor updates on redeploy. **Never change the major version**
   (17 → 18) without a dump + restore: the data folder isn't compatible.

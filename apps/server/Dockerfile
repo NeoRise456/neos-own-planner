@@ -1,7 +1,7 @@
 # The API server image, built from the monorepo root:
 #   docker build -f apps/server/Dockerfile -t neoplanner-server .
 # Runs the TypeScript directly with tsx (no build step) and migrates on start.
-# The production Compose app (Postgres + PowerSync + this) is step 7.3.
+# The production Compose app (Postgres + PowerSync + this) is docker-compose.prod.yml.
 FROM node:24-slim
 RUN npm install -g pnpm@10
 WORKDIR /repo

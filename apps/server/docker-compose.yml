@@ -29,7 +29,7 @@ services:
       retries: 10
 
   powersync:
-    image: journeyapps/powersync-service:1.32.4
+    image: journeyapps/powersync-service:1.32.4   # the same version as powersync/Dockerfile (production)
     command: ["start", "-r", "unified"]
     restart: unless-stopped
     depends_on:
