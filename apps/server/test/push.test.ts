@@ -138,8 +138,7 @@ describe("a reminder on the phone", () => {
     await round("2026-12-16T17:50");
     await round("2026-12-16T17:51");
     expect(google.tokens().sort()).toEqual(["phone", "tablet"]);
-    const { tag } = google.got[0]!.data;
-    expect(tag).toMatch(/^[\w-]{22}$/);
+    const tag = "start:gym:2026-12-16T18:00";
     expect(google.got.find((m) => m.token === "phone")).toEqual({
       token: "phone",
       notification: { title: "Gym", body: "Starts 18:00 · in 10m" },

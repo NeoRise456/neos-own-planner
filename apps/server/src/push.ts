@@ -5,7 +5,6 @@
  * Sending runs on its own: the round that asked for it never waits, so a slow or broken
  * Google can't delay the desktop's reminders or the next round.
  */
-import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Database } from "./db";
 import type { DeviceMessage } from "./devices";
@@ -102,10 +101,11 @@ export function createPush({ db, fcm, now = Date.now, wait = (ms, signal) => sle
 
 /**
  * What Google gets: the text of the notification, and only what opens the task when it's
- * tapped. The key names the task's moment, so it goes as a code.
+ * tapped. The tag is the reminder's key: it's all that's left of a notification on screen,
+ * and the app reads from it which task and moment each one is about, to take away the old ones.
  */
-function notificationOf(message: DeviceMessage) {
-  const tag = createHash("sha256").update(message.key).digest("base64url").slice(0, 22);
+export function notificationOf(message: DeviceMessage) {
+  const tag = message.key;
   const letters = [...message.title];
   return {
     title: letters.length > TITLE_MAX ? `${letters.slice(0, TITLE_MAX - 1).join("")}…` : message.title,
