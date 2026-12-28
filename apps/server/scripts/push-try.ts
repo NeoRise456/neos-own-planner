@@ -32,7 +32,7 @@ try {
   const options = { username: args.username, type, taskId: args.task, minutes: whole("minutes", args.minutes, 10, 10_080), count: whole("count", args.count, 1, 10) } as const;
 
   const config = loadConfig();
-  if (!config.fcm) throw new Error("FCM_SERVICE_ACCOUNT isn't set: this server doesn't send to phones");
+  if (!config.fcm) throw new Error(`${config.fcmProblem ?? "FCM_SERVICE_ACCOUNT isn't set"}: this server doesn't send to phones`);
   console.log(`Firebase project ${config.fcm.projectId}`);
   const pool = createPool(config.databaseUrl);
   try {

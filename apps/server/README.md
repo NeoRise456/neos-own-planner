@@ -152,7 +152,8 @@ The text says nothing that stops being true if it's shown later: no "in 10m", as
 - The round doesn't wait for Google, so a slow or broken Google delays nothing else.
 
 `FCM_SERVICE_ACCOUNT` is the credential (docs/MOBILE.md "Firebase, once"). Unset: the server runs
-without this part and says so when it starts. Malformed: it doesn't start and says what's wrong.
+without this part and says so when it starts. Malformed: the same, and the log says what's wrong. If
+Google refuses it, the log says so once, until a send works again.
 
 **A reminder doesn't arrive?** `pnpm push:try --username neo` sends a real test one to the account's
 phones and says what Google answered for each, why a phone gets none, and the last reminders the

@@ -75,7 +75,7 @@ describe("the access token", () => {
       () => new Response("oops", { status: 503 }),
       unreachable,
     ];
-    expect(await fcm.send(GYM)).toEqual({ status: "refused", reason: "Google didn't accept the credential: 400 invalid_grant Invalid JWT Signature." });
+    expect(await fcm.send(GYM)).toEqual({ status: "refused", reason: "Google didn't accept the credential: 400 invalid_grant Invalid JWT Signature.", credential: true });
     expect(await fcm.send(GYM)).toMatchObject({ status: "retry" });
     expect(await fcm.send(GYM)).toEqual({ status: "retry", reason: "Google can't be reached (ECONNREFUSED)" });
     expect(await fcm.send(GYM)).toEqual({ status: "sent" });
@@ -92,6 +92,7 @@ describe("Google's answers", () => {
       // Not a dead phone: the project doesn't exist.
       [refusal(404, "NOT_FOUND"), { status: "refused", reason: "FCM answered 404 NOT_FOUND" }],
       [refusal(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT"), { status: "refused", reason: "FCM answered 400 INVALID_ARGUMENT" }],
+      [refusal(403, "PERMISSION_DENIED"), { status: "refused", reason: "FCM answered 403 PERMISSION_DENIED", credential: true }],
       [refusal(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH"), { status: "refused", reason: "FCM answered 403 SENDER_ID_MISMATCH" }],
       [refusal(503, "UNAVAILABLE", "UNAVAILABLE"), { status: "retry", reason: "FCM answered 503 UNAVAILABLE" }],
       [refusal(503, "UNAVAILABLE", undefined, { "retry-after": "30" }), { status: "retry", waitMs: 30_000, reason: "FCM answered 503 UNAVAILABLE" }],

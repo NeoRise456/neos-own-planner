@@ -313,6 +313,33 @@ describe("when Google fails", () => {
     ]);
   });
 
+  it("a refused credential is said once, not once per reminder, and again if it breaks after working", async () => {
+    await phone("neo", "phone");
+    await phone("neo", "tablet");
+    const badKey = () => Response.json({ error: "invalid_grant", error_description: "Invalid JWT Signature." }, { status: 400 });
+    const noRole = refusal(403, "PERMISSION_DENIED");
+    let hour = 9;
+    const remind = async () => {
+      const [start, at] = [`${++hour}:00`, `${hour - 1}:50`];
+      await insert("tasks", "neo", { ...GYM, id: start, start_time: start });
+      await round(`2026-12-16T${at.padStart(5, "0")}`);
+    };
+    const lines = () => log.mock.calls.map((c: unknown[]) => c[0]);
+
+    google.nextAccess = [badKey, badKey, badKey, badKey];
+    await remind();
+    await remind();
+    google.nextAccess = [];
+    expect(lines()).toEqual(["Phone reminders aren't going out: Google refuses FCM_SERVICE_ACCOUNT (Google didn't accept the credential: 400 invalid_grant Invalid JWT Signature.)"]);
+
+    log.mockClear();
+    await remind();
+    google.phone = { phone: noRole, tablet: noRole };
+    await remind();
+    await remind();
+    expect(lines()).toEqual(["Phone reminders aren't going out: Google refuses FCM_SERVICE_ACCOUNT (FCM answered 403 PERMISSION_DENIED)"]);
+  });
+
   it("one that never answers doesn't hold the desktop's, the round or the next one", async () => {
     const session = await signIn("neo");
     const { session: pc } = (await (await server.request("/api/auth/get-session", { headers: bearer(session) })).json()) as { session: { id: string } };

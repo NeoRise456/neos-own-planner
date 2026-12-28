@@ -25,7 +25,9 @@ const app = createApp({
 
 const server = await listen({ fetch: app.fetch, port: config.port });
 console.log(`NeoPlanner server on :${server.port} (public URL ${config.publicUrl})`);
-console.log(config.fcm ? `Phone reminders on (Firebase project ${config.fcm.projectId})` : "Phone reminders off: FCM_SERVICE_ACCOUNT isn't set");
+if (config.fcm) console.log(`Phone reminders on (Firebase project ${config.fcm.projectId})`);
+else if (config.fcmProblem) console.error(`PHONE REMINDERS ARE OFF: ${config.fcmProblem}. Everything else works`);
+else console.log("Phone reminders off: FCM_SERVICE_ACCOUNT isn't set");
 const stopReminders = startScheduler(() => sendDueReminders({ db, hub, push }));
 
 // Docker stops containers with SIGTERM: finish what's running, then close the pool.

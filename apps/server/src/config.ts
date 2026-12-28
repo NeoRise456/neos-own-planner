@@ -21,8 +21,10 @@ export interface Config {
   /** Login attempts allowed per IP per minute. */
   signInPerMinute: number;
   port: number;
-  /** Google's credential for the phones' reminders. Unset: the server runs without them. */
+  /** Google's credential for the phones' reminders. Undefined: the server runs without them. */
   fcm: FcmCredential | undefined;
+  /** What's wrong with the credential that was set, without its value. Never stops the server: the desktops don't need it. */
+  fcmProblem: string | undefined;
 }
 
 type Env = Record<string, string | undefined>;
@@ -52,11 +54,12 @@ export function loadConfig(env: Env = process.env): Config {
 
   const fcmText = env.FCM_SERVICE_ACCOUNT?.trim();
   let fcm: FcmCredential | undefined;
+  let fcmProblem: string | undefined;
   if (fcmText) {
     try {
       fcm = parseFcmCredential(fcmText);
     } catch (error) {
-      problems.push(`FCM_SERVICE_ACCOUNT ${(error as Error).message}`);
+      fcmProblem = `FCM_SERVICE_ACCOUNT ${(error as Error).message}`;
     }
   }
 
@@ -74,6 +77,7 @@ export function loadConfig(env: Env = process.env): Config {
     signInPerMinute,
     port,
     fcm,
+    fcmProblem,
   };
 }
 

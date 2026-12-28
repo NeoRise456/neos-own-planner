@@ -36,6 +36,8 @@ export type Push = ReturnType<typeof createPush>;
 export function createPush({ db, fcm, now = Date.now, wait = (ms, signal) => sleep(ms, undefined, { signal }) }: PushDeps) {
   const running = new Set<Promise<void>>();
   const stopping = new AbortController();
+  /** Google refuses the credential. Said once, until a send works again. */
+  let refused = false;
 
   async function toAccount(ownerId: string, message: DeviceMessage, expiresAt: number, current: Current): Promise<void> {
     const phones = await db.query<{ session_id: string }>("SELECT session_id FROM devices WHERE owner_id = $1 AND push_token IS NOT NULL", [ownerId]);
@@ -52,9 +54,17 @@ export function createPush({ db, fcm, now = Date.now, wait = (ms, signal) => sle
       if (token === undefined) return;
       const result = await fcm.send({ token, expiresAt, ...notificationOf(message) });
 
-      if (result.status === "sent") return;
+      if (result.status === "sent") {
+        refused = false;
+        return;
+      }
       if (result.status === "dead") {
         await db.query("UPDATE devices SET push_token = NULL WHERE session_id = $1 AND push_token = $2", [sessionId, token]);
+        return;
+      }
+      if (result.status === "refused" && result.credential) {
+        if (!refused) console.error(`Phone reminders aren't going out: Google refuses FCM_SERVICE_ACCOUNT (${result.reason})`);
+        refused = true;
         return;
       }
       const pause = RETRY_MS[attempt];

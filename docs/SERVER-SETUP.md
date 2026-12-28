@@ -161,7 +161,7 @@ connection URLs (`DATABASE_URL`, `PS_SOURCE_URI`), where `/`, `+`, `@` or `=` wo
 | `TRUSTED_ORIGINS` | api | leave empty (default `http://tauri.localhost,http://localhost:1420`) | Only matters for requests from the webview. Sign-in is planned to go through Rust (PLAN.md 7.4), where CORS doesn't apply |
 | `TRUSTED_PROXIES` | api | leave empty | ⚠️ Traefik is the only proxy and replaces any `X-Forwarded-For` a visitor sends. Confirm with the rate-limit test in §8 |
 | `SIGN_IN_PER_MINUTE` | api | `5` (default) | Login tries per IP per minute |
-| `FCM_SERVICE_ACCOUNT` | api | the key file in base64, on one line (§6.3) | **Secret.** Google's credential for the phone's reminders. Empty: the server runs without them; a malformed one stops it from starting. Not the plain JSON: Dokploy's `.env` changes any `$` in it |
+| `FCM_SERVICE_ACCOUNT` | api | the key file in base64, on one line (§6.3) | **Secret.** Google's credential for the phone's reminders. Empty or malformed: the server runs without them, and its log says why. Not the plain JSON: Dokploy's `.env` changes any `$` in it |
 | `POWERSYNC_REPL_PASSWORD` | sync-setup, powersync | random, hex only | Password of `powersync_role`. To change it: edit it here and deploy |
 | `POWERSYNC_STORAGE_PASSWORD` | sync-setup, powersync | random, hex only | Password of `powersync_storage_user`. Same |
 | `POWERSYNC_ADMIN_TOKEN` | powersync | random | Opens PowerSync's diagnostics API (§7.2). Only in Dokploy's Environment |
@@ -282,7 +282,8 @@ Two deploys, so that if something fails it's clear which part did. Nothing chang
 
 | What it says | What to do |
 |---|---|
-| The deploy fails with `planner-api is unhealthy`, and its log with `FCM_SERVICE_ACCOUNT isn't…` or `has…` | The API is down until it's fixed: empty the variable and deploy, then copy the key again |
+| In the log: `PHONE REMINDERS ARE OFF: FCM_SERVICE_ACCOUNT isn't…` or `has…` | It was copied badly. Everything else works meanwhile: copy the key again and deploy |
+| In the log, once: `Phone reminders aren't going out: Google refuses FCM_SERVICE_ACCOUNT (…)` | The reason is in the brackets: see the two rows about the credential and `403 PERMISSION_DENIED` |
 | `has no phone` | Open the app on the phone, signed in |
 | `it has no address` | Allow notifications: the app's Settings → Reminders |
 | `Google didn't accept the credential` | The key was deleted in Google's console: make another |

@@ -73,8 +73,8 @@ export type FcmResult =
   | { status: "dead" }
   /** Passing: worth another try, not sooner than `waitMs` when Google said so. */
   | { status: "retry"; reason: string; waitMs?: number }
-  /** Repeating won't help: our credential, or the message. */
-  | { status: "refused"; reason: string };
+  /** Repeating won't help. `credential`: it's ours, so every send fails; otherwise, this message or phone. */
+  | { status: "refused"; reason: string; credential?: true };
 
 export interface FcmOptions {
   fetch?: typeof fetch;
@@ -109,7 +109,11 @@ export function createFcm(credential: FcmCredential, { fetch: request = fetch, n
     });
     const body = await jsonOf(response);
     if (!response.ok) {
-      throw new Failure(`Google didn't accept the credential: ${[response.status, body.error, body.error_description].filter(Boolean).join(" ")}`, outcomeOf(response, now()));
+      const outcome = outcomeOf(response, now());
+      throw new Failure(
+        `Google didn't accept the credential: ${[response.status, body.error, body.error_description].filter(Boolean).join(" ")}`,
+        outcome.status === "refused" ? { ...outcome, credential: true } : outcome,
+      );
     }
     if (typeof body.access_token !== "string") throw new Failure("Google's answer had no access token", { status: "retry" });
     const lifetime = typeof body.expires_in === "number" ? body.expires_in * 1000 : 0;
@@ -143,6 +147,8 @@ export function createFcm(credential: FcmCredential, { fetch: request = fetch, n
           if (access?.token === token) access = undefined;
           return { status: "retry", reason };
         }
+        // Without FCM's own code, it's the service account: it lacks the role, or the API is off.
+        if (response.status === 403 && errorCode === undefined) return { status: "refused", reason, credential: true };
         return { ...outcomeOf(response, now()), reason };
       } catch (error) {
         if (error instanceof Failure) return { ...error.outcome, reason: error.message };
@@ -171,7 +177,7 @@ function messageOf({ token, title, body, channel, tag, data, expiresAt }: FcmNot
   };
 }
 
-type Outcome = { status: "retry"; waitMs?: number } | { status: "refused" };
+type Outcome = { status: "retry"; waitMs?: number } | { status: "refused"; credential?: true };
 
 class Failure extends Error {
   constructor(

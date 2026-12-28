@@ -16,7 +16,7 @@ describe("loadConfig", () => {
     expect(config.trustedProxies).toEqual([]);
     expect(config.signInPerMinute).toBe(5);
     expect(config.fcm).toBeUndefined();
-    expect(loadConfig({ ...base, FCM_SERVICE_ACCOUNT: "  " }).fcm).toBeUndefined();
+    expect(loadConfig({ ...base, FCM_SERVICE_ACCOUNT: "  " })).toMatchObject({ fcm: undefined, fcmProblem: undefined });
   });
 
   it("reads lists and trims the public URL", () => {
@@ -39,7 +39,7 @@ describe("loadConfig", () => {
     }
   });
 
-  it("says what's wrong with Google's credential without showing it", () => {
+  it("with a bad credential for Google, the server still runs, and says what's wrong without showing it", () => {
     const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
     const cases: [string, RegExp][] = [
       ["SECRET", /isn't a service account key file/],
@@ -51,15 +51,11 @@ describe("loadConfig", () => {
       [serviceAccount({ private_key: privateKey.export({ type: "pkcs8", format: "pem" }) }), /isn't RSA/],
     ];
     for (const [FCM_SERVICE_ACCOUNT, problem] of cases) {
-      let message = "";
-      try {
-        loadConfig({ ...base, FCM_SERVICE_ACCOUNT });
-      } catch (error) {
-        message = inspect(error);
-      }
-      expect(message).toMatch(problem);
-      expect(message).toContain("FCM_SERVICE_ACCOUNT");
-      expect(message).not.toMatch(/SECRET|MII/);
+      const config = loadConfig({ ...base, FCM_SERVICE_ACCOUNT });
+      expect(config.fcm).toBeUndefined();
+      expect(config.fcmProblem).toMatch(problem);
+      expect(config.fcmProblem).toContain("FCM_SERVICE_ACCOUNT");
+      expect(inspect(config, { depth: 9 })).not.toMatch(/SECRET|MII/);
     }
     expect(inspect(loadConfig({ ...base, FCM_SERVICE_ACCOUNT: serviceAccount() }), { depth: 9 })).not.toContain("MII");
   });
