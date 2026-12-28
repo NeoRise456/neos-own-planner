@@ -1,0 +1,50 @@
+import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import type { Task } from "@planner/core";
+import { EmptyState, Loader } from "@/ui/bits";
+import { Button } from "@/ui/button";
+import { useSheetClose } from "@/ui/sheet";
+import { useRouteTask } from "./use-task";
+
+/** Longer than the moment between a routine task being saved and its stored copy being read. */
+const GONE_AFTER = 500;
+
+/**
+ * The task of a sheet's route, or why there's none: still loading, unreadable, or gone (deleted,
+ * here or on another device). `children` draws it.
+ */
+export function RouteTask({ children }: { children: (task: Task, day: string) => ReactNode }) {
+  const { task: now, day, isLoading, error } = useRouteTask();
+  const close = useSheetClose();
+  const [last, setLast] = useState(now);
+  const [gone, setGone] = useState(false);
+  if (now && now !== last) setLast(now);
+  if (now && gone) setGone(false);
+
+  const missing = !now && !isLoading;
+  useEffect(() => {
+    if (!missing) return;
+    const timer = setTimeout(() => setGone(true), GONE_AFTER);
+    return () => clearTimeout(timer);
+  }, [missing]);
+
+  const task = now ?? (gone ? undefined : last);
+  if (task) return children(task, day);
+  if (!gone) {
+    return (
+      <View style={{ paddingVertical: 48 }}>
+        <Loader label="Loading the task" />
+      </View>
+    );
+  }
+  return (
+    <EmptyState
+      glyph={error ? "Db" : "--"}
+      title={error ? "The task couldn't be read" : "This task no longer exists"}
+      body={error ? error.message : "It was deleted, here or on another device, or its routine changed."}
+    >
+      <Button label="Close" onPress={() => close()} />
+    </EmptyState>
+  );
+}

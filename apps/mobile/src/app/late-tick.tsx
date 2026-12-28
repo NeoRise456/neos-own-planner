@@ -1,12 +1,12 @@
-import { Text } from "react-native";
-import { text } from "@/theme";
+/** Ticking a task whose time ran out (TASK.md "Ticking"): done now, on time, or at a time you pick. */
+import { LateTickOptions } from "@/task/late-tick-options";
+import { RouteTask } from "@/task/task-state";
 import { Sheet } from "@/ui/sheet";
 
-/** Placeholder: Done now / Done on time / Pick a time (docs/MOBILE.md 8.3). */
-export default function LateTick() {
+export default function LateTickRoute() {
   return (
-    <Sheet label="Not built yet">
-      <Text style={text.ui}>Not built yet.</Text>
+    <Sheet label="When was it done?">
+      <RouteTask>{(task) => <LateTickOptions task={task} />}</RouteTask>
     </Sheet>
   );
 }
