@@ -46,7 +46,8 @@ curl localhost:3000/api/auth/jwks
 | `POST /api/auth/sign-up/email` | **Closed** (400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`) |
 | `POST /api/auth/sign-in/email`, `/is-username-available` | **Off** (404): one way in, and no way to probe which usernames exist |
 | `POST /api/upload` | A device's changes, for the signed-in account (below) |
-| `GET /api/devices/connect?timeZone=America/Bogota` | A **WebSocket** a device keeps open to get reminders (below) |
+| `GET /api/devices/connect?timeZone=America/Bogota` | A **WebSocket** a desktop keeps open to get reminders (below) |
+| `PUT /api/devices/push` | Registers a phone for reminders through Google (below) |
 
 ## Uploads
 
@@ -83,18 +84,23 @@ publication and its grants follow the schema: `pnpm sync:setup` locally, on ever
 ## Reminders
 
 `src/reminders.ts`. At the start of every minute, for each account with a signed-in device, core
-decides what's due (PLAN.md §7a, TASK.md "Reminders") and it's sent to the devices connected then.
-Each reminder is recorded in `reminders_sent` before it's sent, also when nobody is connected:
-never twice, never later.
+decides what's due (PLAN.md §7a, TASK.md "Reminders") and it's sent to the desktops connected then
+and to every phone. Each reminder is recorded in `reminders_sent` before it's sent, also when nobody
+is connected: never twice, never later.
+
+### Desktop: a WebSocket
 
 A device connects with its session token (`Authorization: Bearer …`) and its computer's IANA time
 zone, used while the account's time zone setting is unset (with several devices, that of the last
-to connect). It reconnects when its zone changes. It only listens; the server sends JSON:
+to connect or register). It reconnects when its zone changes. It only listens; the server sends JSON:
 
 ```
-{ "type": "reminder", "key": "…", "kind": "start" | "deadline", "taskId": "…", "title": "Gym", "body": "Starts 18:00 · in 10m" }
+{ "type": "reminder", "key": "…", "kind": "start" | "deadline", "taskId": "…", "day": "2026-12-16", "title": "Gym", "body": "Starts 18:00 · in 10m" }
 { "type": "summary", "key": "…", "day": "2026-12-16", "title": "Today", "body": "6 tasks · first at 09:00" }
 ```
+
+`day` is where to look for the task: a routine task's own day, else its start, else its deadline.
+A routine task nobody touched isn't stored, so its id alone finds nothing.
 
 The server pings every 30 s: a device that hears nothing for about 90 s should reconnect.
 
@@ -107,6 +113,41 @@ The server pings every 30 s: a device that hears nothing for about 90 s should r
 
 One session = one device (`devices`), so signing out removes it. The open sockets live in this
 process: run **one** API container.
+
+### Phone: Google's push (FCM)
+
+```
+PUT /api/devices/push          (Authorization: Bearer <session token>)
+{ "token": "<FCM token>" | null, "timeZone": "America/Bogota" }   → 204
+```
+
+The app calls it when it opens signed in, and when the token or the zone changes. `token: null` when
+notifications aren't allowed: the phone stays registered, without reminders. A token is in one session
+only: the last to register it takes it. 401: the session ended. 400 `malformed` /
+`unknown_time_zone`, 413: a bug, don't repeat.
+
+`src/push.ts` decides who and when, `src/fcm.ts` talks to Google (HTTP v1). Android draws the
+notification without starting the app, on the channel `reminders` or `summary`. When it's tapped,
+the app gets this `data` (Google sees it and the text, nothing else about the task):
+
+```
+{ "type": "reminder", "taskId": "…", "day": "2026-12-16", "tag": "…" }
+{ "type": "summary", "day": "2026-12-16", "tag": "…" }
+```
+
+- **Expiry:** Google keeps it for a phone without signal until the task's moment, then drops it. A
+  reminder at the moment itself and the summary last 5 minutes.
+- **`tag`** is a code of the reminder's key: the same reminder sent again replaces the one on screen.
+- **Passing failures** (no network, no answer in 10 s, 429, 5xx) are tried again up to 4 times in about
+  two and a half minutes, never past the expiry. Tries waiting when the server stops are lost.
+- **A dead token** (`UNREGISTERED`) is removed. Any other refusal is logged with Google's code, never
+  the token.
+- The round doesn't wait for Google, so a slow or broken Google delays nothing else.
+- Google says a notification always replaces an earlier one still waiting for the same phone. With no
+  signal, of several only the last may arrive.
+
+`FCM_SERVICE_ACCOUNT` is the credential (docs/MOBILE.md "Firebase, once"). Unset: the server runs
+without this part and says so when it starts. Malformed: it doesn't start and says what's wrong.
 
 ## Accounts
 

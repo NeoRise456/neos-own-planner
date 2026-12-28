@@ -5,11 +5,13 @@ import { cors } from "hono/cors";
 import type { Auth } from "./auth";
 import type { Config } from "./config";
 import type { Database } from "./db";
-import type { Connection, Device, DeviceHub } from "./devices";
+import { type Connection, type Device, type DeviceHub, registerPushDevice } from "./devices";
 import { isTimeZone } from "./time-zone";
 import { MAX_CHANGES, applyUpload } from "./upload";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+/** Google doesn't say how long a token can be; they're under 200 characters today. */
+const PUSH_TOKEN = /^[\x21-\x7e]{1,4096}$/;
 
 export interface AppDeps {
   auth: Auth;
@@ -110,6 +112,25 @@ export function createApp({ auth, config, db, hub, remoteAddress }: AppDeps) {
       };
     }),
   );
+
+  /**
+   * A signed-in phone, when it opens and when its token or its zone changes:
+   * `{ token, timeZone }` → 204. `token: null` when notifications aren't allowed: the phone
+   * stays registered (its zone counts) and gets none. Signing out needs no call.
+   */
+  app.put("/api/devices/push", bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ error: "too_large" }, 413) }), async (c) => {
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "unauthorized" }, 401);
+
+    const body: unknown = await c.req.json().catch(() => null);
+    const { token, timeZone } = (body ?? {}) as { token?: unknown; timeZone?: unknown };
+    const isToken = token === null || (typeof token === "string" && PUSH_TOKEN.test(token));
+    if (!isToken || typeof timeZone !== "string") return c.json({ error: "malformed" }, 400);
+    if (!isTimeZone(timeZone)) return c.json({ error: "unknown_time_zone" }, 400);
+
+    await registerPushDevice(db, { sessionId: session.session.id, ownerId: session.user.id, timeZone, pushToken: token });
+    return c.body(null, 204);
+  });
 
   // Nothing about the failure leaves the server; the log has it.
   app.onError((error, c) => {

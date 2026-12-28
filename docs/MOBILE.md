@@ -88,13 +88,41 @@ database file and server.
 after signing in, with a line that says why. Two channels: "Reminders" and "Morning summary". Tapping one opens
 the task; the summary opens Todo.
 
-**Server** (the scheduler and the rules don't change):
+**Server** (built 2026-12-27; the scheduler and the rules don't change; requests and fields in `apps/server/README.md`):
 - `devices` takes `android` rows with a push token; `PUT /api/devices/push` registers the token and the time zone
-  when the app opens and when either changes. A token is never in two sessions.
+  when the app opens and when either changes. A token is never in two sessions; `null` removes it (permission denied).
 - `src/push.ts` sends through FCM (HTTP v1), high priority, expiring at the task's moment (5 minutes for the
   summary). A dead token is removed. A failure at Google never delays the desktop's reminders.
 - The message also carries the task's **day**: an untouched routine task isn't stored, so its id isn't enough.
 - Google's credential comes from the environment; without it the server runs, just with no push.
+
+**To measure in 8.6:** Google's documentation says notifications are always "collapsible" and ignore the key that
+tells them apart, so of several waiting for a phone without signal, only the last may arrive. The server sends a
+key for each one in case it's honored. The way around it, messages the app draws itself, needs the app to wake up.
+
+### Firebase, once (the user does this)
+
+Checked in Google's documentation, 2026-12-27. Free: the Spark plan includes Cloud Messaging and asks for no card.
+
+1. **Project:** [console.firebase.google.com](https://console.firebase.google.com/) → create a project, for example
+   "NeoPlanner". Google Analytics is optional: leave it off.
+2. **The two apps:** in the project's overview, **Add app** → Android → package name `com.neo.planner` → Register.
+   Again with `com.neo.planner.dev`. The name must be exact and can't be changed later.
+3. **`google-services.json`:** Project settings → General → Your apps → download it, after adding both apps (one file
+   serves both). It goes in the app's build, not in the server. Not a secret, but it stays out of the repo.
+4. **Check FCM is on:** Project settings → Cloud Messaging → the Firebase Cloud Messaging API appears as enabled.
+5. **An account that can only use messaging:** Google Cloud console, same project → IAM & Admin →
+   [Service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) → create `planner-push` with the role
+   **Firebase Cloud Messaging API Admin** and no other. Not the key Firebase offers under "Service accounts": that
+   account can do much more.
+6. **Its key:** open that account → Keys → Add key → Create new key → JSON. It downloads once. **This one is a
+   secret:** never in the repo, a chat or an email.
+7. **To the server:** turn it into one line, in PowerShell:
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\key.json")) | Set-Clipboard`
+   and paste it as `FCM_SERVICE_ACCOUNT` (Dokploy → Environment; `apps/server/.env` locally). When it starts, the server's
+   log says "Phone reminders on". Then delete the downloaded file: a new key can be made at any time.
+
+If the key leaks: Keys → delete it, make another and change the variable.
 
 "Done" on the notification waits: with the app closed it needs a kind of message Android delivers less reliably.
 

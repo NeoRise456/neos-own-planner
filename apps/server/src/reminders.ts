@@ -1,22 +1,28 @@
 /**
  * The reminder scheduler (PLAN.md §7a). Every minute, for each account with a signed-in
- * device: load the tasks around now, ask core what's due, record it, send it to the devices
- * connected at that moment. Which reminders, when and what they say are core's rules.
+ * device: load the tasks around now, ask core what's due, record it, send it to the desktops
+ * connected at that moment and to the phones (`push.ts`). Which reminders, when and what they say are core's rules.
  */
 import {
+  LATE_GRACE_MINUTES,
+  type Reminder,
   type Task,
+  addMinutes,
   clockFor,
   dueMorningSummary,
   dueReminders,
   expandRoutineTasks,
+  momentToEpoch,
   reminderRange,
   reminderText,
   settingsFrom,
   summaryText,
+  toMoment,
 } from "@planner/core";
 import { entryFromRow, routineFromRow, settingsFromRow, taskFromRow } from "@planner/data/rows";
 import type { Database } from "./db";
 import type { DeviceHub, DeviceMessage } from "./devices";
+import type { Push } from "./push";
 import { offsetIn } from "./time-zone";
 
 type Row = Record<string, unknown>;
@@ -28,15 +34,23 @@ const KEEP_SENT_DAYS = 14;
 export interface ReminderDeps {
   db: Database;
   hub: DeviceHub;
+  /** Unset: no credential for Google, so the phones get none. */
+  push?: Push;
+}
+
+/** A message, and when it stops being useful (epoch ms). */
+interface Due {
+  message: DeviceMessage;
+  expiresAt: number;
 }
 
 /** One round. An account that fails is logged and doesn't stop the others. */
-export async function sendDueReminders({ db, hub }: ReminderDeps, instant = Date.now()): Promise<void> {
+export async function sendDueReminders({ db, hub, push }: ReminderDeps, instant = Date.now()): Promise<void> {
   const now = new Date(instant).toISOString();
   await hub.closeEnded(instant);
   await db.query("DELETE FROM reminders_sent WHERE sent_at < $1", [new Date(instant - KEEP_SENT_DAYS * 24 * 60 * MINUTE).toISOString()]);
 
-  // An account's zone is that of the device that connected last.
+  // An account's zone is that of the device that connected or registered last.
   const accounts = await db.query<Row & { account: string; time_zone: string }>(
     `SELECT DISTINCT ON (d.owner_id) d.owner_id AS account, d.time_zone, s.*
        FROM devices d
@@ -47,14 +61,16 @@ export async function sendDueReminders({ db, hub }: ReminderDeps, instant = Date
   );
   for (const row of accounts) {
     try {
-      const messages = await dueMessages(db, row.account, row, row.time_zone, instant);
-      for (const message of messages) {
+      const due = await dueMessages(db, row.account, row, row.time_zone, instant);
+      for (const { message, expiresAt } of due) {
         // Recorded first, and even with nobody connected: at most once, and never later.
         const claimed = await db.query(
           "INSERT INTO reminders_sent (owner_id, key, sent_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING key",
           [row.account, message.key, now],
         );
-        if (claimed.length > 0) hub.send(row.account, message);
+        if (claimed.length === 0) continue;
+        hub.send(row.account, message);
+        push?.send(row.account, message, expiresAt);
       }
     } catch (error) {
       console.error(`Reminders failed for account ${row.account}:`, error);
@@ -62,7 +78,7 @@ export async function sendDueReminders({ db, hub }: ReminderDeps, instant = Date
   }
 }
 
-async function dueMessages(db: Database, owner: string, settingsRow: Row, timeZone: string, instant: number): Promise<DeviceMessage[]> {
+async function dueMessages(db: Database, owner: string, settingsRow: Row, timeZone: string, instant: number): Promise<Due[]> {
   const settings = settingsFrom(settingsFromRow(settingsRow), offsetIn(timeZone, instant));
   const now = clockFor(settings, instant);
   const [tasks, sentRows] = await Promise.all([
@@ -71,16 +87,30 @@ async function dueMessages(db: Database, owner: string, settingsRow: Row, timeZo
   ]);
   const sent = new Set(sentRows.map((r) => r.key));
 
-  const messages: DeviceMessage[] = dueReminders({ tasks, defaults: settings, now, sent }).map((r) => ({
-    type: "reminder",
-    key: r.key,
-    kind: r.kind,
-    taskId: r.taskId,
-    ...reminderText(r, now),
+  const days = new Map(tasks.map((t) => [t.id, dayOf(t)]));
+  const due: Due[] = dueReminders({ tasks, defaults: settings, now, sent }).map((r) => ({
+    message: { type: "reminder", key: r.key, kind: r.kind, taskId: r.taskId, day: days.get(r.taskId)!, ...reminderText(r, now) },
+    expiresAt: momentToEpoch(toMoment(usefulUntil(r), settings.offset)),
   }));
   const summary = dueMorningSummary({ tasks, defaults: settings, now, sent });
-  if (summary) messages.push({ type: "summary", key: summary.key, day: summary.day, ...summaryText(summary) });
-  return messages;
+  if (summary) {
+    due.push({
+      message: { type: "summary", key: summary.key, day: summary.day, ...summaryText(summary) },
+      expiresAt: instant + LATE_GRACE_MINUTES * MINUTE,
+    });
+  }
+  return due;
+}
+
+/** The day a device finds the task on: a routine task's own day (it can be moved), else its start or deadline. */
+function dayOf(task: Task): string {
+  return (task.occurrenceDate ?? task.startDate ?? task.dueDate)!;
+}
+
+/** The task's moment; for a reminder at the moment itself, core's few minutes after. */
+function usefulUntil({ at, firesAt }: Reminder): string {
+  const graceEnd = addMinutes(firesAt, LATE_GRACE_MINUTES);
+  return at > graceEnd ? at : graceEnd;
 }
 
 /** The open one-offs with a date, and every routine task (fresh + saved), from `from` to `to`. */

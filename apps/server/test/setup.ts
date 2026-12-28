@@ -21,7 +21,7 @@ export const testConfig: Config = loadConfig({
   SIGN_IN_PER_MINUTE: "5",
 });
 
-function pgliteDatabase(pglite: PGlite, isUp: () => boolean): Database {
+export function pgliteDatabase(pglite: PGlite, isUp: () => boolean = () => true): Database {
   const on = (target: PGlite | Transaction): Sql => ({
     async query<T>(text: string, params: SqlValue[] = []) {
       if (!isUp()) throw new Error("down");

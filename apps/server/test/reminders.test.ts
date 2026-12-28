@@ -80,7 +80,7 @@ describe("a reminder", () => {
     await round("2026-12-16T17:50");
     await round("2026-12-16T17:51");
 
-    const reminder = { type: "reminder", key: "start:gym:2026-12-16T18:00", kind: "start", taskId: "gym", title: "gym", body: "Starts 18:00 · in 10m" };
+    const reminder = { type: "reminder", key: "start:gym:2026-12-16T18:00", kind: "start", taskId: "gym", day: "2026-12-16", title: "gym", body: "Starts 18:00 · in 10m" };
     expect(pc.got).toEqual([reminder]);
     expect(laptop.got).toEqual([reminder]);
     expect(other.got).toEqual([]);
@@ -188,6 +188,7 @@ describe("routine tasks", () => {
     await round("2026-12-16T17:50");
     await round("2026-12-17T17:50");
     expect(pc.keys()).toEqual(["start:calc:2026-12-16T18:00", "start:calc:2026-12-17T18:00"]);
+    expect(pc.got.map((m) => m.day)).toEqual(["2026-12-16", "2026-12-17"]);
   });
 
   it("don't when the saved copy is done, or the routine is a draft", async () => {

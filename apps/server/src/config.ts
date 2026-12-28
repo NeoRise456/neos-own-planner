@@ -1,3 +1,5 @@
+import { type FcmCredential, parseFcmCredential } from "./fcm";
+
 /**
  * Server settings, read once from the environment. Every secret comes from
  * here (a `.env` file in development, Dokploy's environment in production);
@@ -19,6 +21,8 @@ export interface Config {
   /** Login attempts allowed per IP per minute. */
   signInPerMinute: number;
   port: number;
+  /** Google's credential for the phones' reminders. Unset: the server runs without them. */
+  fcm: FcmCredential | undefined;
 }
 
 type Env = Record<string, string | undefined>;
@@ -46,6 +50,16 @@ export function loadConfig(env: Env = process.env): Config {
   const port = integer(env.PORT, 3000, "PORT", problems);
   const signInPerMinute = integer(env.SIGN_IN_PER_MINUTE, 5, "SIGN_IN_PER_MINUTE", problems);
 
+  const fcmText = env.FCM_SERVICE_ACCOUNT?.trim();
+  let fcm: FcmCredential | undefined;
+  if (fcmText) {
+    try {
+      fcm = parseFcmCredential(fcmText);
+    } catch (error) {
+      problems.push(`FCM_SERVICE_ACCOUNT ${(error as Error).message}`);
+    }
+  }
+
   if (problems.length > 0) {
     throw new Error(`Invalid server settings:\n- ${problems.join("\n- ")}`);
   }
@@ -59,6 +73,7 @@ export function loadConfig(env: Env = process.env): Config {
     trustedProxies: list(env.TRUSTED_PROXIES) ?? [],
     signInPerMinute,
     port,
+    fcm,
   };
 }
 
