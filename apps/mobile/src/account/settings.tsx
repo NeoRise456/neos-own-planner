@@ -1,7 +1,7 @@
 /** Settings → Account: the state in words, and what the server refused. */
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { accountLine, type RejectedChange, useAccount, useTimeLabel } from "@planner/app";
+import { accountLine, type AccountState, type RejectedChange, useAccount, useTimeLabel } from "@planner/app";
 import { account } from "@/lib/account";
 import { nav } from "@/lib/nav";
 import { color, font, radius, text } from "@/theme";
@@ -12,8 +12,6 @@ import { SignOut } from "./sign-out";
 
 export function AccountSettings() {
   const state = useAccount();
-  const time = useTimeLabel();
-  const [leaving, setLeaving] = useState(false);
 
   if (state.status === "loading") return <Loader label="Loading the account" />;
   if (state.status === "guest" || state.status === "signing-in") {
@@ -28,6 +26,13 @@ export function AccountSettings() {
     );
   }
 
+  return <WithAccount state={state} />;
+}
+
+/** Gone together with the account, so the question it had open doesn't come back with the next one. */
+function WithAccount({ state }: { state: Exclude<AccountState, { status: "loading" | "guest" | "signing-in" }> }) {
+  const time = useTimeLabel();
+  const [leaving, setLeaving] = useState(false);
   const rejected = state.status === "signed-in" ? state.sync.rejected : [];
   return (
     <View style={styles.block}>
