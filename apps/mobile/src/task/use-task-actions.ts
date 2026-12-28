@@ -27,8 +27,10 @@ export function useTaskActions(task: Task) {
     /** A one-off goes, with Undo; a routine task is cancelled instead. True when it worked. */
     async remove(): Promise<boolean> {
       const out = await act(tasks.remove(task));
-      if (out?.action === "deleted") showMessage("Task deleted.", { label: "Undo", onPress: () => void act(tasks.restore(out.task, out.createdAt)) });
-      else if (out) showMessage("Routine tasks can't be deleted, so it was cancelled.");
+      if (out?.action === "deleted") {
+        const undo = { label: "Undo", onPress: () => void act(tasks.restore(out.task, out.createdAt)) };
+        showMessage("Task deleted.", undo, { key: "deleted", many: (n) => `${n} tasks deleted.` });
+      } else if (out) showMessage("Routine tasks can't be deleted, so it was cancelled.");
       return !!out;
     },
   };
