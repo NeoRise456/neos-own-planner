@@ -25,6 +25,8 @@ export const nav = {
   editTask: (id: string, day: LocalDate) => router.push({ pathname: "/task-form", params: { id, day } }),
   /** The full form for a new task; `day` = the day being looked at. */
   newTask: (day: LocalDate) => router.push({ pathname: "/task-form", params: { day } }),
+  /** The form with what was being written when the app closed (`task/kept-form.ts`). */
+  continueForm: (id?: string, day?: LocalDate) => router.push({ pathname: "/task-form", params: { ...(id && { id }), ...(day && { day }), draft: "1" } }),
   move: (id: string, day: LocalDate) => router.push({ pathname: "/move", params: { id, day } }),
   goToDay: () => router.push("/go-to-day"),
   settings: () => router.push("/settings"),
