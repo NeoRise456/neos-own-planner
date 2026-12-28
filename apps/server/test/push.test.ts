@@ -266,6 +266,35 @@ describe("when Google fails", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
+  it("one waiting for another try is dropped if its task is ticked, moved or deleted, and says the time that's left", async () => {
+    await phone("neo", "phone");
+    await insert("tasks", "neo", GYM);
+    const changes = [
+      "UPDATE tasks SET done_at = '2026-12-16T17:50-05:00'",
+      "UPDATE tasks SET start_time = '20:00'",
+      "DELETE FROM tasks",
+    ];
+    for (const change of changes) {
+      await server.db.exec("DELETE FROM reminders_sent; DELETE FROM tasks");
+      await insert("tasks", "neo", GYM);
+      google.got = [];
+      google.next = [
+        async () => {
+          await server.db.exec(change);
+          return refusal(503, "UNAVAILABLE")();
+        },
+      ];
+      await round("2026-12-16T17:50");
+      expect(google.got, change).toHaveLength(1);
+    }
+
+    await insert("tasks", "neo", { ...GYM, id: "call", start_time: "19:00" });
+    google.got = [];
+    google.next = [refusal(429, "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED")];
+    await round("2026-12-16T18:50");
+    expect(google.got.map((m) => m.notification.body)).toEqual(["Starts 19:00 · in 10m", "Starts 19:00 · in 9m"]);
+  });
+
   it("gives up after a few tries, before its moment, or at once when it's our mistake", async () => {
     await phone("neo", "phone");
     google.phone.phone = unreachable;
@@ -316,7 +345,7 @@ describe("when Google fails", () => {
     await phone("neo", "phone");
     const patient = createPush({ db: server.db, fcm: createFcm(parseFcmCredential(serviceAccount()), { fetch: google.fetch }) });
     google.phone.phone = unreachable;
-    patient.send(ids.neo!, { type: "summary", key: "summary:x", day: "2026-12-16", title: "Today", body: "" }, Date.now() + 3_600_000);
+    patient.send(ids.neo!, { type: "summary", key: "summary:x", day: "2026-12-16", title: "Today", body: "" }, Date.now() + 3_600_000, async () => undefined);
     await vi.waitFor(() => expect(google.got).toHaveLength(1));
     const start = Date.now();
     await patient.stop();

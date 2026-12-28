@@ -28,19 +28,25 @@ export interface PushDeps {
   wait?: (ms: number, signal: AbortSignal) => Promise<unknown>;
 }
 
+/** The message as it should be said at an instant (epoch ms); undefined: it no longer applies. */
+export type Current = (instant: number) => Promise<DeviceMessage | undefined>;
+
 export type Push = ReturnType<typeof createPush>;
 
 export function createPush({ db, fcm, now = Date.now, wait = (ms, signal) => sleep(ms, undefined, { signal }) }: PushDeps) {
   const running = new Set<Promise<void>>();
   const stopping = new AbortController();
 
-  async function toAccount(ownerId: string, message: DeviceMessage, expiresAt: number): Promise<void> {
+  async function toAccount(ownerId: string, message: DeviceMessage, expiresAt: number, current: Current): Promise<void> {
     const phones = await db.query<{ session_id: string }>("SELECT session_id FROM devices WHERE owner_id = $1 AND push_token IS NOT NULL", [ownerId]);
-    await Promise.all(phones.map((phone) => toPhone(phone.session_id, ownerId, message, expiresAt)));
+    await Promise.all(phones.map((phone) => toPhone(phone.session_id, ownerId, message, expiresAt, current)));
   }
 
-  async function toPhone(sessionId: string, ownerId: string, message: DeviceMessage, expiresAt: number): Promise<void> {
+  async function toPhone(sessionId: string, ownerId: string, first: DeviceMessage, expiresAt: number, current: Current): Promise<void> {
     for (let attempt = 0; ; attempt++) {
+      // While it waited, the task may have been ticked, moved or deleted.
+      const message = attempt === 0 ? first : await current(now());
+      if (message === undefined) return;
       // Read again on every try: it may have signed out, or changed its token, while waiting.
       const token = await liveToken(sessionId, ownerId);
       if (token === undefined) return;
@@ -76,9 +82,12 @@ export function createPush({ db, fcm, now = Date.now, wait = (ms, signal) => sle
   }
 
   return {
-    /** Starts sending and returns at once. `expiresAt`: when it stops being useful (epoch ms). */
-    send(ownerId: string, message: DeviceMessage, expiresAt: number): void {
-      const sending = toAccount(ownerId, message, expiresAt)
+    /**
+     * Starts sending and returns at once. `expiresAt`: when it stops being useful (epoch ms).
+     * `current` is asked before each new try.
+     */
+    send(ownerId: string, message: DeviceMessage, expiresAt: number, current: Current): void {
+      const sending = toAccount(ownerId, message, expiresAt, current)
         .catch((error: unknown) => console.error(`Push failed for account ${ownerId}:`, error instanceof Error ? error.message : "unknown error"))
         .finally(() => running.delete(sending));
       running.add(sending);
