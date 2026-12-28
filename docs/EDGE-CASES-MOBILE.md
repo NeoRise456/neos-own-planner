@@ -366,6 +366,10 @@ signed in to the same one), 2026-12-28. Battery saver was on, and nothing was ch
 | P92 | Holds with the normal battery saver. "Super power saving" not tried |
 | Deep sleep (Doze, forced with `dumpsys`), "rare" app standby, app closed | On screen at 14:03:00, the second it was due |
 | Changed to later after it went out ("10 min before" to "5 min before", on the PC) | Out again at 14:08:00 on both devices. On the phone it takes the first one's place: one notification |
+| Ticked on the PC with its reminder still on the phone | It stays until the app is opened, and goes on opening it |
+| P69 | Back from Wi-Fi to mobile data, it synced again by itself. The Wi-Fi couldn't reach the server, but Android kept using mobile data for a while: a change made with no way out wasn't caught |
+| "Late or missing?" | Opens ColorOS's "App info", with "Battery usage" in it. Its default is "Smart mode", and everything above was measured with it |
+| Signing out | About 3 s. The phone's copy and its notifications are gone |
 | P133 | Installing by cable shows no warning. ColorOS's App Market then opens its own "Security test" page, with ads: Back leaves it |
 
 **A trap when testing reminders on the emulator:** its idle connection to Google dies without a word, and a reminder can
