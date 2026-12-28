@@ -86,7 +86,7 @@ export function tagFromRow(row: Row): Tag {
   return { id: String(row.id), name: String(row.name ?? ""), color: String(row.color ?? "") };
 }
 
-/** A task's state columns: always written together, so an upload carries the whole block (TASK.md "On two devices"). */
+/** A task's state columns: always written together and uploaded together (TASK.md "On two devices"). `sync.rs` repeats the list. */
 export const TASK_STATE_COLUMNS = ["done_at", "logged_at", "cancelled_at", "state_at"] as const;
 
 /**

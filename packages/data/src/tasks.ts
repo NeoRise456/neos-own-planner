@@ -81,7 +81,7 @@ export function taskRepository(db: Db, deps: RepoDeps) {
     if (!saved) return insertIn(tx, after);
     const columns = taskColumns(after);
     const changed = changedColumns(taskColumns(before), columns);
-    // The state uploads as one block, so the server can settle it by state_at.
+    // Written as one block. PowerSync still queues only what changed: the connector completes it.
     if (TASK_STATE_COLUMNS.some((c) => c in changed)) for (const c of TASK_STATE_COLUMNS) changed[c] = columns[c];
     if (Object.keys(changed).length > 0) await updateRow(tx, "tasks", after.id, { ...changed, updated_at: deps.nowUtc() });
     return after;
