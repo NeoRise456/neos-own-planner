@@ -107,8 +107,8 @@ function Panel({ label, active, onClosed, children }: { label: string; active: b
       <Animated.View style={[StyleSheet.absoluteFill, styles.shade, shade]}>
         <Pressable style={styles.fill} accessibilityRole="button" accessibilityLabel="Close" onPress={() => close()} />
       </Animated.View>
-      <KeyboardAvoidingView behavior="padding" style={styles.dock} pointerEvents="box-none" keyboardVerticalOffset={-insets.bottom}>
-        <Animated.View style={[styles.panel, { maxHeight: height - insets.top - 24 }, panel]} accessibilityViewIsModal accessibilityLabel={label}>
+      <KeyboardAvoidingView behavior="padding" style={[styles.dock, { paddingTop: insets.top + 24 }]} pointerEvents="box-none" keyboardVerticalOffset={-insets.bottom}>
+        <Animated.View style={[styles.panel, panel]} accessibilityViewIsModal accessibilityLabel={label}>
           <GestureDetector gesture={drag}>
             <View style={styles.grip}>
               <View style={styles.handle} />
@@ -127,7 +127,9 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   shade: { backgroundColor: "rgba(0,0,0,0.7)" },
   dock: { flex: 1, justifyContent: "flex-end" },
+  // As tall as its content, and never past the top: with the keyboard open its content scrolls.
   panel: {
+    flexShrink: 1,
     backgroundColor: color.panel,
     borderTopLeftRadius: radius.tile,
     borderTopRightRadius: radius.tile,

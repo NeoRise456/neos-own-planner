@@ -1,12 +1,12 @@
-import { Text } from "react-native";
-import { text } from "@/theme";
+/** The task panel (the desktop's `TaskPanel`), sliding up from the bottom. */
 import { Sheet } from "@/ui/sheet";
+import { TaskPanel } from "@/task/task-panel";
+import { RouteTask } from "@/task/task-state";
 
-/** Placeholder: the task panel (docs/MOBILE.md 8.3). */
-export default function TaskPanel() {
+export default function TaskRoute() {
   return (
-    <Sheet label="Not built yet">
-      <Text style={text.ui}>Not built yet.</Text>
+    <Sheet label="Task">
+      <RouteTask>{(task, day) => <TaskPanel task={task} day={day} />}</RouteTask>
     </Sheet>
   );
 }

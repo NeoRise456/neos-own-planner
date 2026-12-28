@@ -4,7 +4,7 @@
  * **leaving the box adds nothing**. "Create …" keeps a new name, made when the task is saved.
  */
 import { useMemo, useRef, useState } from "react";
-import { type HostInstance, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from "react-native";
+import { type HostInstance, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Tag } from "@planner/core";
 import { type FormTag, type TagOption, type Tone, addTagOption, addTypedTag, tagOptions, toneHex } from "@planner/app";
 import { color, font, radius, text, TOUCH } from "@/theme";
@@ -32,7 +32,6 @@ export function TagBox({
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const block = useRef<HostInstance>(null);
-  const input = useRef<TextInputInstance>(null);
   const options = useMemo(() => tagOptions(known, value, typed), [known, value, typed]);
   const showList = open && options.length > 0;
   useHoldInSight(block, open);
@@ -52,7 +51,7 @@ export function TagBox({
   }
 
   function onEnter() {
-    if (!typed.trim()) return input.current?.blur();
+    if (!typed.trim()) return;
     if (options[0]) return pick(options[0]);
     const next = addTypedTag(known, value, typed);
     if (next !== value) change(next);
@@ -75,14 +74,14 @@ export function TagBox({
       )}
       <View ref={block} collapsable={false}>
         <TextInput
-          ref={input}
           style={[styles.input, open && { borderColor: color.placeholder }]}
           value={typed}
           onChangeText={setTyped}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
-          onSubmitEditing={() => onEnter()}
-          submitBehavior="submit"
+          onSubmitEditing={onEnter}
+          // With nothing typed, Enter leaves the box.
+          submitBehavior={typed.trim() ? "submit" : "blurAndSubmit"}
           returnKeyType="done"
           autoCorrect={false}
           placeholder={placeholder}
