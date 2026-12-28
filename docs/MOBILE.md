@@ -57,6 +57,18 @@ split when too large, refused changes written down before the queue forgets them
 every download and upload, 401 / 409 end the session. The session is kept with `expo-secure-store`, one per
 database file and server.
 
+**The connector** (`packages/app/src/sync-*.ts`): `createSyncBackend` makes a whole `AccountBackend` out of what the app
+passes in (its PowerSync database, `fetch`, an encrypted store and the addresses); the web can use the same. Never
+import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/src/data/db.ts` proves the real one fits.
+- After failures in a row it waits longer, up to 30 s between tries (PowerSync alone: always 5 s).
+- Requests keep and send no cookies (`credentials: "omit"`), and its errors are fixed sentences, so the token
+  can't get into a log.
+- **Coming back to the front** (`wake`): away for a minute or more, the old connection isn't trusted. It says "not in
+  step" at once, so routines lock until a new connection is. Offline, it tries at once.
+- **Which servers** (`apps/mobile/src/data/servers.ts`): the real ones only when Android itself says the installed app
+  is `com.neo.planner` and it isn't a development build. Anything else uses `localhost`.
+- `packages/app/test/engine.ts` pretends PowerSync's SDK. **Change `sync.rs` and these files together.**
+
 ## How the app is built (`apps/mobile/src`)
 
 - **Routes** (`app/`, expo-router): one file per screen; `_layout.tsx` says which are sheets (`SHEET`), which come
