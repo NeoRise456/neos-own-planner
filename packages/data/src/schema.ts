@@ -1,13 +1,13 @@
 /**
- * The database schema (PLAN.md §6). PowerSync tables are views over JSON rows, so there
- * are no client migrations: adding a column = adding it here. Every table also gets an
- * `id` (UUID text) from PowerSync.
+ * The database schema (PLAN.md §6), as plain data: the desktop turns it into PowerSync's own
+ * objects in `powersync-schema.ts`, the phone with its own version of PowerSync, and the server
+ * checks uploads against it. PowerSync tables are views over JSON rows, so there are no client
+ * migrations: adding a column = adding it here. Every table also gets an `id` (UUID text)
+ * from PowerSync.
  *
  * Tasks and tags (phase 2); routines, their entries and protocols (phase 5); settings
  * (phase 7).
  */
-import { Schema, Table, column } from "@powersync/common";
-
 export type ColumnType = "text" | "integer";
 
 /** The columns of each table, as plain data (also used to build the test database). */
@@ -128,11 +128,3 @@ export const LOCAL_TABLES = {
     refused_at: "text",
   },
 } as const satisfies Record<string, Record<string, ColumnType>>;
-
-const columnsOf = (cols: Record<string, ColumnType>) =>
-  Object.fromEntries(Object.entries(cols).map(([name, type]) => [name, column[type]]));
-
-export const schema = new Schema({
-  ...Object.fromEntries(Object.entries(TABLES).map(([name, cols]) => [name, new Table(columnsOf(cols))])),
-  ...Object.fromEntries(Object.entries(LOCAL_TABLES).map(([name, cols]) => [name, new Table(columnsOf(cols), { localOnly: true })])),
-});

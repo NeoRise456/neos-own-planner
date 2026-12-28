@@ -5,7 +5,8 @@
  */
 import { isTauri } from "@tauri-apps/api/core";
 import { appDataDir } from "@tauri-apps/api/path";
-import { createRepositories, fillStateAt, schema } from "@planner/data";
+import { createRepositories, fillStateAt } from "@planner/data";
+import { schema } from "@planner/data/powersync-schema";
 import type { DataContextValue } from "@planner/data/react";
 import { currentClock } from "./clock";
 import { DB_FILE } from "./db-file";

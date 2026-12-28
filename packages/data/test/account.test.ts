@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { localAccount, runQuery, schema } from "../src/index";
+import { localAccount, runQuery } from "../src/index";
+import { schema } from "../src/powersync-schema";
 import { testDb } from "./sqlite";
 
 const neo = { id: "u1", username: "neo" };

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./powersync-schema": "./src/powersync-schema.ts",
     "./react": "./src/react.ts",
     "./rows": "./src/rows.ts",
     "./schema": "./src/schema.ts"

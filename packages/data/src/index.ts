@@ -1,6 +1,7 @@
 /**
- * @planner/data — the PowerSync schema and the repositories (PLAN.md §5–6). Shared by
- * every app; only the PowerSync SDK that opens the database differs per platform.
+ * @planner/data — the schema and the repositories (PLAN.md §5–6). Shared by every app; only
+ * the PowerSync SDK that opens the database differs per platform, so nothing here loads it
+ * (types only; `powersync-schema.ts` is the exception, in its own entry).
  * Repositories are the only writers, and they ask @planner/core before every write.
  */
 import type { Db } from "./db";
