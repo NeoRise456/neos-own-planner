@@ -7,6 +7,7 @@
 export * from "./account";
 export * from "./account-backend";
 export * from "./account-steps";
+export * from "./account-words";
 export * from "./actions";
 export * from "./clock";
 export * from "./data-hooks";
