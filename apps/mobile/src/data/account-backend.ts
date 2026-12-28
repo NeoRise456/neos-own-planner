@@ -1,15 +1,28 @@
 /**
- * The phone's account backend: what `AccountBackend` (@planner/app) asks for, in TypeScript.
- * For now nothing syncs: there's no session and no server answers.
+ * The phone's account backend: @planner/app's sync, with the session in the phone's encrypted
+ * store, and a new connection when the app comes back to the front.
  */
-import type { AccountBackend, AccountDb } from "@planner/app";
+import { createSyncBackend } from "@planner/app";
+import { fetch } from "expo/fetch";
+import * as SecureStore from "expo-secure-store";
+import { AppState } from "react-native";
+import { DATABASE } from "./db";
+import { SERVERS } from "./servers";
 
-export const phoneBackend: AccountBackend<AccountDb> = {
-  async follow(_db, listener) {
-    listener.report({ connection: "offline", caughtUp: false, synced: false, progress: null, pending: 0, lastSyncedAt: null });
-  },
-  openSession: async () => null,
-  signIn: async () => ({ result: "unreachable" }),
-  connect: async () => {},
-  signOut: async () => {},
-};
+export const phoneBackend = createSyncBackend({
+  ...SERVERS,
+  database: DATABASE,
+  store: { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync, delete: SecureStore.deleteItemAsync },
+  fetch,
+});
+
+// Android stops the app's code and its connections some time after it leaves the screen, without
+// telling anyone. Nothing is stopped on leaving: what was being sent goes on while Android lets it.
+let leftAt: number | null = null;
+AppState.addEventListener("change", (state) => {
+  if (state === "background") leftAt ??= Date.now();
+  else if (state === "active" && leftAt !== null) {
+    phoneBackend.wake(Date.now() - leftAt);
+    leftAt = null;
+  }
+});
