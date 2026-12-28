@@ -21,7 +21,21 @@ const schema = new Schema({
 
 export const DATABASE = "planner.db";
 
-export async function openData(): Promise<DataContextValue> {
+let opened: Promise<DataContextValue> | null = null;
+
+/**
+ * Once per process: Android can rebuild the screen while the app goes on (text size, language, little
+ * memory), and a second set of connections to the same file would fight the first. One that didn't
+ * open is tried again.
+ */
+export function openData(): Promise<DataContextValue> {
+  return (opened ??= open().then((data) => {
+    if (!data.db) opened = null;
+    return data;
+  }));
+}
+
+async function open(): Promise<DataContextValue> {
   try {
     const powersync = new PowerSyncDatabase({ schema, database: { dbFilename: DATABASE } });
     await powersync.init();
