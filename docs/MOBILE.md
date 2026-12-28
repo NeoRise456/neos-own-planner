@@ -14,7 +14,7 @@ reminders with the app closed.
 - **A reminder that found no signal still arrives while it's useful:** up to the task's moment,
   never after (2026-12-27). Only the phone; the desktop keeps "not connected, not delivered".
 - **A reminder carries the task's title** (2026-12-27). Google sees that text and its time, nothing
-  else about the task.
+  else about the task but codes: its id, its day, and the notification's `tag` (an id and the exact moment).
 - Everything already decided stays: usable without an account, one confirmation before the first
   upload, signing out uploads and then wipes, the latest action wins, routines and protocols are
   edited online only, the server sends the reminders.
@@ -152,6 +152,16 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
 **Phone:** `expo-notifications` gives Google's own token (never Expo's push service). The permission is asked
 after signing in, with a line that says why. Two channels: "Reminders" and "Morning summary". Tapping one opens
 the task; the summary opens Todo.
+
+**On the phone** (`apps/mobile/src/notifications`, rules in `packages/app/src/reminder-notice.ts`):
+- **A tap** (`open.ts`) waits for the database and for the account's screens to leave, then opens over whatever is
+  open, once: Android gives the same tap again when it rebuilds the screen or reopens the app from the recent ones.
+  Without an account it only opens the app. The summary goes over a half-written form, and otherwise closes what's over Todo.
+- **With the app in front**, `expo-notifications` draws it itself, by default on its channel and with sound, and with
+  `data.tag` as its tag: the same one Android would use, so it's never there twice.
+- **Tidying up** (`tidy.ts`): a notification Android drew keeps no `data`, only its `tag`, so the tag is core's key for
+  the reminder, readable. It leaves when its task is done, cancelled, moved or gone, or ran out of time; the summary, the
+  next day. A task that isn't here may not have come down yet: its reminder waits until the phone is in step.
 
 **Server** (built 2026-12-27; the scheduler and the rules don't change; requests and fields in `apps/server/README.md`):
 - `devices` takes `android` rows with a push token; `PUT /api/devices/push` registers the token and the time zone
