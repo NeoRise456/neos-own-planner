@@ -4,7 +4,8 @@
  * a sheet, and it opens the same in both. Not Android's Modal: that's another window, with its
  * own keyboard and gestures. Only the root layout's contexts reach it (data, safe area).
  */
-import { Fragment, type ReactNode, useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { create } from "zustand";
 
 interface Layer {
@@ -29,5 +30,9 @@ export function Overlay({ children }: { children: ReactNode }) {
 
 /** Once, in the root layout, after the screens and before the messages. */
 export function OverlayHost() {
-  return useLayers((s) => s.layers).map(({ id, node }) => <Fragment key={id}>{node}</Fragment>);
+  return useLayers((s) => s.layers).map(({ id, node }) => (
+    <View key={id} style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {node}
+    </View>
+  ));
 }
