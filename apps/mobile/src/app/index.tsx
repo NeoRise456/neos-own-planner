@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { FlatList, KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from "react-native";
 import { todayOf } from "@planner/core";
+import { useClock } from "@planner/app";
 import { useData, useLive } from "@planner/data/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { currentClock } from "@/data/db";
 import { color, font, radius, text, TOUCH } from "@/theme";
 import { Button } from "@/ui/button";
 import { Check } from "@/ui/check";
@@ -14,7 +14,7 @@ export default function Home() {
   const { repos, unavailable } = useData();
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
-  const today = todayOf(currentClock());
+  const today = todayOf(useClock());
   const tasks = useLive(repos ? repos.tasks.aroundDay(today) : null);
 
   const run = (action: Promise<unknown>) =>

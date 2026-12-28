@@ -6,8 +6,8 @@
  * (docs/MOBILE.md, "Shared code").
  */
 import { column, PowerSyncDatabase, Schema, Table } from "@powersync/react-native";
-import { clockAt } from "@planner/core";
-import { type ColumnType, createRepositories, LOCAL_TABLES, TABLES } from "@planner/data";
+import { openRepositories } from "@planner/app";
+import { type ColumnType, type Db, LOCAL_TABLES, TABLES } from "@planner/data";
 import type { DataContextValue, WatchDb } from "@planner/data/react";
 import { randomUUID } from "expo-crypto";
 
@@ -19,16 +19,13 @@ const schema = new Schema({
   ...Object.fromEntries(Object.entries(LOCAL_TABLES).map(([name, cols]) => [name, new Table(columnsOf(cols), { localOnly: true })])),
 });
 
-/** Now, in the phone's time zone. */
-export const currentClock = () => clockAt(Date.now(), -new Date().getTimezoneOffset());
-
 export async function openData(): Promise<DataContextValue> {
   try {
-    const db = new PowerSyncDatabase({ schema, database: { dbFilename: "planner.db" } });
-    await db.init();
-    const repos = createRepositories(db, { clock: currentClock, newId: randomUUID });
-    // The hooks are typed against the desktop's PowerSync 2.0.0; `query` is the same in 2.5.
-    return { db: db as unknown as WatchDb, repos };
+    const powersync = new PowerSyncDatabase({ schema, database: { dbFilename: "planner.db" } });
+    await powersync.init();
+    // The shared code is typed against the desktop's PowerSync 2.0.0; what it uses is the same in 2.5.
+    const db = powersync as unknown as Db & WatchDb;
+    return { db, repos: await openRepositories(db, { newId: randomUUID }) };
   } catch (e) {
     console.error("Opening the database failed", e);
     return { db: null, repos: null, unavailable: `The database didn't open: ${e instanceof Error ? e.message : String(e)}` };

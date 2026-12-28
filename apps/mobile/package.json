@@ -13,6 +13,7 @@
     "@expo-google-fonts/figtree": "0.4.1",
     "@expo/metro-runtime": "~58.0.19",
     "@op-engineering/op-sqlite": "18.2.5",
+    "@planner/app": "workspace:*",
     "@planner/core": "workspace:*",
     "@planner/data": "workspace:*",
     "@powersync/common": "2.5.1",
