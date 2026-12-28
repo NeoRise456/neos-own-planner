@@ -65,6 +65,11 @@ database file and server.
   touched isn't stored.
 - **`<Sheet>`** (`ui/sheet.tsx`) is a whole route. Inside it, close with `useSheetClose()`, never `goBack()`:
   it animates out and then runs what you give it (going to another screen, for example).
+- **A sheet about one task** draws its content inside `<RouteTask>` (`task/task-state.tsx`), which handles loading, unreadable
+  and gone (deleted here or on another device). The panel is `task/task-panel.tsx`.
+- **`<FormScroll>`** (`ui/scroll.tsx`) is the scroll view of sheets and forms. A field that opens a list under itself calls
+  `useHoldInSight(block, open)`, so the keyboard never covers it. `<TagBox>` (`task/tag-box.tsx`) does; its logic is shared
+  with the desktop's (`tag-picker.ts` in `packages/app`).
 - **`act()` / `actOk()`** (`lib/act.ts`) run every write; `showMessage(text, action?)` (`ui/snackbar.tsx`) says it.
   What can be done to a task is in `task/use-task-actions.ts`.
 - **Look:** `theme/index.ts` holds the values of `tokens.css` as `color`, `radius`, `font`, `text` and `TOUCH`. Plain
