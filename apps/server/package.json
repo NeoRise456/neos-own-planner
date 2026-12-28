@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "user:password": "tsx --env-file-if-exists=.env scripts/set-password.ts",
-    "user:signout": "tsx --env-file-if-exists=.env scripts/sign-out.ts"
+    "user:signout": "tsx --env-file-if-exists=.env scripts/sign-out.ts",
+    "push:try": "tsx --env-file-if-exists=.env scripts/push-try.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",

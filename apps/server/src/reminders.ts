@@ -114,7 +114,7 @@ async function dueMessages(db: Database, row: AccountRow, instant: number, sent:
 }
 
 /** The day a device finds the task on: a routine task's own day (it can be moved), else its start or deadline. */
-function dayOf(task: Task): string {
+export function dayOf(task: Task): string {
   return (task.occurrenceDate ?? task.startDate ?? task.dueDate)!;
 }
 
