@@ -2,7 +2,7 @@
  * The panel that slides up from the bottom. It's the whole content of a route declared as a
  * sheet in `app/_layout.tsx`, so the screen behind stays visible and a form can open on top.
  *
- * Closes with a tap outside, a drag down from its top edge, or Android's Back. From inside,
+ * Closes with a tap outside, a drag down, or Android's Back. From inside,
  * `useSheetClose()` closes it with its animation (and then runs something, if given).
  *
  * `<Picker>` is the same panel without a route, for what a field opens (a date, a time, a list).
@@ -18,7 +18,7 @@ import { goBack } from "@/lib/nav";
 import { color, radius } from "@/theme";
 import { Label } from "./bits";
 import { Overlay } from "./overlay";
-import { FormScroll } from "./scroll";
+import { FormScroll, type Pull } from "./scroll";
 
 type Close = (then?: () => void) => void;
 
@@ -89,14 +89,21 @@ function Panel({ label, active, onClosed, children }: { label: string; active: b
     return () => sub.remove();
   }, [active]);
 
-  const drag = usePanGesture({
-    onUpdate: (e) => {
-      y.value = Math.max(0, e.translationY);
+  // Dragged by its top edge, or by its content when that's at its top.
+  const pull: Pull = {
+    move: (dy) => {
+      "worklet";
+      y.value = Math.max(0, dy);
     },
-    onDeactivate: (e) => {
-      if (e.translationY > 120 || e.velocityY > 900) scheduleOnRN(close);
+    end: (dy, speed) => {
+      "worklet";
+      if (dy > 120 || (dy > 0 && speed > 900)) scheduleOnRN(close);
       else y.value = withTiming(0, { duration: 160, easing: SNAP });
     },
+  };
+  const drag = usePanGesture({
+    onUpdate: (e) => pull.move(e.translationY),
+    onDeactivate: (e) => pull.end(e.translationY, e.velocityY),
   });
 
   const panel = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
@@ -114,7 +121,7 @@ function Panel({ label, active, onClosed, children }: { label: string; active: b
               <View style={styles.handle} />
             </View>
           </GestureDetector>
-          <FormScroll contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20 }}>
+          <FormScroll pull={pull} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 20 }}>
             {children}
           </FormScroll>
         </Animated.View>
