@@ -161,7 +161,7 @@ connection URLs (`DATABASE_URL`, `PS_SOURCE_URI`), where `/`, `+`, `@` or `=` wo
 | `TRUSTED_ORIGINS` | api | leave empty (default `http://tauri.localhost,http://localhost:1420`) | Only matters for requests from the webview. Sign-in is planned to go through Rust (PLAN.md 7.4), where CORS doesn't apply |
 | `TRUSTED_PROXIES` | api | leave empty | ⚠️ Traefik is the only proxy and replaces any `X-Forwarded-For` a visitor sends. Confirm with the rate-limit test in §8 |
 | `SIGN_IN_PER_MINUTE` | api | `5` (default) | Login tries per IP per minute |
-| `FCM_SERVICE_ACCOUNT` | api | leave empty until the phone app has reminders | **Secret.** Google's credential for the phone's reminders (MOBILE.md, Firebase). Empty: the server runs without them; a malformed one stops it from starting |
+| `FCM_SERVICE_ACCOUNT` | api | the key file in base64, on one line (§6.3) | **Secret.** Google's credential for the phone's reminders. Empty: the server runs without them; a malformed one stops it from starting. Not the plain JSON: Dokploy's `.env` changes any `$` in it |
 | `POWERSYNC_REPL_PASSWORD` | sync-setup, powersync | random, hex only | Password of `powersync_role`. To change it: edit it here and deploy |
 | `POWERSYNC_STORAGE_PASSWORD` | sync-setup, powersync | random, hex only | Password of `powersync_storage_user`. Same |
 | `POWERSYNC_ADMIN_TOKEN` | powersync | random | Opens PowerSync's diagnostics API (§7.2). Only in Dokploy's Environment |
@@ -261,6 +261,34 @@ If `planner-sync-setup` ends with an error:
 |---|---|
 | `password authentication failed for user "postgres"` | `POSTGRES_PASSWORD` isn't the one the volume was made with (Postgres only reads it the first time). In `planner-postgres`' terminal: `psql -U postgres -d planner`, then `\password postgres`, and type the value from Environment |
 | `POWERSYNC_… can only have letters and digits` | Make that one again with `openssl rand -hex 32` |
+
+### 6.3 Reminders on the phones
+
+Two deploys, so that if something fails it's clear which part did. Nothing changes for the desktop.
+
+1. **Deploy** without `FCM_SERVICE_ACCOUNT`. `planner-api`'s log says `ran 003_push_devices.sql`, then
+   `Phone reminders off: FCM_SERVICE_ACCOUNT isn't set`. The signed-in desktops stay signed in. The
+   version before this one also works on the new tables, so going back needs nothing else.
+2. **The key** (MOBILE.md "Firebase, once"), in PowerShell:
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.neoplanner\fcm-service-account.json")) | Set-Clipboard
+   ```
+   Paste it as `FCM_SERVICE_ACCOUNT` in **Environment**, save and **Deploy**. The log says
+   `Phone reminders on (Firebase project …)`.
+3. **Try it**, once the phone's app is signed in and its notifications allowed. In `planner-api`'s terminal:
+   ```sh
+   cd /repo/apps/server && node --import tsx scripts/push-try.ts --username neo
+   ```
+
+| What it says | What to do |
+|---|---|
+| The deploy fails with `planner-api is unhealthy`, and its log with `FCM_SERVICE_ACCOUNT isn't…` or `has…` | The API is down until it's fixed: empty the variable and deploy, then copy the key again |
+| `has no phone` | Open the app on the phone, signed in |
+| `it has no address` | Allow notifications: the app's Settings → Reminders |
+| `Google didn't accept the credential` | The key was deleted in Google's console: make another |
+| `403 PERMISSION_DENIED` | `planner-push` lacks the role **Firebase Cloud Messaging API Admin** |
+| `403 SENDER_ID_MISMATCH` | The app was built with another project's `google-services.json` |
+| `Google accepted it`, and nothing on the screen | It's the phone: signal, battery limits, the app's notifications in Android's settings |
 
 ## 7. Backups, monitoring, updates
 
