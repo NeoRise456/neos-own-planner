@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { color, radius, text, TOUCH } from "@/theme";
 import type { IconProps } from "./icons";
@@ -14,10 +14,11 @@ export interface MenuItem {
   onPress: () => void;
 }
 
-/** A list of things to do, from the bottom. Draw it while it's open. The action runs once the list has left. */
-export function Menu({ label, items, onClosed }: { label: string; items: MenuItem[]; onClosed: () => void }) {
+/** A list of things to do, from the bottom. Draw it while it's open. The action runs once the list has left. `note` goes above them (`<PlanLockNote />`). */
+export function Menu({ label, items, note, onClosed }: { label: string; items: MenuItem[]; note?: ReactNode; onClosed: () => void }) {
   return (
     <Picker label={label} onClosed={onClosed}>
+      {note}
       <Items items={items} />
     </Picker>
   );

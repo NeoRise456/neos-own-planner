@@ -1,17 +1,12 @@
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import type { Task } from "@planner/core";
-import { useAccount } from "@planner/app";
 import { EmptyState, Loader } from "@/ui/bits";
 import { Button } from "@/ui/button";
 import { useSheetClose } from "@/ui/sheet";
+import { useGone } from "@/ui/use-gone";
 import { useRouteTask } from "./use-task";
-
-/** Longer than the moment between a routine task being saved and its stored copy being read. */
-const GONE_AFTER = 500;
-/** A reminder can come before its task does: what's still coming down gets this long. */
-const COMING_AFTER = 10_000;
 
 /**
  * The task of a sheet's route, or why there's none: still loading, unreadable, or gone (deleted,
@@ -31,21 +26,9 @@ export function RouteTask({
   const { task: now, day, isLoading, error } = useRouteTask();
   const close = useSheetClose();
   const [last, setLast] = useState(now);
-  const [gone, setGone] = useState(false);
   if (now && now !== last) setLast(now);
-  if (now && gone) setGone(false);
-
-  const account = useAccount();
-  /** Not in step with the server: a task made on another device may not be here yet. */
-  const behind = account.status === "signed-in" && !account.sync.caughtUp;
-  const coming = behind && account.sync.connection !== "offline";
-
-  const missing = !now && !isLoading;
-  useEffect(() => {
-    if (!missing) return;
-    const timer = setTimeout(() => setGone(true), coming ? COMING_AFTER : GONE_AFTER);
-    return () => clearTimeout(timer);
-  }, [missing, coming]);
+  // A reminder can come before its task does.
+  const { gone, behind } = useGone(!!now, isLoading);
 
   const task = now ?? (gone ? undefined : last);
   if (task) return children(task, day);

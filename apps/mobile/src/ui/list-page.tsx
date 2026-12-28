@@ -79,8 +79,8 @@ export function YearFold({ year, count, open, onToggle, children }: { year: stri
   );
 }
 
-/** The screen of one routine or protocol: back, its title, and ••• with what can be done (`onMenu`). `heading` goes above the title, `actions` fixed at the bottom, above the keyboard. */
-export function DetailScreen({ title, heading, onMenu, actions, children }: { title: string; heading?: ReactNode; onMenu?: () => void; actions?: ReactNode; children: ReactNode }) {
+/** The screen of one routine or protocol: back, its title, and ••• with what can be done (`onMenu`). `heading` goes above the title, `under` right below it, `actions` fixed at the bottom, above the keyboard. */
+export function DetailScreen({ title, heading, under, onMenu, actions, children }: { title: string; heading?: ReactNode; under?: ReactNode; onMenu?: () => void; actions?: ReactNode; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.screen} keyboardVerticalOffset={-insets.bottom}>
@@ -94,6 +94,7 @@ export function DetailScreen({ title, heading, onMenu, actions, children }: { ti
           <Text style={text.title} accessibilityRole="header">
             {title}
           </Text>
+          {under}
         </View>
         {children}
       </FormScroll>

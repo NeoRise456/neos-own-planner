@@ -19,11 +19,11 @@ export function SectionHeader({ label, right, bright }: { label: string; right?:
   );
 }
 
-/** 0–100. */
-export function Progress({ value, label }: { value: number; label: string }) {
+/** 0–100. `dim`: of something that's over. */
+export function Progress({ value, label, dim }: { value: number; label: string; dim?: boolean }) {
   return (
     <View style={styles.track} accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(value) }}>
-      <View style={[styles.bar, { width: `${value}%` }]} />
+      <View style={[styles.bar, { width: `${value}%` }, dim && { backgroundColor: color.placeholder }]} />
     </View>
   );
 }
