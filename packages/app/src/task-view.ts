@@ -100,6 +100,17 @@ export function momentLabel(moment: Moment): string {
   return `${dayShort(date)} ${time}`;
 }
 
+/**
+ * What to say when a task that starts on a later day is ticked: with routines, tomorrow's list
+ * looks like today's. Null for any other task.
+ */
+export function doneAheadLabel(task: Task, clock: Clock): string | null {
+  if (task.startDate === undefined) return null;
+  const ahead = diffDays(todayOf(clock), task.startDate);
+  if (ahead <= 0) return null;
+  return `Done, for ${ahead === 1 ? "tomorrow" : dayShort(task.startDate)}`;
+}
+
 /** "Missed · 09:00" (today) or "Missed · Fri 6 Nov". */
 export function missedLabel(task: Task, clock: Clock): string {
   const out = runsOutAt(task);
