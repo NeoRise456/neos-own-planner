@@ -51,6 +51,7 @@ export function FormScroll({ children, pull, ...props }: Omit<ScrollViewProps, "
   const fromTop = useSharedValue(false);
   const scrolling = useNativeGesture({});
   const pulling = usePanGesture({
+    maxPointers: 1,
     activeOffsetY: PULL_AFTER,
     failOffsetY: -PULL_AFTER,
     failOffsetX: [-24, 24],
@@ -61,7 +62,7 @@ export function FormScroll({ children, pull, ...props }: Omit<ScrollViewProps, "
       if (fromTop.value) pull?.move(e.translationY - PULL_AFTER);
     },
     onDeactivate: (e) => {
-      if (fromTop.value) pull?.end(e.translationY - PULL_AFTER, e.velocityY);
+      if (fromTop.value) pull?.end(e.canceled ? 0 : e.translationY - PULL_AFTER, e.canceled ? 0 : e.velocityY);
     },
   });
   const gesture = useSimultaneousGestures(scrolling, pulling);

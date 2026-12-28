@@ -138,10 +138,12 @@ export default function Todo() {
     set({ day: next === today ? null : next });
   };
   const swipe = usePanGesture({
+    // Three fingers are ColorOS's screenshot; it takes the gesture away (`canceled`) if it's late to notice.
+    maxPointers: 1,
     activeOffsetX: [-24, 24],
     failOffsetY: [-14, 14],
     onDeactivate: (e) => {
-      if (Math.abs(e.translationX) > 60) scheduleOnRN(turn, e.translationX < 0 ? 1 : -1);
+      if (!e.canceled && Math.abs(e.translationX) > 60) scheduleOnRN(turn, e.translationX < 0 ? 1 : -1);
     },
   });
 

@@ -102,8 +102,9 @@ function Panel({ label, active, onClosed, children }: { label: string; active: b
     },
   };
   const drag = usePanGesture({
+    maxPointers: 1,
     onUpdate: (e) => pull.move(e.translationY),
-    onDeactivate: (e) => pull.end(e.translationY, e.velocityY),
+    onDeactivate: (e) => (e.canceled ? pull.end(0, 0) : pull.end(e.translationY, e.velocityY)),
   });
 
   const panel = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
