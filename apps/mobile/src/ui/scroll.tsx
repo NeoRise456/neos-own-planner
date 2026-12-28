@@ -90,12 +90,12 @@ export function FormScroll({ children, pull, ...props }: Omit<ScrollViewProps, "
   return <HoldContext value={hold}>{pull ? <GestureDetector gesture={gesture}>{view}</GestureDetector> : view}</HoldContext>;
 }
 
-/** While `on`, that block (the field with its open list) stays in sight inside its `<FormScroll>`. */
-export function useHoldInSight(block: RefObject<HostInstance | null>, on: boolean) {
+/** While `on`, that block (the field with its open list) stays in sight inside its `<FormScroll>`. `moved`: anything that changes when it goes somewhere else. */
+export function useHoldInSight(block: RefObject<HostInstance | null>, on: boolean, moved?: unknown) {
   const hold = useContext(HoldContext);
   useEffect(() => {
     if (!on) return;
     hold(block.current);
     return () => hold(null);
-  }, [hold, block, on]);
+  }, [hold, block, on, moved]);
 }

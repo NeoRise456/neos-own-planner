@@ -3,7 +3,7 @@
  * a section's screen with its heading, groups of cards under a label, and the screen one card opens.
  */
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { usePlanLock } from "@planner/app";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccountAlert } from "@/account/alert";
@@ -13,6 +13,7 @@ import { Label, SectionHeader } from "./bits";
 import { Button, RoundButton } from "./button";
 import { ChevronLeftIcon, ChevronRightIcon, DotsIcon, PlusIcon, SettingsIcon } from "./icons";
 import { PlanLockNote } from "./plan-lock";
+import { FormScroll } from "./scroll";
 
 /** `summary`: how many of each ("1 active · 2 drafts"). `action` makes a new one; locked with the plan. */
 export function ListScreen({ title, summary, action, onAction, children }: { title: string; summary?: string; action: string; onAction: () => void; children: ReactNode }) {
@@ -78,16 +79,16 @@ export function YearFold({ year, count, open, onToggle, children }: { year: stri
   );
 }
 
-/** The screen of one routine or protocol: back, its title, and ••• with what can be done (`onMenu`). `heading` goes above the title, `actions` fixed at the bottom. */
+/** The screen of one routine or protocol: back, its title, and ••• with what can be done (`onMenu`). `heading` goes above the title, `actions` fixed at the bottom, above the keyboard. */
 export function DetailScreen({ title, heading, onMenu, actions, children }: { title: string; heading?: ReactNode; onMenu?: () => void; actions?: ReactNode; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={styles.screen}>
+    <KeyboardAvoidingView behavior="padding" style={styles.screen} keyboardVerticalOffset={-insets.bottom}>
       <View style={[styles.detailTop, { paddingTop: insets.top + 8 }]}>
         <RoundButton plain label="Back" icon={ChevronLeftIcon} onPress={goBack} />
         {onMenu && <RoundButton plain label="More" icon={DotsIcon} onPress={onMenu} />}
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: (actions ? 0 : insets.bottom) + 32 }]}>
+      <FormScroll style={styles.fill} contentContainerStyle={[styles.content, { paddingBottom: (actions ? 0 : insets.bottom) + 32 }]}>
         <View style={styles.detailHead}>
           {heading}
           <Text style={text.title} accessibilityRole="header">
@@ -95,14 +96,15 @@ export function DetailScreen({ title, heading, onMenu, actions, children }: { ti
           </Text>
         </View>
         {children}
-      </ScrollView>
+      </FormScroll>
       {actions && <View style={[styles.actions, { paddingBottom: insets.bottom + 8 }]}>{actions}</View>}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg },
+  fill: { flex: 1 },
   top: { paddingHorizontal: 20, paddingBottom: 14, gap: 8 },
   bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   right: { flexDirection: "row", alignItems: "center", marginRight: -9 },
