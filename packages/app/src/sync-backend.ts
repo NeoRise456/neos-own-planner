@@ -6,7 +6,7 @@
  */
 import { localAccount } from "@planner/data";
 import type { AccountBackend, AccountDb, AccountListener } from "./account-backend";
-import { type HttpFetch, NOT_UNDERSTOOD, answeredWith, isOk, refusal, syncServer } from "./sync-server";
+import { type HttpFetch, NOT_UNDERSTOOD, type PushDevice, answeredWith, isOk, refusal, syncServer } from "./sync-server";
 import { type StatusFollower, type StatusSource, followStatus } from "./sync-status";
 import { type Session, type UploadQueue, sendOldest } from "./sync-upload";
 
@@ -45,6 +45,11 @@ export interface SyncBackendOptions {
 export interface SyncBackend extends AccountBackend<SyncDb> {
   /** The app is in front again after this long: a connection from before may be dead without knowing it. */
   wake(awayMs: number): void;
+  /**
+   * Tells the server where to send this phone's reminders. Resolves to whether it knows: false with no
+   * session, or when it has just ended. Rejects when it couldn't be asked: worth another try later.
+   */
+  registerPush(device: PushDevice): Promise<boolean>;
 }
 
 /** Away for longer than this, the connection isn't trusted: another one is opened. */
@@ -251,6 +256,19 @@ export function createSyncBackend({ apiUrl, syncUrl, database, store, fetch }: S
       await db?.disconnect();
       await forgotten;
       if (was) await server.endSession(was.token);
+    },
+
+    async registerPush(device) {
+      const current = session;
+      if (!current) return false;
+      const answer = await server.pushDevice(current.token, device);
+      if (answer.status === 401) {
+        ended(current);
+        return false;
+      }
+      if (!isOk(answer.status)) throw new Error(answeredWith(answer.status));
+      // Signed out meanwhile: the server forgets the phone along with the session.
+      return session?.token === current.token;
     },
 
     wake(awayMs) {

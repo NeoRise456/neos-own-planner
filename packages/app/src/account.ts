@@ -147,3 +147,6 @@ export const useAccount = (): AccountState => useAccountStore((s) => s.state);
 
 /** The state at this moment, outside React (the repositories ask before a write). */
 export const currentAccount = (): AccountState => accountStore.get();
+
+/** Every change, outside React. Returns what stops it. */
+export const onAccountChange = (listener: (state: AccountState) => void): (() => void) => useAccountStore.subscribe((s) => listener(s.state));

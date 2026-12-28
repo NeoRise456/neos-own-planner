@@ -11,6 +11,14 @@ export type HttpFetch = (
   init: { method: string; headers: Record<string, string>; body?: string; credentials: "omit"; redirect: "error"; signal: AbortSignal },
 ) => Promise<{ status: number; headers: { get(name: string): string | null }; json(): Promise<unknown> }>;
 
+/** What the server needs to know about a phone to remind it of anything. */
+export interface PushDevice {
+  /** Google's address for this app on this phone; null = notifications aren't allowed. */
+  token: string | null;
+  /** IANA, "America/Bogota". */
+  timeZone: string;
+}
+
 interface Answer {
   status: number;
   header(name: string): string | null;
@@ -56,7 +64,7 @@ export type SyncServer = ReturnType<typeof syncServer>;
 export function syncServer(apiUrl: string, fetch: HttpFetch) {
   /** Fails (never hangs) when there's no answer in time, or when `stop` is aborted. */
   async function ask(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT",
     path: string,
     { token, body, stop, timeoutMs = TIMEOUT_MS }: { token?: string; body?: string; stop?: AbortSignal; timeoutMs?: number },
   ): Promise<Answer> {
@@ -81,7 +89,8 @@ export function syncServer(apiUrl: string, fetch: HttpFetch) {
         signal: request.signal,
       });
       // Read here, so the timeout also covers a connection cut halfway through the answer.
-      const parsed = await response.json().catch(() => undefined);
+      // 204 says there's none; a café's page always has one.
+      const parsed = response.status === 204 ? null : await response.json().catch(() => undefined);
       if (request.signal.aborted || (parsed === undefined && !fromProxy(response.status))) throw new Error();
       return { status: response.status, header: (name) => response.headers.get(name), body: parsed };
     } catch {
@@ -103,6 +112,9 @@ export function syncServer(apiUrl: string, fetch: HttpFetch) {
 
     /** The short-lived token for PowerSync. */
     syncToken: (token: string, stop: AbortSignal) => ask("GET", "/api/auth/token", { token, stop }),
+
+    /** Where the reminders reach this phone; `null` = it isn't allowed to show them. */
+    pushDevice: (token: string, device: PushDevice) => ask("PUT", "/api/devices/push", { token, body: JSON.stringify(device) }),
 
     /** `changes`: each already in JSON. */
     upload: (token: string, owner: string, changes: string[], stop: AbortSignal) =>

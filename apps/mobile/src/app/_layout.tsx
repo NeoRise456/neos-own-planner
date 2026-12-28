@@ -7,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AccountLayer } from "@/account/layer";
 import { openData } from "@/data/db";
+import { startPush } from "@/notifications/push";
 import { ContinueDraft } from "@/task/continue-draft";
 import { color } from "@/theme";
 import { OverlayHost } from "@/ui/overlay";
@@ -39,6 +40,8 @@ export default function RootLayout() {
   useEffect(() => {
     openData().then(setData);
   }, []);
+
+  useEffect(() => startPush(), []);
 
   useEffect(() => {
     if (data) SplashScreen.hide();

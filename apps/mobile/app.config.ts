@@ -1,6 +1,8 @@
 import type { ExpoConfig } from "expo/config";
 import { version } from "./package.json";
 
+const { firebaseFile } = require("./plugins/firebase-file");
+
 /**
  * Two apps that never mix (docs/MOBILE.md): "NeoPlanner Dev" while developing, and
  * "NeoPlanner" when APP_VARIANT=production. Separate id, data and session.
@@ -23,6 +25,7 @@ const config: ExpoConfig = {
     // Android refuses to install an older one over it: 1.2.3 is 10203.
     versionCode: version.split(".").reduce((code, part) => code * 100 + Number(part), 0),
     package: production ? "com.neo.planner" : "com.neo.planner.dev",
+    googleServicesFile: firebaseFile(production),
     // A restored copy would bring back an old database (EDGE-CASES.md C7–C9).
     allowBackup: false,
     // What libraries and the development tools ask for and the real app never uses. "Nearby devices"
@@ -47,6 +50,7 @@ const config: ExpoConfig = {
     ...(production ? ["./plugins/release-signing"] : []),
     "expo-router",
     "expo-secure-store",
+    ["expo-notifications", { icon: "./assets/icon/notification.png", defaultChannel: "reminders" }],
     ["expo-splash-screen", { backgroundColor: "#000000", image: "./assets/icon/foreground.png", imageWidth: 200 }],
     [
       "expo-font",

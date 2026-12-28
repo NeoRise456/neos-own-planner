@@ -576,6 +576,31 @@ describe("signing out", () => {
   });
 });
 
+describe("where to send the reminders", () => {
+  const phone = { token: "google-1", timeZone: "America/Bogota" };
+
+  test("with the session, and true once the server knows", async () => {
+    await open();
+    expect(await backend.registerPush(phone)).toBe(false);
+    expect(server.log).toEqual([]);
+    await signIn();
+    expect(await backend.registerPush(phone)).toBe(true);
+    expect(server.log.at(-1)).toMatchObject({ path: "/api/devices/push", token: token(), body: phone });
+  });
+
+  test("an ended session is told; an error or no connection only fails", async () => {
+    await open();
+    await signIn();
+    server.next.push.push(500, "cut");
+    await expect(backend.registerPush(phone)).rejects.toThrow("(500)");
+    await expect(backend.registerPush(phone)).rejects.toThrow("didn't answer");
+    expect(expired).toBe(0);
+    server.sessions.clear();
+    expect(await backend.registerPush(phone)).toBe(false);
+    expect(expired).toBe(1);
+  });
+});
+
 describe("with the account's steps", () => {
   let state: AccountState;
   async function openApp() {

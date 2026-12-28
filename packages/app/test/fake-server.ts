@@ -13,7 +13,7 @@ type Odd = number | "cut" | "never" | ((sent: Sent[]) => Response);
 export interface FakeRequest {
   path: string;
   token: string | null;
-  body: { owner?: string; changes?: Sent[]; username?: string } | null;
+  body: { owner?: string; changes?: Sent[]; username?: string; token?: string | null; timeZone?: string } | null;
   credentials: string;
 }
 
@@ -29,7 +29,7 @@ export function fakeServer() {
     /** What each uploaded change was, in order: "table/id". */
     received: [] as string[],
     /** Answers for the next requests to a path, before its own ones. */
-    next: { token: [] as Odd[], upload: [] as Odd[], signIn: [] as Odd[], signOut: [] as Odd[] },
+    next: { token: [] as Odd[], upload: [] as Odd[], signIn: [] as Odd[], signOut: [] as Odd[], push: [] as Odd[] },
     up: true,
     reject: new Map<string, string>(),
 
@@ -48,7 +48,7 @@ export function fakeServer() {
     server.times.push(Date.now());
     server.log.push({ path, token, body, credentials: init.credentials });
 
-    const name = ({ "/api/auth/token": "token", "/api/upload": "upload", "/api/auth/sign-in/username": "signIn", "/api/auth/sign-out": "signOut" } as const)[path];
+    const name = ({ "/api/auth/token": "token", "/api/upload": "upload", "/api/auth/sign-in/username": "signIn", "/api/auth/sign-out": "signOut", "/api/devices/push": "push" } as const)[path];
     if (!name) throw new Error(`Unknown path ${path}`);
     const odd = server.up ? server.next[name].shift() : "cut";
     // Like a real one, it says what it was doing: none of it may get out of the connector.
@@ -70,6 +70,7 @@ export function fakeServer() {
       return json({ success: true });
     }
     if (!user) return json({ error: "unauthorized" }, 401);
+    if (name === "push") return new Response(null, { status: 204 });
     if (name === "token") return json({ token: `sync-secret-${user}` });
     if (body!.owner !== user) return json({ error: "other_owner" }, 409);
     server.received.push(...body!.changes!.map((c) => `${c.table}/${c.id}`));
