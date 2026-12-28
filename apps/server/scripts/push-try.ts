@@ -5,7 +5,7 @@
  *   pnpm --filter server push:try --username neo [--type summary] [--task <id>] [--minutes 10] [--count 3]
  *
  * `--minutes`: how far away its moment is; Google stops trying then. `--task`: a saved task, so a
- * tap opens it. `--as proxy|data|v2`: other ways to send it (docs/MOBILE.md, to compare them).
+ * tap opens it. `--as proxy`: drawn by Play services instead (docs/MOBILE.md, to compare them).
  * In production, inside the server container, from /repo/apps/server:
  *   node --import tsx scripts/push-try.ts --username …
  */
@@ -27,7 +27,7 @@ try {
   if (!args.username) throw new Error("Usage: push:try --username <name> [--type reminder|summary] [--task <id>] [--minutes 10] [--count 1]");
   const type = args.type ?? "reminder";
   if (type !== "reminder" && type !== "summary") throw new Error("--type is reminder or summary");
-  const shape = (args.as ?? "notification") as Shape;
+  const shape = (args.as ?? "data") as Shape;
   if (!SHAPES.includes(shape)) throw new Error(`--as is one of: ${SHAPES.join(", ")}`);
   const options = { username: args.username, type, taskId: args.task, minutes: whole("minutes", args.minutes, 10, 10_080), count: whole("count", args.count, 1, 10) } as const;
 

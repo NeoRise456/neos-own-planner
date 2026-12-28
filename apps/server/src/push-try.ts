@@ -3,7 +3,7 @@
  * one doesn't arrive (`scripts/push-try.ts`). It's the message `push.ts` builds, through the
  * same `fcm.ts`. It only reads the database, and never says a token.
  */
-import { addMinutes, clockFor, reminderText, summaryText } from "@planner/core";
+import { addMinutes, clockFor, phoneReminderText, summaryText } from "@planner/core";
 import { taskFromRow } from "@planner/data/rows";
 import type { Database } from "./db";
 import type { DeviceMessage } from "./devices";
@@ -91,7 +91,7 @@ async function messagesOf(db: Database, ownerId: string, { type, taskId, minutes
     const id = taskId ?? "push-try";
     const key = `start:${id}:${at}`;
     const reminder = { key, kind: "start" as const, taskId: id, title: count > 1 ? `${title} ${i + 1} of ${count}` : title, at, firesAt: clock.at };
-    return { message: { type, key, kind: "start", taskId: id, day, ...reminderText(reminder, clock) }, expiresAt };
+    return { message: { type, key, kind: "start", taskId: id, day, ...phoneReminderText(reminder, clock) }, expiresAt };
   });
 }
 
@@ -109,40 +109,21 @@ function answer(result: FcmResult): string {
 }
 
 /**
- * Other ways to send the same notification, to compare them on a phone (docs/MOBILE.md
- * "Several waiting without signal"). Remove once one is chosen.
+ * How it's sent: as the server does ("data"), or as a notification that Play services may draw
+ * without starting the app ("proxy"), to compare them on a phone that closes apps (docs/MOBILE.md
+ * "Reminders"). Remove "proxy" once that's measured.
  */
-export const SHAPES = ["notification", "proxy", "data", "v2"] as const;
+export const SHAPES = ["data", "proxy"] as const;
 export type Shape = (typeof SHAPES)[number];
 
 /** `fetch`, with the message changed on its way to Google. */
 export function shapedFetch(shape: Shape, request: typeof fetch = fetch): typeof fetch {
-  if (shape === "notification") return request;
+  if (shape === "data") return request;
   return async (url, init) => {
     if (!String(url).endsWith("/messages:send")) return request(url, init);
-    const { message } = JSON.parse(init!.body as string) as { message: V1Message };
-    return request(url, { ...init, body: JSON.stringify({ message: reshape(message, shape) }) });
+    const { message } = JSON.parse(init!.body as string) as { message: { token: string; data: Record<string, string>; android: object } };
+    const { title, message: body, channelId, ...data } = message.data;
+    const android = { ...message.android, notification: { channel_id: channelId, tag: data.tag, proxy: "ALLOW" } };
+    return request(url, { ...init, body: JSON.stringify({ message: { token: message.token, notification: { title, body }, data, android } }) });
   };
-}
-
-interface V1Message {
-  token: string;
-  notification: { title: string; body: string };
-  data: Record<string, string>;
-  android: { ttl: string; notification: { channel_id: string; tag: string } } & Record<string, unknown>;
-}
-
-function reshape({ token, notification, data, android }: V1Message, shape: Exclude<Shape, "notification">) {
-  const { channel_id, tag } = android.notification;
-  switch (shape) {
-    // Play services draws it, without starting the app.
-    case "proxy":
-      return { token, notification, data, android: { ...android, notification: { ...android.notification, proxy: "ALLOW" } } };
-    // expo-notifications draws it from these names, in native code.
-    case "data":
-      return { token, data: { ...data, title: notification.title, message: notification.body, channelId: channel_id }, android: { priority: "HIGH", ttl: android.ttl } };
-    // Google's newer format (a preview): not collapsible unless it's asked to.
-    case "v2":
-      return { token, android_v2: { ttl: android.ttl, data, remote_notification: { notification: { ...notification, channel_id, tag } } } };
-  }
 }

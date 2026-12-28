@@ -325,6 +325,7 @@ A case that isn't here hasn't been tried.
 | P45 | **Fixed.** With the keyboard open in half a screen, the add bar was behind it and you typed blind. The summary and the progress bar leave below 400 dp, and the day below 300. Tried by shortening the screen, not in ColorOS's floating window |
 | P56 | Holds: ticked at 23:59:58, it's in Monday's Done at 23:59 |
 | P59 | **Fixed.** `Date` in Hermes keeps the time zone the app started with, so Todo stayed on the old day until a restart. Now it changes within a minute |
+| P90 | Without signal, not off: of three sent in airplane mode, only the last arrived. **Fixed**, now all three do. Not tried: that the ones whose time passed don't |
 | P105 | At 200% everything can be reached. **Fixed:** "Canc…" in the task panel, and "Show" against the edge of the password box |
 | P108 | Holds: panels open and close with animations off |
 | P110 | Holds with gestures, with the three buttons and with a tall cutout |

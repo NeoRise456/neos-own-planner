@@ -16,9 +16,8 @@ export function serviceAccount(changes: Record<string, unknown> = {}): string {
 
 export interface SentMessage {
   token: string;
-  notification: { title: string; body: string };
   data: Record<string, string>;
-  android: { priority: string; ttl: string; collapse_key: string; notification: { channel_id: string; tag: string } };
+  android: { priority: string; ttl: string };
 }
 
 type Answer = () => Response | Promise<Response>;

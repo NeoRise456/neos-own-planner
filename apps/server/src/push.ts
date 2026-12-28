@@ -114,14 +114,12 @@ export function createPush({ db, fcm, now = Date.now, wait = (ms, signal) => sle
  * and the app reads from it which task and moment each one is about, to take away the old ones.
  */
 export function notificationOf(message: DeviceMessage) {
-  const tag = message.key;
   const letters = [...message.title];
   return {
     title: letters.length > TITLE_MAX ? `${letters.slice(0, TITLE_MAX - 1).join("")}…` : message.title,
     body: message.body,
     channel: CHANNEL[message.type],
-    tag,
-    // expo-notifications takes `data.tag` as the identifier when the app is on screen.
-    data: { type: message.type, day: message.day, tag, ...(message.type === "reminder" && { taskId: message.taskId }) },
+    tag: message.key,
+    data: { type: message.type, day: message.day, ...(message.type === "reminder" && { taskId: message.taskId }) },
   };
 }

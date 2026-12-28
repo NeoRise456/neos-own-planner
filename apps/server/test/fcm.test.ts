@@ -22,15 +22,14 @@ const GYM: FcmNotification = {
 };
 
 describe("a send", () => {
-  it("is what FCM's HTTP v1 expects: high priority, drawn by Android, gone at its moment", async () => {
+  it("is what FCM's HTTP v1 expects: high priority, only data so none replaces another, gone at its moment", async () => {
     expect(await client().send(GYM)).toEqual({ status: "sent" });
     expect(google.urls).toEqual(["https://fcm.googleapis.com/v1/projects/planner-test/messages:send"]);
     expect(google.got).toEqual([
       {
         token: "phone-1",
-        notification: { title: "Gym", body: "Starts 18:00 · in 10m" },
-        data: { type: "reminder" },
-        android: { priority: "HIGH", ttl: "599s", collapse_key: "abc", notification: { channel_id: "reminders", tag: "abc" } },
+        data: { type: "reminder", title: "Gym", message: "Starts 18:00 · in 10m", channelId: "reminders", tag: "abc" },
+        android: { priority: "HIGH", ttl: "599s" },
       },
     ]);
   });

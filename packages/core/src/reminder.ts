@@ -264,8 +264,13 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** "18:00" today, "tomorrow 18:00", else "Fri 18 Dec 18:00". */
 function whenLabel(at: LocalDateTime, today: LocalDate): string {
   const { date, time } = splitDateTime(at);
+  return date === addDays(today, 1) ? `tomorrow ${time}` : dateLabel(at, today);
+}
+
+/** "18:00" today, else "Fri 18 Dec 18:00". */
+function dateLabel(at: LocalDateTime, today: LocalDate): string {
+  const { date, time } = splitDateTime(at);
   if (date === today) return time;
-  if (date === addDays(today, 1)) return `tomorrow ${time}`;
   const month = MONTHS[Number(date.slice(5, 7)) - 1];
   return `${WEEKDAYS[isoWeekday(date) - 1]} ${Number(date.slice(8, 10))} ${month} ${time}`;
 }
@@ -278,12 +283,21 @@ function minutesBetween(a: LocalDateTime, b: LocalDateTime): number {
 
 /** "Gym" / "Starts 18:00 · in 10m"; "Water 1/4" / "Due 20:00 · in 30m". Plain, no exclamation marks. */
 export function reminderText(r: Reminder, now: Clock): NotificationText {
-  const title = r.progress ? `${r.title} ${r.progress.done}/${r.progress.total}` : r.title;
-  const verb = r.kind === "start" ? "Starts" : "Due";
   const left = minutesBetween(now.at, r.at);
   const when = whenLabel(r.at, todayOf(now));
-  return { title, body: left <= 0 ? `${verb} now · ${when}` : `${verb} ${when} · in ${formatDuration(left)}` };
+  return { title: titleOf(r), body: left <= 0 ? `${VERB[r.kind]} now · ${when}` : `${VERB[r.kind]} ${when} · in ${formatDuration(left)}` };
 }
+
+/**
+ * The same for a phone: "Starts 18:00". It may have no signal and show it later, so it says
+ * nothing that stops being true ("in 10m", "tomorrow").
+ */
+export function phoneReminderText(r: Reminder, now: Clock): NotificationText {
+  return { title: titleOf(r), body: `${VERB[r.kind]} ${dateLabel(r.at, todayOf(now))}` };
+}
+
+const VERB: Record<ReminderKind, string> = { start: "Starts", deadline: "Due" };
+const titleOf = ({ title, progress }: Reminder) => (progress ? `${title} ${progress.done}/${progress.total}` : title);
 
 /** "Today" / "6 tasks · first at 09:00 · 1 deadline". */
 export function summaryText(s: MorningSummary): NotificationText {

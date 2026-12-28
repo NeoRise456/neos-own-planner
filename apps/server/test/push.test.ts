@@ -141,9 +141,8 @@ describe("a reminder on the phone", () => {
     const tag = "start:gym:2026-12-16T18:00";
     expect(google.got.find((m) => m.token === "phone")).toEqual({
       token: "phone",
-      notification: { title: "Gym", body: "Starts 18:00 · in 10m" },
-      data: { type: "reminder", taskId: "gym", day: "2026-12-16", tag },
-      android: { priority: "HIGH", ttl: "600s", collapse_key: tag, notification: { channel_id: "reminders", tag } },
+      data: { type: "reminder", taskId: "gym", day: "2026-12-16", tag, title: "Gym", message: "Starts 18:00", channelId: "reminders" },
+      android: { priority: "HIGH", ttl: "600s" },
     });
   });
 
@@ -174,7 +173,7 @@ describe("a reminder on the phone", () => {
     await insert("tasks", "neo", { id: "paper", title: "Paper", due_date: "2026-12-16", due_time: "20:20" });
     await round("2026-12-16T17:50");
     await round("2026-12-16T19:50");
-    expect(google.got.map((m) => [m.notification.title, m.data.day])).toEqual([["Calculus", "2026-12-16"], ["Calculus", "2026-12-14"], ["Paper", "2026-12-16"]]);
+    expect(google.got.map((m) => [m.data.title, m.data.day])).toEqual([["Calculus", "2026-12-16"], ["Calculus", "2026-12-14"], ["Paper", "2026-12-16"]]);
     expect(google.got[1]!.data.taskId).toBe("moved");
     expect(new Set(google.got.map((m) => m.data.tag)).size).toBe(3);
   });
@@ -183,7 +182,7 @@ describe("a reminder on the phone", () => {
     await phone("neo", "phone");
     await insert("tasks", "neo", { ...GYM, title: "🏋️".repeat(3000) });
     await round("2026-12-16T17:50");
-    expect([...google.got[0]!.notification.title]).toHaveLength(200);
+    expect([...google.got[0]!.data.title!]).toHaveLength(200);
     expect(Buffer.byteLength(JSON.stringify(google.got[0]))).toBeLessThan(4096);
   });
 
@@ -192,9 +191,9 @@ describe("a reminder on the phone", () => {
     await insert("tasks", "neo", GYM);
     await round("2026-12-16T08:00");
     expect(google.got).toMatchObject([
-      { notification: { title: "Today", body: "1 task · first at 18:00" }, data: { type: "summary", day: "2026-12-16" }, android: { ttl: "300s", notification: { channel_id: "summary" } } },
+      { data: { type: "summary", day: "2026-12-16", title: "Today", message: "1 task · first at 18:00", channelId: "summary" }, android: { ttl: "300s" } },
     ]);
-    expect(Object.keys(google.got[0]!.data).sort()).toEqual(["day", "tag", "type"]);
+    expect(Object.keys(google.got[0]!.data).sort()).toEqual(["channelId", "day", "message", "tag", "title", "type"]);
   });
 
   it("without a credential, the desktop's still go out", async () => {
@@ -261,12 +260,12 @@ describe("when Google fails", () => {
     expect(google.got).toHaveLength(3);
     expect(waits[0]).toBeGreaterThanOrEqual(10_000);
     expect(waits[1]).toBe(45_000);
-    expect(new Set(google.got.map((m) => m.android.notification.tag)).size).toBe(1);
+    expect(new Set(google.got.map((m) => m.data.tag)).size).toBe(1);
     expect(Number.parseInt(google.got[2]!.android.ttl)).toBe(Math.floor((600_000 - waits[0]! - waits[1]!) / 1000));
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("one waiting for another try is dropped if its task is ticked, moved or deleted, and says the time that's left", async () => {
+  it("one waiting for another try is dropped if its task is ticked, moved or deleted", async () => {
     await phone("neo", "phone");
     await insert("tasks", "neo", GYM);
     const changes = [
@@ -287,12 +286,6 @@ describe("when Google fails", () => {
       await round("2026-12-16T17:50");
       expect(google.got, change).toHaveLength(1);
     }
-
-    await insert("tasks", "neo", { ...GYM, id: "call", start_time: "19:00" });
-    google.got = [];
-    google.next = [refusal(429, "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED")];
-    await round("2026-12-16T18:50");
-    expect(google.got.map((m) => m.notification.body)).toEqual(["Starts 19:00 · in 10m", "Starts 19:00 · in 9m"]);
   });
 
   it("gives up after a few tries, before its moment, or at once when it's our mistake", async () => {

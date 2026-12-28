@@ -126,15 +126,18 @@ notifications aren't allowed: the phone stays registered, without reminders. A t
 only: the last to register it takes it. 401: the session ended. 400 `malformed` /
 `unknown_time_zone`, 413: a bug, don't repeat.
 
-`src/push.ts` decides who and when, `src/fcm.ts` talks to Google (HTTP v1). With the app closed,
-Google's library draws the notification inside the app's process, without its JavaScript, on the
-channel `reminders` or `summary`. When it's tapped, the app gets this `data` (Google sees it and the
-text, nothing else about the task):
+`src/push.ts` decides who and when, `src/fcm.ts` talks to Google (HTTP v1). The message has only
+`data`, no `notification`: of several of those waiting for a phone without signal, Google delivers
+just the last (docs/MOBILE.md "Messages with only data"). expo-notifications draws it from `title`,
+`message`, `channelId` and `tag`, without starting the app's JavaScript, and gives it all to the app
+when it's tapped. Google sees this and nothing else about the task:
 
 ```
-{ "type": "reminder", "taskId": "…", "day": "2026-12-16", "tag": "…" }
-{ "type": "summary", "day": "2026-12-16", "tag": "…" }
+{ "type": "reminder", "taskId": "…", "day": "2026-12-16", "tag": "…", "title": "Gym", "message": "Starts 18:00", "channelId": "reminders" }
+{ "type": "summary", "day": "2026-12-16", "tag": "…", "title": "Today", "message": "6 tasks · first at 09:00", "channelId": "summary" }
 ```
+
+The text says nothing that stops being true if it's shown later: no "in 10m", as on the desktop.
 
 - **Expiry:** Google keeps it for a phone without signal until the task's moment, then drops it. A
   reminder at the moment itself and the summary last 5 minutes.
@@ -147,8 +150,6 @@ text, nothing else about the task):
 - **A dead token** (`UNREGISTERED`) is removed. Any other refusal is logged with Google's code, never
   the token.
 - The round doesn't wait for Google, so a slow or broken Google delays nothing else.
-- Google says a notification always replaces an earlier one still waiting for the same phone. With no
-  signal, of several only the last may arrive.
 
 `FCM_SERVICE_ACCOUNT` is the credential (docs/MOBILE.md "Firebase, once"). Unset: the server runs
 without this part and says so when it starts. Malformed: it doesn't start and says what's wrong.
@@ -156,7 +157,7 @@ without this part and says so when it starts. Malformed: it doesn't start and sa
 **A reminder doesn't arrive?** `pnpm push:try --username neo` sends a real test one to the account's
 phones and says what Google answered for each, why a phone gets none, and the last reminders the
 server sent by itself. It changes nothing. `--type summary`, `--task <id>` (a tap opens it),
-`--minutes <n>` (its moment, when it expires), `--count <n>`. In production, in the container:
+`--minutes <n>` (its moment, when it expires), `--count <n>`, `--as proxy` (drawn by Google Play services). In production, in the container:
 `cd /repo/apps/server && node --import tsx scripts/push-try.ts --username neo`.
 
 ## Accounts

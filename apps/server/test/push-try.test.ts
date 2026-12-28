@@ -24,7 +24,7 @@ async function device(id: string, token: string | null, { kind = "android", ends
   await server.db.query(`INSERT INTO "session" (id, "userId", token, "expiresAt", "createdAt", "updatedAt") VALUES ($1, $2, $1, $3, now(), now())`, [id, owner, ends]);
   await server.db.query("INSERT INTO devices (session_id, owner_id, kind, time_zone, connected_at, push_token) VALUES ($1, $2, $3, 'America/Bogota', '2026-12-16T12:00Z', $4)", [id, owner, kind, token]);
 }
-async function run(options: Partial<PushTry> = {}, shape: Shape = "notification") {
+async function run(options: Partial<PushTry> = {}, shape: Shape = "data") {
   const lines: string[] = [];
   const fcm = createFcm(parseFcmCredential(serviceAccount()), { fetch: shapedFetch(shape, google.fetch), now: () => NOW });
   const ok = await tryPush(server.db, fcm, { username: "neo", type: "reminder", minutes: 10, count: 1, ...options }, (line) => lines.push(line), () => NOW);
@@ -43,9 +43,8 @@ it("sends what push.ts sends, to the phones that can get it, and says why the ot
   expect(google.got).toEqual([
     {
       token: "secret-token",
-      notification: { title: "Test reminder", body: "Starts 18:00 · in 10m" },
-      data: { type: "reminder", taskId: "push-try", day: "2026-12-16", tag },
-      android: { priority: "HIGH", ttl: "600s", collapse_key: tag, notification: { channel_id: "reminders", tag } },
+      data: { type: "reminder", taskId: "push-try", day: "2026-12-16", tag, title: "Test reminder", message: "Starts 18:00", channelId: "reminders" },
+      android: { priority: "HIGH", ttl: "600s" },
     },
   ]);
   expect(text).toMatch(/Google accepted it/);
@@ -73,7 +72,7 @@ it("a saved task, a summary, and several at once", async () => {
   await run({ taskId: "essay" });
   await run({ type: "summary" });
   await run({ count: 3 });
-  expect(google.got.map((m) => [m.notification.title, m.data.taskId, m.data.day])).toEqual([
+  expect(google.got.map((m) => [m.data.title, m.data.taskId, m.data.day])).toEqual([
     ["Essay", "essay", "2026-12-20"],
     ["Today", undefined, "2026-12-16"],
     ...[1, 2, 3].map((n) => [`Test reminder ${n} of 3`, "push-try", "2026-12-16"]),
@@ -83,19 +82,16 @@ it("a saved task, a summary, and several at once", async () => {
   await expect(run({ username: "nobody" })).rejects.toThrow('No account named "nobody"');
 });
 
-it("the other shapes carry the same", async () => {
+it("the one Play services draws carries the same", async () => {
   await device("phone", "t");
-  for (const shape of ["proxy", "data", "v2"] as const) await run({}, shape);
-  const [proxy, data, v2] = google.got as unknown as Record<string, Record<string, unknown>>[];
+  await run({}, "proxy");
   const tag = "start:push-try:2026-12-16T18:00";
-  expect(proxy!.android!.notification).toEqual({ channel_id: "reminders", tag, proxy: "ALLOW" });
-  expect(data).toEqual({
-    token: "t",
-    data: { type: "reminder", taskId: "push-try", day: "2026-12-16", tag, title: "Test reminder", message: "Starts 18:00 · in 10m", channelId: "reminders" },
-    android: { priority: "HIGH", ttl: "600s" },
-  });
-  expect(v2).toEqual({
-    token: "t",
-    android_v2: { ttl: "600s", data: { type: "reminder", taskId: "push-try", day: "2026-12-16", tag }, remote_notification: { notification: { title: "Test reminder", body: "Starts 18:00 · in 10m", channel_id: "reminders", tag } } },
-  });
+  expect(google.got).toEqual([
+    {
+      token: "t",
+      notification: { title: "Test reminder", body: "Starts 18:00" },
+      data: { type: "reminder", taskId: "push-try", day: "2026-12-16", tag },
+      android: { priority: "HIGH", ttl: "600s", notification: { channel_id: "reminders", tag, proxy: "ALLOW" } },
+    },
+  ]);
 });

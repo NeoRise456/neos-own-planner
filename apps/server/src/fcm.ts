@@ -52,14 +52,14 @@ export function parseFcmCredential(value: string): FcmCredential {
   return { projectId, clientEmail, privateKey };
 }
 
-/** One notification for one phone. Android draws it; the app doesn't run. */
+/** One notification for one phone. */
 export interface FcmNotification {
   token: string;
   title: string;
   body: string;
   /** The app's Android channel. */
   channel: string;
-  /** A notification with the same tag replaces the one on screen. */
+  /** What it's about. One with the same tag replaces the one on screen. */
   tag: string;
   /** What the app reads when it's tapped. Text only. */
   data: Record<string, string>;
@@ -153,20 +153,20 @@ export function createFcm(credential: FcmCredential, { fetch: request = fetch, n
   };
 }
 
-/** The message, and nothing else about the task (docs/MOBILE.md "Reminders"). */
+/**
+ * The message, and nothing else about the task (docs/MOBILE.md "Reminders"). It has no
+ * `notification` on purpose: of several of those waiting for a phone without signal, Google
+ * only delivers the last. expo-notifications draws it instead, in native code, from these names.
+ */
 function messageOf({ token, title, body, channel, tag, data, expiresAt }: FcmNotification, now: number) {
   return {
     token,
-    notification: { title, body },
-    data,
+    data: { ...data, title, message: body, channelId: channel, tag },
     android: {
+      // What a message with only data doesn't get by itself: it wakes a sleeping phone.
       priority: "HIGH",
       // Rounded down, so it never arrives after its moment. "0s": now or never.
       ttl: `${Math.max(0, Math.floor((expiresAt - now) / 1000))}s`,
-      // Google says notifications ignore it and that only the last one waits for a phone
-      // without signal; one key each is what keeps the others if it's ever honored.
-      collapse_key: tag,
-      notification: { channel_id: channel, tag },
     },
   };
 }

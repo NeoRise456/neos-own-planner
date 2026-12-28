@@ -13,6 +13,7 @@ import {
   dueReminders,
   expandRoutineTasks,
   momentToEpoch,
+  phoneReminderText,
   reminderRange,
   reminderText,
   settingsFrom,
@@ -38,9 +39,10 @@ export interface ReminderDeps {
   push?: Push;
 }
 
-/** A message, and when it stops being useful (epoch ms). */
+/** A message, what the phones get instead, and when it stops being useful (epoch ms). */
 interface Due {
   message: DeviceMessage;
+  forPhones: DeviceMessage;
   expiresAt: number;
 }
 
@@ -54,7 +56,7 @@ export async function sendDueReminders({ db, hub, push }: ReminderDeps, instant 
     try {
       const sentRows = await db.query<{ key: string }>("SELECT key FROM reminders_sent WHERE owner_id = $1", [row.account]);
       const due = await dueMessages(db, row, instant, new Set(sentRows.map((r) => r.key)));
-      for (const { message, expiresAt } of due) {
+      for (const { message, forPhones, expiresAt } of due) {
         // Recorded first, and even with nobody connected: at most once, and never later.
         const claimed = await db.query(
           "INSERT INTO reminders_sent (owner_id, key, sent_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING key",
@@ -62,7 +64,7 @@ export async function sendDueReminders({ db, hub, push }: ReminderDeps, instant 
         );
         if (claimed.length === 0) continue;
         hub.send(row.account, message);
-        push?.send(row.account, message, expiresAt, (later) => stillDue(db, row.account, message.key, later));
+        push?.send(row.account, forPhones, expiresAt, (later) => stillDue(db, row.account, message.key, later));
       }
     } catch (error) {
       console.error(`Reminders failed for account ${row.account}:`, error);
@@ -86,11 +88,11 @@ function accountsWithDevices(db: Database, instant: number, owner: string | null
   );
 }
 
-/** A reminder already recorded, as it would go out now; undefined when it wouldn't. */
+/** A reminder already recorded, as a phone would get it now; undefined when it wouldn't. */
 async function stillDue(db: Database, owner: string, key: string, instant: number): Promise<DeviceMessage | undefined> {
   const [row] = await accountsWithDevices(db, instant, owner);
   const due = row ? await dueMessages(db, row, instant, new Set()) : [];
-  return due.find((d) => d.message.key === key)?.message;
+  return due.find((d) => d.message.key === key)?.forPhones;
 }
 
 async function dueMessages(db: Database, row: AccountRow, instant: number, sent: ReadonlySet<string>): Promise<Due[]> {
@@ -99,14 +101,20 @@ async function dueMessages(db: Database, row: AccountRow, instant: number, sent:
   const tasks = await tasksAround(db, row.account, reminderRange(now));
 
   const days = new Map(tasks.map((t) => [t.id, dayOf(t)]));
-  const due: Due[] = dueReminders({ tasks, defaults: settings, now, sent }).map((r) => ({
-    message: { type: "reminder", key: r.key, kind: r.kind, taskId: r.taskId, day: days.get(r.taskId)!, ...reminderText(r, now) },
-    expiresAt: momentToEpoch(toMoment(usefulUntil(r), settings.offset)),
-  }));
+  const due = dueReminders({ tasks, defaults: settings, now, sent }).map((r): Due => {
+    const about = { type: "reminder", key: r.key, kind: r.kind, taskId: r.taskId, day: days.get(r.taskId)! } as const;
+    return {
+      message: { ...about, ...reminderText(r, now) },
+      forPhones: { ...about, ...phoneReminderText(r, now) },
+      expiresAt: momentToEpoch(toMoment(usefulUntil(r), settings.offset)),
+    };
+  });
   const summary = dueMorningSummary({ tasks, defaults: settings, now, sent });
   if (summary) {
+    const message = { type: "summary", key: summary.key, day: summary.day, ...summaryText(summary) } as const;
     due.push({
-      message: { type: "summary", key: summary.key, day: summary.day, ...summaryText(summary) },
+      message,
+      forPhones: message,
       expiresAt: instant + LATE_GRACE_MINUTES * MINUTE,
     });
   }

@@ -13,6 +13,7 @@ import {
   dueReminders,
   expandRoutineTasks,
   leadFor,
+  phoneReminderText,
   reminderMoments,
   reminderRange,
   reminderText,
@@ -233,6 +234,14 @@ describe("what the notification says", () => {
   it("another day: tomorrow, or the weekday and date", () => {
     expect(reminderText(r({ at: "2026-12-17T00:05" }), at("2026-12-16T23:55")).body).toBe("Starts tomorrow 00:05 · in 10m");
     expect(reminderText(r({ kind: "deadline", at: "2026-12-18T17:00" }), at("2026-12-16T17:00")).body).toBe("Due Fri 18 Dec 17:00 · in 48h");
+  });
+
+  it("on a phone, only what's still true if it's shown later", () => {
+    const body = (fields: Partial<Reminder>, now: string) => phoneReminderText(r(fields), at(now)).body;
+    expect(body({}, "2026-12-16T17:50")).toBe("Starts 18:00");
+    expect(body({}, "2026-12-16T18:00")).toBe("Starts 18:00");
+    expect(body({ kind: "deadline", at: "2026-12-17T00:05" }, "2026-12-16T23:55")).toBe("Due Thu 17 Dec 00:05");
+    expect(phoneReminderText(r({ progress: { done: 1, total: 3 } }), at("2026-12-16T17:50")).title).toBe("Gym 1/3");
   });
 });
 

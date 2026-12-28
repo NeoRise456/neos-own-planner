@@ -160,10 +160,9 @@ the task; the summary opens Todo.
 - **A tap** (`open.ts`) waits for the database and for the account's screens to leave, then opens over whatever is
   open, once: Android gives the same tap again when it rebuilds the screen or reopens the app from the recent ones.
   Without an account it only opens the app. The summary goes over a half-written form, and otherwise closes what's over Todo.
-- **With the app in front**, `expo-notifications` draws it itself, by default on its channel and with sound, and with
-  `data.tag` as its tag: the same one Android would use, so it's never there twice.
-- **Tidying up** (`tidy.ts`): a notification Android drew keeps no `data`, only its `tag`, so the tag is core's key for
-  the reminder, readable. It leaves when its task is done, cancelled, moved or gone, or ran out of time; the summary, the
+- **`expo-notifications` draws them all**, with the app open or closed, on their channel, with its sound, and with
+  `data.tag` as their tag, so the same one is never there twice.
+- **Tidying up** (`tidy.ts`): the tag is core's key for the reminder, readable, and says what each one is about. It leaves when its task is done, cancelled, moved or gone, or ran out of time; the summary, the
   next day. A task that isn't here may not have come down yet: its reminder waits until the phone is in step.
 
 **Server** (built 2026-12-27; the scheduler and the rules don't change; requests and fields in `apps/server/README.md`):
@@ -174,9 +173,23 @@ the task; the summary opens Todo.
 - The message also carries the task's **day**: an untouched routine task isn't stored, so its id isn't enough.
 - Google's credential comes from the environment; without it the server runs, just with no push.
 
-**To measure in 8.6:** Google's documentation says notifications are always "collapsible" and ignore the key that
-tells them apart, so of several waiting for a phone without signal, only the last may arrive. The server sends a
-key for each one in case it's honored. The way around it, messages the app draws itself, needs the app to wake up.
+**Messages with only data** (decided 2026-12-28). Google keeps just the last notification waiting for a phone without
+signal ([always collapsible](https://firebase.google.com/docs/cloud-messaging/customize-messages/collapsible-message-types)),
+and all the messages with only data, up to 100. Measured on the emulator, three sent in airplane mode: **1 of 3** arrived as
+notifications, **3 of 3** as data. So the server sends no `notification`, only `title`, `message`, `channelId` and `tag`
+in `data`, and expo-notifications draws it in native code, without starting JavaScript.
+- **expo no longer documents it**, though its code keeps it on purpose (`ExpoHandlingDelegate`, 58.1.12). After every
+  upgrade of expo-notifications, check that a reminder shows with the app closed.
+- **It needs the phone to start our process.** So did the other format, except when Google Play services draws it
+  (`proxy`), which data can't have.
+- **The text has no "in 10m" or "tomorrow"** on the phone (core's `phoneReminderText`): it may be read later.
+- `android_v2`, Google's new format, is also not collapsible by default, but it's a preview. Look again when it isn't.
+
+**Pending, on the OPPO**, with the app swiped away and the screen off: (1) does a reminder arrive? (2) and with
+`push:try --as proxy`? If only the second does, choose again between the two.
+
+**To measure it again:** airplane mode on, wait 30 s, `pnpm --filter server push:try --username <name> --count 3`, wait 20 s,
+airplane mode off, and count a minute after the first. With `--minutes 1` and four minutes offline, none should arrive.
 
 ### Firebase, once (the user does this)
 
@@ -249,7 +262,7 @@ first version; "Decide" rows aren't.
 
 | Case | Answer |
 |---|---|
-| ColorOS closes apps and holds back notifications | Google's library draws them inside our process, so the phone must let it start, unless Google Play services draws them (`proxy` in FCM). On OPPO, realme and OnePlus, Settings explains it and opens the app's page (Battery usage). No "ignore battery optimizations" permission: Google doesn't accept it for apps that can use FCM. To be measured on the phone in 8.6 |
+| ColorOS closes apps and holds back notifications | They're drawn inside our process, so the phone must let it start ("Messages with only data", above). On OPPO, realme and OnePlus, Settings explains it and opens the app's page (Battery usage). No "ignore battery optimizations" permission: Google doesn't accept it for apps that can use FCM. To be measured on the phone in 8.6 |
 | "Force stop" in Android's settings | No notifications until the app is opened again. Can't be fixed; said in the app |
 | Ticked, and the app closed at once | Saved, but it may upload on the next opening; its reminder could still arrive. If it happens often, upload in the background |
 | Android's backup restores an old database (EDGE-CASES C7–C9) | Backup off for this app |
