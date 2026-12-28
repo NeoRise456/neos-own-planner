@@ -301,3 +301,8 @@ A case that isn't here hasn't been tried.
 
 Also found and fixed: in the development build a tick took 0.8-1 s to show, because the list waited for the database,
 and a second tap in that time failed with "It's already done.". The check now changes at once.
+
+**The installed app** (release build with a throwaway key, removed afterwards), same phone, mobile data: opens in 1.2-3 s,
+a tick is saved and counted within 0.25 s, asks for no permission that the phone shows, and production answers "Wrong
+username or password." to an invented account. An uncaught error closes it; five tasks being saved at that moment were there
+on reopening. ColorOS puts its own keyboard on the password field and makes screenshots black: that's the phone, not the app.

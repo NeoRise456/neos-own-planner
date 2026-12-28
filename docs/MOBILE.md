@@ -236,6 +236,7 @@ How a person uses the phone (taps, keyboard, calls, midnight, lost phone…): [E
 | Ticked, and the app closed at once | Saved, but it may upload on the next opening; its reminder could still arrive. If it happens often, upload in the background |
 | Android's backup restores an old database (EDGE-CASES C7–C9) | Backup off for this app |
 | Uninstalled or lost without an account | That data is gone, as on the PC (L5). Settings says so |
+| **An error nobody catches** makes React Native empty its queue (`RuntimeScheduler_Modern::handleTaskError`), with the database's answers in it: every later write waits forever ("connecting" for good) | Tried on 2026-12-27. The installed app closes and starts again with everything saved; only the development app stays hung: close it. In tests, never throw from the debugger while queries run |
 | Killed during the first upload or a sign-out | The desktop's steps, which already continue where they were |
 | Hours in the background | On return: the time, the day and the connection are refreshed |
 | Travelling | A new time zone registers the device again |
