@@ -13,6 +13,7 @@ import {
   type TaskView,
   toneHex,
   toneOf,
+  toTagRefs,
   useAccount,
   useClock,
   useProtocolMap,
@@ -31,7 +32,7 @@ import { Check, ToneMark } from "@/components/ui/task-visuals";
 import { toast } from "@/components/ui/toast";
 import { EditTaskDialog, MoveTaskDialog } from "./task-dialogs";
 import { SidePanel } from "./side-panel";
-import { TagBox, toTagRefs } from "./tag-box";
+import { TagBox } from "./tag-box";
 
 /**
  * The task panel closes when you click outside it (in Todo and in the Calendar). Not on clicks
