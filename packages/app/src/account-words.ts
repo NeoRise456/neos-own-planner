@@ -89,6 +89,8 @@ export function accountLine(s: AccountState, time: (iso: string) => string, devi
 
 export function signInError(r: Exclude<SignInResult, { ok: true }>, device: DeviceWord): string {
   switch (r.reason) {
+    case "cancelled":
+      return "";
     case "wrong-credentials":
       return "Wrong username or password.";
     case "rate-limited":

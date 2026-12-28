@@ -11,6 +11,8 @@
  *   ("confirm-upload"), also when the account already has data; the device then remembers its
  *   owner and never connects another account. An empty device has nothing to ask about: it goes
  *   straight to "signed-in" and the first download.
+ * - Until something of it is sent or received, signing in can be undone: the data is nobody's
+ *   again, with nothing lost ("Not now", for a sign-in with a bad connection).
  * - Signed in, the app works fully offline. "connection" is only about the server.
  * - Signing out = upload what's pending → end the session → delete this device's data
  *   (`disconnectAndClear`) → forget the token → "guest", empty. Offline with pending changes
@@ -71,6 +73,8 @@ export interface SyncState {
   firstUpload: { total: number } | null;
   /** Changes on this device not on the server yet. */
   pending: number;
+  /** `undoSignIn` can still go back: nothing was sent, and nothing of the account is here yet. */
+  canUndo: boolean;
   /** Last time this device was fully in step with the server (ISO instant), or null. */
   lastSyncedAt: string | null;
   rejected: RejectedChange[];
@@ -92,6 +96,8 @@ export type AccountState =
 export type SignInResult =
   | { ok: true }
   | { ok: false; reason: "wrong-credentials" | "unreachable" | "unknown"; message?: string }
+  /** `cancelSignIn` was called: there's nothing to say. */
+  | { ok: false; reason: "cancelled" }
   /** Too many tries (5 a minute per IP on the server). */
   | { ok: false; reason: "rate-limited"; retryAfterSeconds: number }
   /** Expired session, and another username was given (pending changes or not). */
@@ -107,6 +113,14 @@ export interface AccountActions {
   /** Called once by the shell with the open database. */
   attach(data: DataContextValue): void;
   signIn(username: string, password: string): Promise<SignInResult>;
+  /** Stop waiting for the server's answer: back to how it was. A session that still comes is ended. */
+  cancelSignIn(): void;
+  /**
+   * Back to "guest" before anything was sent or received (`sync.canUndo`), with the device's data
+   * as it was. If something left in the meantime it's "expired" instead: nothing is lost either
+   * way, and the data keeps its owner.
+   */
+  undoSignIn(): Promise<void>;
   /** Answer to "confirm-upload". false = nothing uploaded, nothing deleted, back to "guest". */
   confirmUpload(accept: boolean): Promise<void>;
   signOut(opts?: { force?: boolean }): Promise<SignOutResult>;

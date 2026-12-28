@@ -40,6 +40,9 @@ belongs to (PLAN.md, SYSTEMS.md, TASK.md).
     confirmation that says how many changes are lost (C10, C11).
   - Without an account there's no tray and no opening with Windows; signing out turns the
     latter off (M14, H13 after a sign-out).
+- **Decided 2026-12-27 (the phone):** the first sync covers the app, so with a bad connection it can be undone ("Not
+  now"): the data is nobody's again, as before C1's question. Only while no upload has left (one with no answer may have
+  been applied) and nothing of the account has come down; after that the data keeps its owner, whatever happens (C2, C3).
 - Facts found while collecting them:
   - The local database has queued every write since phase 2: `ps_crud` in a copy of the
     real `planner.db` holds **679 operations** (the first one is a protocol created

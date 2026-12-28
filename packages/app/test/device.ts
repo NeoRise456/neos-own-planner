@@ -43,6 +43,11 @@ export class Device {
   /** What was done, in order: the backend's calls and the deletion of the data. */
   log: string[] = [];
 
+  /** The backend promises to say when the first upload leaves, as the phone's does. */
+  marksFirstUpload = true;
+  /** The server takes this long to answer a sign-in. */
+  slowSignIn: Promise<void> | null = null;
+
   private listener: AccountListener | null = null;
   private watchers: (() => Promise<void>)[] = [];
   private last: SyncReport = { connection: "offline", caughtUp: false, synced: false, progress: null, pending: 0, lastSyncedAt: null };
@@ -61,7 +66,7 @@ export class Device {
       })) as unknown as AccountDb["query"],
       disconnectAndClear: async () => {
         await this.step("clear");
-        for (const table of ["ps_crud", ...Object.keys({ ...TABLES, ...LOCAL_TABLES })]) await this.db.execute(`DELETE FROM ${table}`);
+        for (const table of ["ps_crud", "ps_oplog", "ps_sync_state", ...Object.keys({ ...TABLES, ...LOCAL_TABLES })]) await this.db.execute(`DELETE FROM ${table}`);
         this.last = { ...this.last, connection: "offline", caughtUp: false, pending: 0 };
       },
     });
@@ -70,6 +75,8 @@ export class Device {
   static async new(): Promise<Device> {
     const device = new Device();
     await device.db.execute("CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT)");
+    await device.db.execute("CREATE TABLE ps_oplog (op_id INTEGER)");
+    await device.db.execute("CREATE TABLE ps_sync_state (priority INTEGER)");
     return device;
   }
 
@@ -85,8 +92,16 @@ export class Device {
 
   /** The server took this many of the waiting changes. */
   async upload(count: number) {
+    await this.uploadStarts();
     await this.db.execute("DELETE FROM ps_crud WHERE id IN (SELECT id FROM ps_crud ORDER BY id LIMIT ?)", [count]);
     await this.report();
+  }
+
+  /** A request leaves for the first time. `told`: the account's steps already know. */
+  async uploadStarts(told = true) {
+    if (!(await this.owner())?.undoable) return;
+    await localAccount(this.db).claimIsFinal();
+    if (told) this.listener?.uploadStarts();
   }
 
   /** PowerSync tells how it's going. `pending` is always counted. */
@@ -148,6 +163,7 @@ export class Device {
 
   private backend(): AccountBackend {
     return {
+      marksFirstUpload: this.marksFirstUpload,
       follow: async (_db, listener) => {
         this.listener = listener;
         await this.report();
@@ -156,8 +172,12 @@ export class Device {
         if (this.sessionUnreadable) throw new Error("locked");
         return this.session;
       },
-      signIn: async ({ username, password, owner }) => {
+      signIn: async ({ username, password, owner, stop }) => {
         await this.step("sign-in");
+        const answers = this.slowSignIn;
+        this.slowSignIn = null;
+        await answers;
+        if (stop.aborted) return { result: "cancelled" };
         if (!this.serverUp) return { result: "unreachable" };
         const user = USERS.find((u) => u.username === username.toLowerCase());
         if (!user || password !== PASSWORD) return { result: "wrong-credentials" };

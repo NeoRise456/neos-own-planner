@@ -4,13 +4,15 @@
  * which, so a step that was cut off by closing the app comes back by itself.
  *
  * Android's Back: the question before the first upload → Cancel · a first sync or signing out →
- * leaves the app, which goes on · welcome → Open my planner.
+ * leaves the app, which goes on · welcome → Open my planner. A first sync that can still be
+ * undone has "Not now".
  *
  * An ended session and refused changes cover nothing: the app keeps working (`alert.tsx`, Settings).
  */
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { type AccountState, plural, signOutStep, useAccount } from "@planner/app";
+import { useKeepAwake } from "expo-keep-awake";
+import { type AccountState, currentAccount, plural, signOutStep, useAccount } from "@planner/app";
 import { useData } from "@planner/data/react";
 import { account } from "@/lib/account";
 import { act } from "@/lib/act";
@@ -115,16 +117,32 @@ function Count({ n, label }: { n: number; label: string }) {
 function FirstSync({ state: { user, sync } }: { state: In<"signed-in"> }) {
   const progress = sync.firstDownload === "done" ? 1 : sync.firstDownload.progress;
   const upload = sync.firstUpload;
+  const offline = sync.connection === "offline";
+  const [undoing, setUndoing] = useState(false);
+  // With a good connection it can be undone for a moment only: a button that comes and goes under a finger.
+  const undoable = useLasts(sync.canUndo, 1_500);
+
+  const undo = useCallback(async () => {
+    setUndoing(true);
+    await act(account.undoSignIn());
+    setUndoing(false);
+    const now = currentAccount().status;
+    if (now === "guest") showMessage("Not signed in. Everything on this phone is as it was.");
+    else if (now === "expired") showMessage(`Some of it was already sent, so this phone stays with ${user.username}. Sign in again to go on.`);
+  }, [user.username]);
+
   return (
     <Cover
       title="Getting your account"
       body={
-        sync.connection === "offline"
+        offline
           ? "Waiting for a connection. Nothing on this phone is lost; it carries on once the connection is back."
-          : `Signed in as ${user.username}. The app opens when everything has arrived.`
+          : `Signed in as ${user.username}. The app opens when everything has arrived. If you leave it before, it carries on when you come back.`
       }
       onBack={leaveApp}
+      actions={(undoable || undoing) && <Button variant="ghost" label={undoing ? "Going back…" : "Not now"} disabled={undoing} onPress={() => void undo()} />}
     >
+      {!offline && <KeepAwake />}
       <View style={styles.lines}>
         <SyncLine label="Downloading your planner" value={progress} detail={progress === null ? "" : `${Math.round(progress * 100)}%`} />
         {upload && (
@@ -135,8 +153,29 @@ function FirstSync({ state: { user, sync } }: { state: In<"signed-in"> }) {
           />
         )}
       </View>
+      {undoable && <Text style={[text.ui, styles.words]}>Nothing has been uploaded yet. “Not now” takes you back to your tasks, without the account.</Text>}
     </Cover>
   );
+}
+
+/** The screen stays on: Android cuts the download soon after it goes off. Not while waiting for a connection, which can take hours. */
+function KeepAwake() {
+  useKeepAwake(undefined, { suppressDeactivateWarnings: true });
+  return null;
+}
+
+/** `value`, once it has been true for this long. */
+function useLasts(value: boolean, ms: number): boolean {
+  const [lasted, setLasted] = useState(false);
+  useEffect(() => {
+    if (!value) return;
+    const timer = setTimeout(() => setLasted(true), ms);
+    return () => {
+      clearTimeout(timer);
+      setLasted(false);
+    };
+  }, [value, ms]);
+  return value && lasted;
 }
 
 /** Once, after the first download. Step 8.6 asks here for the permission to show reminders. */

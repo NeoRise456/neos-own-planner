@@ -43,6 +43,9 @@ export default function SignIn() {
     was.current = state.status;
   }, [state]);
 
+  // Closed while the server doesn't answer ("Not now", ✕ or Back): it's no longer waited for.
+  useEffect(() => account.cancelSignIn, []);
+
   return tied ? <ContinueAs owner={tied} /> : <SignInForm />;
 }
 
@@ -72,6 +75,7 @@ function useSignIn() {
     const r = await account.signIn(username, password);
     if (r.ok) return;
     if (r.reason === "rate-limited") setWait(r.retryAfterSeconds);
+    if (r.reason === "cancelled") return;
     setFailure(r);
     AccessibilityInfo.announceForAccessibility(signInError(r, "phone"));
   }
@@ -95,7 +99,7 @@ function SignInForm() {
     <Page
       title="Sign in"
       body="Sync with your PC and get reminders."
-      actions={<Button grow variant="primary" label={busy ? "Signing in…" : "Sign in"} disabled={busy || waiting || !ready} onPress={send} />}
+      actions={<Submit busy={busy} disabled={waiting || !ready} onPress={send} />}
     >
       <Input
         label="Username"
@@ -134,7 +138,7 @@ function ContinueAs({ owner }: { owner: Expired }) {
     <Page
       title={`Continue as ${name}`}
       body="Your session ended. Nothing on this phone was deleted."
-      actions={<Button grow variant="primary" label={busy ? "Signing in…" : "Sign in"} disabled={busy || waiting || !password} onPress={send} />}
+      actions={<Submit busy={busy} disabled={waiting || !password} onPress={send} />}
     >
       <View style={styles.who}>
         <AccountIcon color={color.label} />
@@ -189,6 +193,16 @@ function UseAnother({ owner, onBack }: { owner: Expired; onBack: () => void }) {
     >
       <Text style={[text.ui, styles.words]}>{removeDataText(name, owner.pending, "phone")}</Text>
     </Page>
+  );
+}
+
+/** With a bad connection the answer can take half a minute: there's a way out meanwhile. */
+function Submit({ busy, disabled, onPress }: { busy: boolean; disabled: boolean; onPress: () => void }) {
+  return (
+    <>
+      {busy && <Button variant="ghost" label="Not now" onPress={goBack} />}
+      <Button grow variant="primary" label={busy ? "Signing in…" : "Sign in"} disabled={busy || disabled} onPress={onPress} />
+    </>
   );
 }
 

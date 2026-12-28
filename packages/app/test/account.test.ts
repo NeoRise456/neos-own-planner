@@ -90,6 +90,185 @@ describe("the first upload", () => {
   });
 });
 
+describe("not now (EDGE-CASES-MOBILE P64)", () => {
+  /** Signed in with data on the device, and no connection yet. */
+  async function waiting(marks = true) {
+    const device = await Device.new();
+    device.marksFirstUpload = marks;
+    await device.addTasks("Essay", "Gym");
+    const app = await device.open();
+    await app.account.signIn("neo", PASSWORD);
+    await app.account.confirmUpload(true);
+    await device.offline();
+    return { device, app };
+  }
+  const asBefore = async (device: Device) => {
+    expect(await device.owner()).toBeNull();
+    expect(device.session).toBeNull();
+    expect(await device.tasks()).toEqual(["Essay", "Gym"]);
+    expect(await device.waiting()).toBe(2);
+  };
+
+  test("before anything left: everything as it was, and signing in asks again", async () => {
+    const { device, app } = await waiting();
+    expect(app.state()).toMatchObject({ status: "signed-in", sync: { canUndo: true } });
+    await app.account.undoSignIn();
+    expect(app.state()).toEqual({ status: "guest" });
+    await asBefore(device);
+    expect(device.log).toEqual(["sign-in", "connect", "sign-out"]);
+
+    // Any account can take it now.
+    await app.account.signIn("ana", PASSWORD);
+    expect(app.state()).toMatchObject({ status: "confirm-upload", user: ANA, local: { tasks: 2 } });
+  });
+
+  test("an empty device goes back too", async () => {
+    const device = await Device.new();
+    const app = await device.open();
+    await app.account.signIn("neo", PASSWORD);
+    expect(app.state()).toMatchObject({ sync: { canUndo: true } });
+    await app.account.undoSignIn();
+    expect(app.state()).toEqual({ status: "guest" });
+    expect(await device.owner()).toBeNull();
+  });
+
+  test("not once an upload may have left, not even after closing the app", async () => {
+    const { device, app } = await waiting();
+    await device.uploadStarts();
+    expect(app.state()).toMatchObject({ sync: { canUndo: false, pending: 2 } });
+    await app.account.undoSignIn();
+    expect(app.state()).toMatchObject({ status: "signed-in" });
+    expect((await device.open()).state()).toMatchObject({ status: "signed-in", sync: { canUndo: false } });
+    expect(device.log).not.toContain("sign-out");
+  });
+
+  test("not while something comes down, nor once it's here", async () => {
+    const { device, app } = await waiting();
+    await device.report({ connection: "online", progress: 0 });
+    expect(app.state()).toMatchObject({ sync: { canUndo: false } });
+    await device.report({ progress: null });
+    expect(app.state()).toMatchObject({ sync: { canUndo: false } });
+    expect(await device.owner()).toMatchObject({ undoable: false }); // the next upload waits for nothing
+  });
+
+  test.each([
+    ["an upload left", (d: Device) => d.uploadStarts(false)],
+    ["something came down", (d: Device) => d.db.execute("INSERT INTO ps_oplog VALUES (1)")],
+    ["an empty account was received", (d: Device) => d.db.execute("INSERT INTO ps_sync_state VALUES (1)")],
+  ])("if %s in that very moment, the data keeps its owner and nothing is lost", async (_, happens) => {
+    const { device, app } = await waiting();
+    await happens(device);
+    expect(app.state()).toMatchObject({ sync: { canUndo: true } }); // it doesn't know yet
+    await app.account.undoSignIn();
+    expect(app.state()).toEqual({ status: "expired", user: NEO, pending: 2 });
+    expect(await device.owner()).toMatchObject({ userId: "u1" });
+    expect(await device.tasks()).toEqual(["Essay", "Gym"]);
+    expect(device.log).not.toContain("clear");
+    await app.account.signIn("neo", PASSWORD);
+    expect(app.state()).toMatchObject({ status: "signed-in", sync: { pending: 2 } });
+  });
+
+  test("closing the app halfway through it finishes on opening", async () => {
+    const { device, app } = await waiting();
+    device.stop("sign-out", "closes");
+    void app.account.undoSignIn();
+    await settle();
+    expect(await device.owner()).toMatchObject({ userId: "u1" });
+    expect((await device.open()).state()).toEqual({ status: "guest" });
+    await asBefore(device);
+  });
+
+  test("closing the app while it waits goes on, and can still go back", async () => {
+    const { device } = await waiting();
+    const app = await device.open();
+    expect(app.state()).toMatchObject({ status: "signed-in", sync: { canUndo: true, firstUpload: { total: 2 } } });
+    await app.account.undoSignIn();
+    await asBefore(device);
+  });
+
+  test("asked twice, it's done once; failing, the data keeps its owner", async () => {
+    const { device, app } = await waiting();
+    await Promise.all([app.account.undoSignIn(), app.account.undoSignIn()]);
+    expect(device.log.filter((s) => s === "sign-out")).toHaveLength(1);
+
+    const other = await waiting();
+    other.device.stop("sign-out", "fails");
+    await other.app.account.undoSignIn();
+    expect(other.app.state()).toEqual({ status: "expired", user: NEO, pending: 2 });
+    expect(await other.device.tasks()).toEqual(["Essay", "Gym"]);
+  });
+
+  test("never offered by a backend that doesn't say when it uploads", async () => {
+    const { device, app } = await waiting(false);
+    expect(app.state()).toMatchObject({ sync: { canUndo: false } });
+    await app.account.undoSignIn();
+    expect(app.state()).toMatchObject({ status: "signed-in" });
+    expect(await device.owner()).toMatchObject({ userId: "u1", undoable: false });
+  });
+
+  test("never after the session ended: that data may have been uploaded", async () => {
+    const { device, app } = await signedInDevice("Essay");
+    device.expire();
+    await device.report({ synced: false });
+    await app.account.signIn("neo", PASSWORD);
+    expect(app.state()).toMatchObject({ status: "signed-in", sync: { canUndo: false } });
+  });
+});
+
+describe("cancelling while the server doesn't answer", () => {
+  function slow(device: Device) {
+    let answer!: () => void;
+    device.slowSignIn = new Promise((r) => (answer = r));
+    return answer;
+  }
+
+  test("goes back at once, and the late answer changes nothing", async () => {
+    const device = await Device.new();
+    await device.addTasks("Essay");
+    const app = await device.open();
+    const answer = slow(device);
+    const signingIn = app.account.signIn("neo", PASSWORD);
+    await settle();
+    expect(app.state()).toMatchObject({ status: "signing-in" });
+    app.account.cancelSignIn();
+    expect(app.state()).toEqual({ status: "guest" });
+    answer();
+    expect(await signingIn).toEqual({ ok: false, reason: "cancelled" });
+    expect(app.state()).toEqual({ status: "guest" });
+    expect(device.session).toBeNull();
+  });
+
+  test("another sign-in doesn't wait for it, nor is changed by it", async () => {
+    const device = await Device.new();
+    await device.addTasks("Essay");
+    const app = await device.open();
+    const answer = slow(device);
+    const first = app.account.signIn("neo", PASSWORD);
+    await settle();
+    app.account.cancelSignIn();
+    await app.account.signIn("ana", PASSWORD);
+    answer();
+    await first;
+    expect(app.state()).toMatchObject({ status: "confirm-upload", user: ANA });
+    app.account.cancelSignIn(); // nothing to cancel any more
+    expect(app.state()).toMatchObject({ status: "confirm-upload", user: ANA });
+  });
+
+  test("after the session ended it stays ended, with what's waiting", async () => {
+    const { device, app } = await signedInDevice("Essay");
+    device.expire();
+    const answer = slow(device);
+    const signingIn = app.account.signIn("neo", PASSWORD);
+    await settle();
+    await device.addTasks("Gym");
+    app.account.cancelSignIn();
+    expect(app.state()).toEqual({ status: "expired", user: NEO, pending: 1 });
+    answer();
+    await signingIn;
+    expect(app.state()).toMatchObject({ status: "expired" });
+  });
+});
+
 describe("signing in fails", () => {
   test("wrong password and no server leave everything as it was", async () => {
     const device = await Device.new();

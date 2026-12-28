@@ -187,7 +187,7 @@ test("P69: the network goes after the server took it but before its answer: noth
   expect(app.state).toMatchObject({ sync: { rejected: [] } });
 });
 
-test("P71: only the sync address is blocked: signs in, says it's offline and still sends", async () => {
+test("P71: only the sync address is blocked: signs in, says it's offline, and can go back", async () => {
   await repos.tasks.quickAdd("Before");
   db.serviceUp = false;
   await account.signIn("neo", PASSWORD);
@@ -200,9 +200,23 @@ test("P71: only the sync address is blocked: signs in, says it's offline and sti
     await new Promise((r) => setTimeout(r, 10));
   }
   expect([...seen]).toEqual(["offline"]);
-  await vi.waitFor(async () => expect((await onServer()).map((r) => r.title)).toEqual(["Before"]));
+  // The first sync can't finish without it, so nothing leaves and signing in can still be undone (P64).
+  expect(await onServer()).toEqual([]);
+  expect(app.state).toMatchObject({ sync: { canUndo: true, pending: 1 } });
   db.serviceUp = true;
   await inStep();
+  expect((await onServer()).map((r) => r.title)).toEqual(["Before"]);
+});
+
+test("P71: blocked later on, it says it's offline and still sends", async () => {
+  await signIn();
+  await inStep();
+  db.serviceUp = false;
+  db.breakOff(new Error("Blocked."));
+  await offline();
+  await repos.tasks.quickAdd("After");
+  await vi.waitFor(async () => expect((await onServer()).map((r) => r.title)).toEqual(["After"]));
+  expect(app.state).toMatchObject({ sync: { connection: "offline" } });
 });
 
 test("P74: 200 changes after a week, with the PC used in between", async () => {
