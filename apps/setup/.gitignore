@@ -1,0 +1,4 @@
+/target/
+/gen/schemas
+# Copied from the desktop app when building (build.rs)
+/ui/fonts/
