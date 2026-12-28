@@ -10,6 +10,8 @@
 
 > **v10 (2026-12-16):** phase 6's fixes shipped as v0.2.x. **Phase 7 is now accounts + sync + reminders, desktop first**: a central server on our own VPS (Postgres + PowerSync + write API with Better Auth) that every device syncs through, and that **sends the reminders** to every signed-in device. The Android app becomes phase 8 and joins the same sync with no server changes. Decided: the conflict rule (**the latest action wins**, TASK.md "On two devices"), **routines and protocols can't be edited offline** (SYSTEMS.md "With sync on"), settings move to the database, reminders (TASK.md "Reminders", section 7a).
 
+> **v11 (2026-12-28):** phases 7 and 8 are out: **v0.3.0 for Windows** (accounts, sync, reminders, the tray) and **the Android app 0.1.0**, on the live server. Next: a week of daily use on both (8.5), the rest of the phone app (8.7), then **Apple** (phase 9: Mac, then iPhone).
+
 ## 1. Core idea
 **One kind of thing — the Task: a single real-life action that's done, not done, missed or cancelled.**
 
@@ -19,13 +21,13 @@
 Views: **Todo**, **Calendar**, **Routines**, **Protocols**, **Settings** (see section 12).
 
 ## 2. Current phase
-**v0.2 is done: a working desktop app (Windows), one device, local only.** Tasks, tags, routines and protocols are all on real data (phases 0–5), with the fixes from daily use (phase 6, section 14).
+**v0.3 is out: the Windows app and the Android app, synced through our own server, which also sends the reminders** (phases 0–8, section 14).
 
-**Now: phase 7, accounts + sync + reminders (desktop first)** — the central server (section 7), login in the desktop app, two-way sync through PowerSync, and reminders sent by the server (section 7a). **Next: phase 8, the Android app**, on the same server and sync.
+**Now: a week of daily use on both devices** (MOBILE.md 8.5), fixing what it turns up. **Next:** the rest of the phone app (MOBILE.md 8.7: Calendar, routines, protocols, "Done" on the notification), then **phase 9, Apple**.
 
 The data layer is built **sync-ready** (section 7) so turning sync on needs no data migration.
 
-Not now: backup & export, 2FA (after sync works, before other people use the app), Mac and Linux (after the phone app), a dashboard (with the phone app).
+Not now: backup & export, 2FA (before other people use the app), Linux, a dashboard.
 
 ---
 
@@ -35,9 +37,10 @@ Not now: backup & export, 2FA (after sync works, before other people use the app
 
 | When | Platform | Tech |
 |---|---|---|
-| Done (v0.2 ✅) | **Desktop (Windows)** | **Tauri 2** + React + TypeScript (+ a thin Rust shell) |
-| **Now (phase 7)** | Sync + login + reminders | **Self-hosted PowerSync** + Postgres + own write API + Better Auth, on our VPS (sections 7, 7a) |
-| Next (phase 8) | Android | React Native (Expo), APK — same `core` and `data` packages |
+| Done ✅ (v0.3) | **Desktop (Windows)** | **Tauri 2** + React + TypeScript (+ a thin Rust shell) |
+| Done ✅ (phase 7) | Sync + login + reminders | **Self-hosted PowerSync** + Postgres + own write API + Better Auth, on our VPS (sections 7, 7a) |
+| Done ✅ (phase 8, first version) | Android | React Native (Expo), APK — same `core`, `data` and `app` packages |
+| Next (phase 9) | Mac, then iPhone | The Tauri app built for macOS; the Expo app built for iOS |
 | Later | Web | React — same `core` and `data` packages |
 
 ## 4. Desktop shell — Tauri 2
@@ -358,8 +361,9 @@ Tag >──────────────────────< Task, R
 | Phase | What | Done when |
 |---|---|---|
 | **6. Desktop fixes** ✅ (v0.2.x) | The problems found using v0.1 day to day (below). The tray moves to phase 7 (reminders need it); global quick-add shortcut and window state wait | v0.1's known problems are gone |
-| **7. Accounts + sync + reminders** ← now | Desktop first, in this order (below) | A change on the PC is in Postgres within seconds and comes back on another signed-in device; a reminder reaches the PC with its window closed |
-| **8. Android app** | `apps/mobile` (React Native / Expo) on the same `core`, `data`, server and sync: Todo, quick-add, the task panel first (routines are mostly set up on the PC); reminders by FCM from the same scheduler. The plan, its steps and versions: [MOBILE.md](MOBILE.md) | A task ticked on the phone shows on the PC and back; offline edits upload on reconnect |
+| **7. Accounts + sync + reminders** ✅ (v0.3.0) | Desktop first, in this order (below) | A change on the PC is in Postgres within seconds and comes back on another signed-in device; a reminder reaches the PC with its window closed |
+| **8. Android app** ✅ first version (0.1.0); left: 8.5's week of use ← now, then 8.7 | `apps/mobile` (React Native / Expo) on the same `core`, `data`, server and sync: Todo, quick-add, the task panel first (routines are mostly set up on the PC); reminders by FCM from the same scheduler. The plan, its steps and versions: [MOBILE.md](MOBILE.md) | A task ticked on the phone shows on the PC and back; offline edits upload on reconnect |
+| **9. Apple** (added 2026-12-28, not planned in detail) | **Mac first:** the same Tauri app, built on a Mac or on GitHub Actions. To redo for macOS: the title bar's window buttons, the session (the credential store is Windows'), notifications and opening at startup. **Then iPhone:** the same Expo app; to redo: the signed build, reminders through Apple's push service, the system pickers and gestures checked again. Installing on an iPhone and signing for Mac need Apple's paid developer account | The same planner on a Mac and an iPhone, synced, with reminders |
 
 **Phase 7, step by step:**
 
@@ -372,7 +376,7 @@ Tag >──────────────────────< Task, R
 | 7.5 | **Sync:** the Postgres schema with its constraints, `/api/upload` (owner from the token, `resolveUpload`, safe to repeat), sync streams, the desktop connector in Rust, first upload of what the PC holds, "Not connected" + the offline lock in the UI. **Server side ✅ 2026-12-26** (`apps/server`, see its README; live on the VPS since 2026-12-27, docs/SERVER-SETUP.md): six tables with key `(owner_id, id)`, since ids are only unique inside an account; `POST /api/upload` takes up to 1000 changes in order, in one transaction, and answers per change `applied` / `ignored` / `rejected`; 409 when the device's data belongs to another account; the PowerSync config, and a local PowerSync in the dev compose (`pnpm --filter server sync:setup`). Checked with a copy of the dev database (679 queued changes, sent twice, same result) and, on real Postgres + PowerSync, two accounts that only receive their own rows. **Desktop ✅ 2026-12-26** (tested against a local server): `src-tauri/src/sync.rs` has the connector (up to 500 changes a request, whole transactions, in order) and reports one status to the webview; two tables of this PC only, `account_owner` (whose data this is; without it, or with another account's session, nothing connects) and `unsynced_changes` (what the server refused, shown until dismissed); signing out uploads, ends the session, deletes the data, and finishes on the next start if the app closed halfway. A forced sign-out with no connection can't end the session on the server: it runs out by itself, or `user:signout` ends it. **Known limits of the PowerSync crate (0.0.7)**, worked around in `sync.rs`: `disconnect()` reconnects after 5 s unless asked again, and its status says "connected" for a while after the connection breaks | 7.4 |
 | 7.6 | **Reminders:** the scheduler in `apps/server`, `reminders_sent`, `devices`, the WebSocket; on the PC the tray (close = hide, Quit in its menu), start hidden with `--autostart`, the Windows notification that opens the task. **Server side ✅ 2026-12-26** (`apps/server`, see its README): the scheduler runs core's rules every minute, `reminders_sent` and `devices`, the WebSocket `GET /api/devices/connect`; tried on real Postgres. **Desktop ✅ 2026-12-28** (v0.3.0): `reminders.rs` (the socket and the notification) and `background.rs` (the tray), section 7a | 7.1, 7.5 |
 
-Later: **2FA** (before other people use the app), **Mac and Linux** (after the phone app: same code, built per system, e.g. on GitHub Actions; the title bar needs the Mac window buttons), a dashboard (with the phone app), journaling, web (reuses `core` and `data`), the global quick-add shortcut and window state.
+Later: **2FA** (before other people use the app), **Linux**, a dashboard, journaling, web (reuses `core` and `data`), the global quick-add shortcut and window state.
 
 **Phase 6, from two weeks of daily use (2026-11-25):**
 

@@ -231,29 +231,14 @@ If the key leaks: Keys → delete it, make another and change the variable.
 
 | # | What | Done when |
 |---|---|---|
-| 8.0 | Tools, a minimal app, PowerSync open, the theme and basic pieces | A row survives killing the app, on the emulator and the phone |
-| 8.1 | `packages/app`, used by the desktop | Types and tests pass; the desktop works the same |
-| 8.2 | Todo: list, ticking, days, filter, quick-add | All of it works in airplane mode and survives a restart |
-| 8.3 | Task panel, form, move, tags, undo | Every action of the desktop's panel, except the "Later" rows |
-| 8.4 | Account and sync against a local server | The two-device cases pass: offline, conflict, refused, ended session, half a sign-out |
-| 8.5 | The signed app, then the real account | A week of use with nothing lost or duplicated |
-| 8.6 | Reminders by FCM | One arrives with the screen locked, the app closed and on mobile data; none for a ticked task; never twice, unless it's changed to a later time |
+| 8.0 ✅ | Tools, a minimal app, PowerSync open, the theme and basic pieces | A row survives killing the app, on the emulator and the phone |
+| 8.1 ✅ | `packages/app`, used by the desktop | Types and tests pass; the desktop works the same |
+| 8.2 ✅ | Todo: list, ticking, days, filter, quick-add | All of it works in airplane mode and survives a restart |
+| 8.3 ✅ | Task panel, form, move, tags, undo | Every action of the desktop's panel, except the "Later" rows |
+| 8.4 ✅ | Account and sync against a local server | The two-device cases pass: offline, conflict, refused, ended session, half a sign-out |
+| 8.5 ← now | The signed app ✅, then the real account | A week of use with nothing lost or duplicated |
+| 8.6 ✅ | Reminders by FCM | One arrives with the screen locked, the app closed and on mobile data; none for a ticked task; never twice, unless it's changed to a later time |
 | 8.7 | Calendar, routines, protocols, "Done" on the notification | Planned with what daily use shows |
-
-## Who builds what
-
-Branches merge into **`phase-8-mobile`**, never straight into `main`. Nothing is pushed until the user says so
-(a push to `main` deploys the server).
-
-| Round | Lead thread | Others, at the same time |
-|---|---|---|
-| 1 | 8.0 | 8.1 shared code · the server side of 8.6 |
-| 2 | 8.2 Todo, merging | sync (no screens) · task panel · form, move, date and time · account and settings screens |
-| 3 | Everything together: 8.4 checks, 8.5, 8.6 | |
-
-- Only the lead adds packages to `apps/mobile` and builds the app. Screen changes load through Metro.
-- The phone and the emulator are shared, one thread at a time on each: `mkdir C:\dev\lock-emulator` (or
-  `lock-phone`) takes it, and only whoever made the folder removes it. If it exists, someone else has it.
 
 ## Risks and edge cases
 

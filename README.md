@@ -2,13 +2,17 @@
 
 An easy-to-use planner where everything you do is a **task**, and anything in your life that repeats can be set up once and left to run.
 
-It's an extended todo app. On top of a plain todo list it adds **routines** (the repeating parts of life: classes, exercise, daily habits) and **protocols** (the steps for doing something). Journaling is planned.
+On Windows and Android, with sync between them. It's an extended todo app. On top of a plain todo list it adds **routines** (the repeating parts of life: classes, exercise, daily habits) and **protocols** (the steps for doing something). Journaling is planned.
 
 ![The Todo view: a day's scheduled tasks, colored by routine](screenshots/todos.png)
 
-> **Status: v0.1, the first working version of the desktop app for Windows.** Tasks, routines, protocols and tags are all real, saved on your computer and kept across restarts. Next: fixing what daily use turned up on desktop, then the mobile app and sync between devices. See [Roadmap](#roadmap).
+> **Status: v0.3, on Windows and Android.** One planner on both: what you do on one device shows on the other in seconds, everything works offline, and reminders arrive with the app closed. It's used daily by its author. Next: the rest of the phone app, then Apple. See [Roadmap](#roadmap).
 >
-> **Download:** the Windows installer is on the [Releases page](https://github.com/NeoRise456/neos-own-planner/releases/latest) (`.msi`, or the `-setup.exe`). It isn't code-signed yet, so Windows SmartScreen may warn: *More info → Run anyway*.
+> **Download**, from the [Releases page](https://github.com/NeoRise456/neos-own-planner/releases):
+> - **Windows 10/11:** `NeoPlanner-0.3.0-setup.exe`. It isn't code-signed yet, so SmartScreen may warn: *More info → Run anyway*.
+> - **Android** (64-bit ARM): `NeoPlanner-android-0.1.0.apk`. It isn't on Google Play, so Android asks you to allow installing it.
+>
+> **No account needed:** without one, each app is a complete planner that lives only on that device. Sync and reminders need an account, and the server behind these downloads is the author's own, with sign-up closed. To have them, [run your own server](#sync-and-reminders-on-your-own-server).
 
 ## Screenshots
 
@@ -77,22 +81,35 @@ A setting that moves "now": the calendar's now line, which day is today, and whe
 - **Calendar**: week and month. Timed tasks show as blocks (side by side when they overlap), with a "now" line, deadlines and the tasks that run through the day. Click an empty slot to add a task there.
 - **Routines**: purpose, period, entries and consistency.
 - **Protocols**: the steps, and where each protocol is used.
-- **Settings**: the time zone, list defaults, open at startup, and your tags (rename, recolor, merge, delete).
+- **Settings**: your account, reminders, the time zone, list defaults, open at startup, and your tags (rename, recolor, merge, delete).
+
+**On the phone, for now:** Todo, quick-add, the task panel and form, the account and the settings. Calendar, routines and protocols are on the desktop; the tasks your routines make do show on the phone.
+
+## On two devices
+
+- **Offline first.** Every device has its own copy. Changes made without a connection upload when it's back.
+- **Edited on both:** changes to different things are both kept. For a task's state, the latest action wins.
+- **Routines and protocols are edited online only**, so two versions of a plan never have to be merged.
+- **Reminders** go to every signed-in device: before a task starts, before its deadline, and a summary each morning. Tick the task in time and none is sent. The Windows app waits in the tray to receive them; the phone gets them with the app closed.
+- **Signing out** uploads what's left and deletes that device's copy. The account keeps it.
+
+→ [`docs/TASK.md`](docs/TASK.md) "Reminders" and "On two devices"
 
 ## How it's built
 
-- **The rules are one pure TypeScript package** (`packages/core`): task states, when time runs out, which days a routine entry hits, consistency, what may be deleted. No storage, no UI, and "now" is always passed in, so every rule is tested (208 tests) and the future mobile and web apps get the exact same behaviour.
+- **The rules are one pure TypeScript package** (`packages/core`): task states, when time runs out, which days a routine entry hits, consistency, what may be deleted. No storage, no UI, and "now" is always passed in, so every rule is tested (272 tests) and the desktop, the phone and the server behave exactly the same.
 - **Routine tasks are produced, not stored.** An entry like "Gym Mon/Wed/Fri" isn't written out as hundreds of rows: its tasks are worked out on the fly for the days on screen. A task is saved only the first time you touch it (tick, move, cancel), under a stable id derived from the entry and the day, so it's never doubled.
 - **Changes never rewrite the past.** Editing an entry in a running routine adds a new version from today on; earlier days still show what was really planned.
-- **Local-first, sync-ready.** Data is SQLite on the device through PowerSync, so the app works fully offline. The schema and ids are already shaped for sync (PLAN.md §7), so turning it on later needs no migration. The desktop database was picked in a small spike (the PowerSync Tauri plugin vs the web SDK in WebView2): only the plugin kept the same data between a dev build and the installed app.
-- **Plain SQL, no ORM.** Each read is a live query (SQL + a mapper into core's types); writes load → ask core → update only the columns that changed. The repositories are tested on real SQLite (46 tests).
+- **Local-first, synced.** Data is SQLite on every device through PowerSync, so the apps work fully offline. A self-hosted server (Postgres, the PowerSync Service and a small write API with Better Auth) keeps them in step; the schema was shaped for it from the start, so turning sync on needed no migration. The desktop database was picked in a small spike (the PowerSync Tauri plugin vs the web SDK in WebView2): only the plugin kept the same data between a dev build and the installed app.
+- **The server sends the reminders.** Every minute it runs the same `core` rules over the account's tasks and sends what's due: to the desktop over a WebSocket, to the phone through Google (FCM), which sees the title and the time.
+- **Plain SQL, no ORM.** Each read is a live query (SQL + a mapper into core's types); writes load → ask core → update only the columns that changed. The repositories are tested on real SQLite (75 tests).
 - **Own design system.** Dark only, a pixel-flavoured UI font (Departure Mono) next to Figtree, 16 color tones plus custom colors, and hand-made date, time, tag and color pickers instead of the browser's. A frameless window with its own title bar. See [`DESIGN.md`](DESIGN.md).
 
-**Stack:** Tauri 2 (Rust + WebView2), React 19, TypeScript, Vite, TanStack Router, Tailwind CSS 4, Radix UI, Zustand, date-fns, PowerSync (SQLite), Vitest.
+**Stack:** Tauri 2 (Rust + WebView2), React 19, TypeScript, Vite, TanStack Router, Tailwind CSS 4, Radix UI, Zustand, date-fns, PowerSync (SQLite), Vitest. Phone: React Native with Expo. Server: Hono, Better Auth, Postgres, Docker.
 
 ## Run it locally
 
-This is a **pnpm monorepo**, built so that desktop, mobile and web can share the same rules (`packages/core`) and data code (`packages/data`). **Right now only the desktop app exists**, and it targets **Windows**.
+This is a **pnpm monorepo**, built so that every app shares the same rules (`packages/core`), data code (`packages/data`) and screen logic (`packages/app`). There's a desktop app for **Windows**, a phone app for **Android**, and the server. This section is about the desktop; for the phone see [`docs/MOBILE.md`](docs/MOBILE.md) ("Building on Windows").
 
 ### Prerequisites
 - [Node.js](https://nodejs.org) LTS and [pnpm](https://pnpm.io) 10 (`npm i -g pnpm`)
@@ -119,12 +136,17 @@ The first `pnpm dev` compiles the Rust side and takes a few minutes; after that 
 | `pnpm dev:desktop:browser` | The same UI in a browser, without Tauri: http://localhost:1420 (no window buttons) |
 | `pnpm build:desktop` | Windows installer (`.msi` / `.exe`) in `apps/desktop/src-tauri/target/release/bundle` |
 | `pnpm build:setup` | The same, inside our own setup window: the file to give people, in `apps/setup/dist` |
-| `pnpm test` | Run every package's tests (the rules in `packages/core`, the repositories in `packages/data`) |
+| `pnpm --filter mobile release` | The signed Android app, installed on the phone plugged in by USB |
+| `pnpm test` | Run every package's tests |
 | `pnpm check` | Build every app, type-check every package and run the tests |
 
-Commands are named `<task>:<app>`, one pair per platform. When mobile and web exist they'll get `dev:mobile` / `build:mobile` and `dev:web` / `build:web`.
+Everything is saved in a SQLite file: `%APPDATA%\com.neo.planner\planner-dev.db` while developing, `planner.db` in the installed app (separate, so testing never touches your real tasks). Without an account, nothing leaves your computer.
 
-Everything is saved in a SQLite file: `%APPDATA%\com.neo.planner\planner-dev.db` while developing, `planner.db` in the installed app (separate, so testing never touches your real tasks). Nothing leaves your computer.
+### Sync and reminders on your own server
+
+- **To try it on your computer:** [`apps/server/README.md`](apps/server/README.md). Development builds already look for it at `localhost`.
+- **On a VPS:** [`docs/SERVER-SETUP.md`](docs/SERVER-SETUP.md), written for Dokploy.
+- **The apps must be built for your server.** Desktop: set `PLANNER_API_URL` and `PLANNER_SYNC_URL`, then `pnpm build:desktop`. Phone: change the addresses in `apps/mobile/src/data/servers.ts`; reminders also need your own Firebase project.
 
 <details>
 <summary><b>What to try</b></summary>
@@ -144,7 +166,7 @@ Everything is saved in a SQLite file: `%APPDATA%\com.neo.planner\planner-dev.db`
 
 ```
 neos-own-planner/
-  docs/                PLAN.md (architecture), TASK.md, SYSTEMS.md (product rules)
+  docs/                PLAN.md (architecture), TASK.md, SYSTEMS.md (product rules), MOBILE.md, SERVER-SETUP.md
   design/              the design handoff (DESIGN.md, tokens.css, screens/), brand/ (logo)
   PRODUCT.md           product summary for design reviews
   DESIGN.md            the design system as built
@@ -152,6 +174,7 @@ neos-own-planner/
   packages/
     core/              the business rules, shared by every app (tested with Vitest)
     data/              the database schema and repositories (PowerSync), shared by every app
+    app/               what the apps share above the data: live reads, labels, forms, the account's steps
   apps/
     desktop/           Tauri 2 + React + TypeScript + Vite
       src/
@@ -160,7 +183,10 @@ neos-own-planner/
         stores/        UI state (Zustand)
         lib/           opening the database, the clock, how a task is shown
         styles/        design tokens + Tailwind CSS 4
-      src-tauri/       Rust side (window, icons, permissions, the PowerSync plugin)
+      src-tauri/       Rust side (window, tray, notifications, sign-in, sync)
+    setup/             the setup window around the Windows installer
+    mobile/            the Android app: Expo + React Native
+    server/            accounts, sync and reminders: Hono + Better Auth + Postgres
 ```
 
 ## Roadmap
@@ -174,9 +200,19 @@ From [`docs/PLAN.md`](docs/PLAN.md) §14.
 3. **Data layer**: SQLite on the device through the PowerSync Tauri plugin, local only; one-off tasks and tags ✅
 4. **Todo** ✅, **Calendar** ✅, **Routines & Protocols** ✅ on real data
 
+**v0.2 — fixes from daily use ✅**
+
+5. **Desktop fixes**: missed tasks you can let go, a clearer calendar, time wheels, and its own name: NeoPlanner ✅
+
+**v0.3 — one planner on the PC and the phone ✅**
+
+6. **Accounts, sync and reminders**: a self-hosted server, two-way sync, reminders, the tray icon ✅
+7. **Android app**: Todo, quick-add, tasks, account, and reminders with the app closed ✅
+
 **Next**
 
-5. **Desktop fixes** ← we are here: the problems daily use of v0.1 turned up, plus the desktop extras (tray icon, global quick-add shortcut, remembered window position)
-6. **Mobile app + sync**: an Android app (React Native / Expo) on the same `core` and `data` packages, and sync & login through a self-hosted PowerSync server with Postgres and Better Auth, so the phone and the PC share one planner
+8. **A week of real use on both devices** ← we are here
+9. **The rest of the phone app**: Calendar, routines and protocols, and a "Done" button on the reminder
+10. **Apple**: a Mac app from the desktop code, then an iPhone app from the phone code
 
-Later: journaling, then web.
+Later: two-step sign-in (before other people get accounts), a dashboard, journaling, web, a global quick-add shortcut.
