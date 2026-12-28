@@ -40,6 +40,8 @@ import {
   luminance,
   MONTHS,
   nextDays,
+  readReminder,
+  reminderDraft,
   type Tone,
   TONE_NAMES,
   toneHex,
@@ -64,7 +66,7 @@ import { ColorPicker } from "@/components/ui/color-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import { PlanLockNote } from "./plan-lock";
 import { ProtocolPicker } from "./protocol-picker";
-import { ReminderField, RemindersNeedAccount, readReminder, reminderDraft } from "./reminder-field";
+import { ReminderField, RemindersNeedAccount } from "./reminder-field";
 import { TagBox } from "./tag-box";
 
 type OpenProps = { open: boolean; onOpenChange: (o: boolean) => void };

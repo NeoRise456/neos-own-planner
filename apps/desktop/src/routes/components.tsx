@@ -18,11 +18,11 @@ import {
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Segmented } from "@/components/ui/segmented";
 import { UnderlineTabs } from "@/components/ui/tabs";
-import { type Tone, toneHex, type VisualState } from "@planner/app";
+import { reminderDraft, type Tone, toneHex, type VisualState } from "@planner/app";
 import { Check, TaskTile, TileDots } from "@/components/ui/task-visuals";
 import { toast } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
-import { ReminderField, reminderDraft } from "@/components/app/reminder-field";
+import { ReminderField } from "@/components/app/reminder-field";
 
 export const Route = createFileRoute("/components")({ component: ComponentSheet });
 
