@@ -49,20 +49,6 @@ export function tapStep(status: AccountState["status"], covered: boolean): "open
 
 // ── Tidying up ──
 
-/**
- * The tag of a notification on screen, from what expo-notifications calls it: the tag itself when
- * the app drew it, an address with the tag inside when Android did.
- */
-export function tagOnScreen(identifier: string): string {
-  if (!identifier.startsWith("expo-notifications://")) return identifier;
-  const tag = /[?&]tag=([^&]*)/.exec(identifier)?.[1] ?? "";
-  try {
-    return decodeURIComponent(tag);
-  } catch {
-    return "";
-  }
-}
-
 /** A tag is the reminder's key (`Reminder.key`, `MorningSummary.key` in core). `owner`: a routine entry's id, or the task's. */
 type Key = { type: "summary"; day: LocalDate } | { type: "reminder"; kind: ReminderKind; owner: string; at: LocalDateTime };
 

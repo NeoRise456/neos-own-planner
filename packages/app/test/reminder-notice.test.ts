@@ -2,12 +2,12 @@ import { type Clock, DEFAULT_REMINDERS, clockAt, dueMorningSummary, dueReminders
 import { type Repositories, createRepositories, runQuery } from "@planner/data";
 import { beforeEach, describe, expect, test } from "vitest";
 import { type TestDb, testDb } from "../../data/test/sqlite";
-import { readNotice, staleNotices, tagOnScreen, tapStep } from "../src/index";
+import { readNotice, staleNotices, tapStep } from "../src/index";
 
 describe("what a tap opens", () => {
   test("a reminder's task on its day, or the summary's day", () => {
-    // What Android adds to `data` when the notification opens the app is ignored.
-    const extra = { tag: "start:gym:2026-12-16T18:00", "google.message_id": "0:1", from: "123" };
+    // The rest of the message is for drawing it.
+    const extra = { tag: "start:gym:2026-12-16T18:00", title: "Gym", message: "Starts 18:00", channelId: "reminders" };
     expect(readNotice({ type: "reminder", taskId: "gym", day: "2026-12-16", ...extra })).toEqual({ type: "reminder", taskId: "gym", day: "2026-12-16" });
     expect(readNotice({ type: "summary", day: "2026-12-16", ...extra })).toEqual({ type: "summary", day: "2026-12-16" });
   });
@@ -39,13 +39,6 @@ describe("what a tap opens", () => {
     expect(tapStep("signing-out", true)).toBe("drop");
     expect(tapStep("guest", false)).toBe("drop");
   });
-});
-
-test("the tag of a notification, drawn by the app or by Android", () => {
-  expect(tagOnScreen("start:gym:2026-12-16T18:00")).toBe("start:gym:2026-12-16T18:00");
-  expect(tagOnScreen("expo-notifications://foreign_notifications?tag=start%3Agym%3A2026-12-16T18%3A00&id=0")).toBe("start:gym:2026-12-16T18:00");
-  expect(tagOnScreen("expo-notifications://foreign_notifications?id=3")).toBe("");
-  expect(tagOnScreen("expo-notifications://foreign_notifications?tag=%E0%A4%A&id=0")).toBe("");
 });
 
 describe("which ones go", () => {

@@ -1,3 +1,4 @@
+import "./in-front";
 import { useTappedNotifications } from "./open";
 import { useTidyNotifications } from "./tidy";
 

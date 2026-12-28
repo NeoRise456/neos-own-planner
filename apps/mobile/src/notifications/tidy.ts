@@ -6,7 +6,7 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import type { PowerSyncDatabase } from "@powersync/react-native";
-import { currentAccount, currentClock, onAccountChange, staleNotices, tagOnScreen } from "@planner/app";
+import { currentAccount, currentClock, onAccountChange, staleNotices } from "@planner/app";
 import type { Db, Repositories } from "@planner/data";
 import { useData } from "@planner/data/react";
 import * as Notifications from "expo-notifications";
@@ -28,9 +28,10 @@ function startTidying(db: Db & Pick<PowerSyncDatabase, "onChange">, repos: Repos
     const shown = await Notifications.getPresentedNotificationsAsync();
     if (shown.length === 0) return;
     if (currentAccount().status === "guest") return Notifications.dismissAllNotificationsAsync();
-    const ids = shown.map((n) => n.request.identifier);
-    const stale = new Set(await staleNotices(ids.map(tagOnScreen), { db, repos, clock: currentClock, inStep }, found));
-    await Promise.all(ids.filter((id) => stale.has(tagOnScreen(id))).map((id) => Notifications.dismissNotificationAsync(id)));
+    // expo-notifications names them by the message's `tag`.
+    const tags = shown.map((n) => n.request.identifier);
+    const stale = await staleNotices(tags, { db, repos, clock: currentClock, inStep }, found);
+    await Promise.all(stale.map((tag) => Notifications.dismissNotificationAsync(tag)));
   }
 
   /** One at a time; what happens meanwhile gets one more. */
