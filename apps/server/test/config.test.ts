@@ -1,5 +1,8 @@
+import { generateKeyPairSync } from "node:crypto";
+import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config";
+import { serviceAccount } from "./fake-google";
 
 const base = { DATABASE_URL: "postgres://u:p@localhost/db", BETTER_AUTH_SECRET: "x".repeat(32) };
 
@@ -12,6 +15,8 @@ describe("loadConfig", () => {
     expect(config.trustedOrigins).toEqual(["http://tauri.localhost", "http://localhost:1420"]);
     expect(config.trustedProxies).toEqual([]);
     expect(config.signInPerMinute).toBe(5);
+    expect(config.fcm).toBeUndefined();
+    expect(loadConfig({ ...base, FCM_SERVICE_ACCOUNT: "  " }).fcm).toBeUndefined();
   });
 
   it("reads lists and trims the public URL", () => {
@@ -24,6 +29,39 @@ describe("loadConfig", () => {
     expect(config.publicUrl).toBe("https://api.planner.example");
     expect(config.trustedOrigins).toEqual(["http://tauri.localhost", "https://app.example"]);
     expect(config.trustedProxies).toEqual(["10.0.1.0/24"]);
+  });
+
+  it("reads Google's credential, as JSON or in base64", () => {
+    const file = serviceAccount();
+    for (const FCM_SERVICE_ACCOUNT of [file, Buffer.from(file).toString("base64")]) {
+      const { fcm } = loadConfig({ ...base, FCM_SERVICE_ACCOUNT });
+      expect(fcm).toMatchObject({ projectId: "planner-test", clientEmail: "push@planner-test.iam.gserviceaccount.com" });
+    }
+  });
+
+  it("says what's wrong with Google's credential without showing it", () => {
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const cases: [string, RegExp][] = [
+      ["SECRET", /isn't a service account key file/],
+      ['{"private_key":"SECRET', /isn't a service account key file/],
+      ["null", /isn't a service account key file/],
+      ['{"project_info":{"project_id":"SECRET"}}', /"type" must be "service_account"/],
+      [serviceAccount({ client_email: undefined }), /has no "client_email"/],
+      [serviceAccount({ private_key: "-----BEGIN PRIVATE KEY----- SECRET" }), /"private_key" that can't be read/],
+      [serviceAccount({ private_key: privateKey.export({ type: "pkcs8", format: "pem" }) }), /isn't RSA/],
+    ];
+    for (const [FCM_SERVICE_ACCOUNT, problem] of cases) {
+      let message = "";
+      try {
+        loadConfig({ ...base, FCM_SERVICE_ACCOUNT });
+      } catch (error) {
+        message = inspect(error);
+      }
+      expect(message).toMatch(problem);
+      expect(message).toContain("FCM_SERVICE_ACCOUNT");
+      expect(message).not.toMatch(/SECRET|MII/);
+    }
+    expect(inspect(loadConfig({ ...base, FCM_SERVICE_ACCOUNT: serviceAccount() }), { depth: 9 })).not.toContain("MII");
   });
 
   it("lists every problem at once", () => {
