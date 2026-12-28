@@ -75,10 +75,10 @@ export const nav = {
   editTask: (id: string, day: LocalDate) => open({ pathname: "/task-form", params: { id, day } }),
   /**
    * The full form for a new task; `day` = the day being looked at, `title` = what was already typed.
-   * From the calendar also the hour, how long (minutes) and the tag it's filtered by.
+   * From the calendar also the hour, how long (minutes) and the tag it's filtered by ("" = none, whatever Todo is filtered by).
    */
   newTask: (day: LocalDate, title = "", { startTime, duration, tag }: { startTime?: LocalTime; duration?: number; tag?: string } = {}) =>
-    open({ pathname: "/task-form", params: { day, title, ...(startTime && { startTime }), ...(duration !== undefined && { duration: String(duration) }), ...(tag && { tag }) } }),
+    open({ pathname: "/task-form", params: { day, title, ...(startTime && { startTime }), ...(duration !== undefined && { duration: String(duration) }), ...(tag !== undefined && { tag }) } }),
   /** The form with what was being written when the app closed (`task/kept-form.ts`). */
   continueForm: (id?: string, day?: LocalDate) => open({ pathname: "/task-form", params: { ...(id && { id }), ...(day && { day }), draft: "1" } }),
   move: (id: string, day: LocalDate) => open({ pathname: "/move", params: { id, day } }),

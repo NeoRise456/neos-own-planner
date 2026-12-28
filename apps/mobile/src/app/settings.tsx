@@ -7,6 +7,7 @@ import { useData } from "@planner/data/react";
 import Constants from "expo-constants";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccountSettings } from "@/account/settings";
+import { saveOpensAt, useOpensAt } from "@/calendar/opens-at";
 import { actOk } from "@/lib/act";
 import { goBack, nav } from "@/lib/nav";
 import { BatteryHelp, PushNoticeRow } from "@/notifications/settings";
@@ -16,6 +17,8 @@ import { color, font, radius, text } from "@/theme";
 import { RoundButton } from "@/ui/button";
 import { PickField } from "@/ui/field";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/ui/icons";
+import { Select } from "@/ui/select";
+import { showMessage } from "@/ui/snackbar";
 import { TimeField } from "@/ui/time-field";
 import { ToggleRow } from "@/ui/toggle";
 
@@ -33,6 +36,7 @@ export default function Settings() {
         <AccountSection />
         <RemindersSection />
         <TimeZoneSection />
+        <CalendarSection />
         <Section
           title="Tags"
           description="Rename a tag and every task with it follows. Give it a name another tag has and you can merge the two. Deleting a tag takes it off its tasks; the tasks stay."
@@ -121,6 +125,20 @@ function TimeZoneSection() {
           </View>
         </View>
       </View>
+    </Section>
+  );
+}
+
+const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: h, label: `${String(h).padStart(2, "0")}:00` }));
+
+function CalendarSection() {
+  const opensAt = useOpensAt();
+  const save = async (hour: number) => {
+    if (!(await saveOpensAt(hour))) showMessage("The hour couldn't be saved.");
+  };
+  return (
+    <Section title="Calendar" description="A day shows its 24 hours and scrolls. This is the hour at the top when you open it, on this phone; today, once it's later than that, it opens on now.">
+      <Select label="Opens at" value={opensAt} options={HOURS} onPick={(hour) => void save(hour)} />
     </Section>
   );
 }

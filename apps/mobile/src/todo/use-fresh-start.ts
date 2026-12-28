@@ -13,7 +13,7 @@ export function useFreshStart() {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "background") left = { at: Date.now(), today: todayOf(currentClock()) };
       if (state !== "active" || !left) return;
-      if (Date.now() - left.at > AWAY_MS || left.today !== todayOf(currentClock())) useUi.setState({ day: null, tagFilter: null });
+      if (Date.now() - left.at > AWAY_MS || left.today !== todayOf(currentClock())) useUi.setState(({ calOpened }) => ({ day: null, tagFilter: null, calDay: null, calTagFilter: null, calView: "day", calOpened: calOpened + 1 }));
       left = null;
     });
     return () => sub.remove();
