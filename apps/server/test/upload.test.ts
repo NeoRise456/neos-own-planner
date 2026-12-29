@@ -143,6 +143,27 @@ describe("applying changes", () => {
   });
 });
 
+describe("merging or deleting a tag that a routine uses", () => {
+  const version = (from: string, tags: string[]) => ({ from, title: "Gym", tags, rule: { freq: "daily", interval: 1 }, perDay: { kind: "times", times: [{}] } });
+  const versions = (...tags: string[][]) => JSON.stringify(tags.map((t, i) => version(`2026-12-${10 + i}`, t)));
+
+  it("the tasks, every version of the entry and the tag change together, and Undo brings them back", async () => {
+    await upload(neo, put("tags", "sport", { name: "Sport", color: "moss" }), put("tags", "health", { name: "Health", color: "sky" }));
+    await upload(neo, put("routine_entries", "e", { routine_id: "r", versions: versions(["sport"], ["health", "sport"]) }), put("tasks", "t", { title: "Run", tag_ids: '["sport"]' }));
+
+    const merge = [patch("tasks", "t", { tag_ids: '["health"]' }), patch("routine_entries", "e", { versions: versions(["health"], ["health"]) }), del("tags", "sport")];
+    expect(statuses(await upload(neo, ...merge))).toEqual(["applied", "applied", "applied"]);
+    expect((await rows("routine_entries"))[0]).toMatchObject({ routine_id: "r", versions: versions(["health"], ["health"]) });
+    expect((await rows("tasks"))[0]).toMatchObject({ title: "Run", tag_ids: '["health"]' });
+    expect((await rows("tags")).map((t) => t.id)).toEqual(["health"]);
+
+    await upload(neo, patch("routine_entries", "e", { versions: versions([], []) }), del("tags", "health"));
+    const undo = [put("tags", "health", { name: "Health", color: "sky" }), patch("routine_entries", "e", { versions: versions(["health"], ["health"]) })];
+    expect(statuses(await upload(neo, ...undo))).toEqual(["applied", "applied"]);
+    expect((await rows("routine_entries"))[0]).toMatchObject({ versions: versions(["health"], ["health"]) });
+  });
+});
+
 describe("a task's state: the latest action wins", () => {
   beforeEach(() => upload(neo, put("tasks", "t1", { title: "Essay" })));
 
