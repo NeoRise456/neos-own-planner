@@ -62,8 +62,8 @@ describe("Settings → Tags", () => {
     await repos.tasks.create({ title: "Lab", tags: [uni.id, gym.id] });
     const uses = await runQuery(db, repos.tags.withUses());
     expect(uses.map((t) => [t.name, t.uses])).toEqual([
-      ["Gym", 1],
-      ["Uni", 2],
+      ["Gym", { tasks: 1, entries: 0 }],
+      ["Uni", { tasks: 2, entries: 0 }],
     ]);
   });
 
@@ -81,7 +81,7 @@ describe("Settings → Tags", () => {
   it("merge moves every task to the other tag and deletes the old one", async () => {
     const both = await repos.tasks.create({ title: "Both", tags: [gym.id, uni.id] });
     const one = await repos.tasks.create({ title: "One", tags: [gym.id] });
-    expect(await repos.tags.merge(gym.id, uni.id)).toBe(2);
+    expect(await repos.tags.merge(gym.id, uni.id)).toEqual({ tasks: 2, entries: 0 });
     expect(await tagsOf(both.id)).toEqual([uni.id]);
     expect(await tagsOf(one.id)).toEqual([uni.id]);
     expect(await repos.tags.list()).toEqual([uni]);

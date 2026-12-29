@@ -138,6 +138,32 @@ describe("the offline lock", () => {
     await repos.tasks.tick(t.id);
   });
 
+  it("merging and deleting a tag wait too; making, renaming and recoloring one don't", async () => {
+    const uni = await repos.tags.ensure("Uni", "sky");
+    const home = await repos.tags.ensure("Home", "sand");
+    const r = await repos.routines.create(plan);
+    await repos.routines.addEntry(r.id, { title: "Study", tags: [home.id], rule: { freq: "daily", interval: 1 }, perDay: { kind: "times", times: [{}] } });
+    const onTasks = await repos.tags.remove(uni.id);
+    const onEntry = await repos.tags.remove(home.id);
+    await repos.tags.restore(onEntry);
+
+    status = { signedIn: true, connected: false };
+    const again = { ...onEntry, tag: { ...onEntry.tag, id: "other", name: "Other" } };
+    for (const attempt of [() => repos.tags.remove(home.id), () => repos.tags.merge(home.id, uni.id), () => repos.tags.restore(again)]) {
+      const e = await attempt().then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect((e as DataError).code).toBe("locked");
+      expect((e as DataError).message).toBe("Merging or deleting a tag needs a connection.");
+    }
+    // Undo of a tag no routine had touches only tasks.
+    await repos.tags.restore(onTasks);
+    await repos.tags.ensure("New", "rose");
+    await repos.tags.rename(uni.id, "University");
+    await repos.tags.recolor(uni.id, "lime");
+  });
+
   it("connected, or without an account: nothing is locked", async () => {
     status = { signedIn: true, connected: true };
     await repos.routines.create(plan);

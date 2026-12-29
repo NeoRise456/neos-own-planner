@@ -7,7 +7,11 @@ import { color, radius, text } from "@/theme";
  * What it's about is disabled (`usePlanLock() !== null`), never hidden.
  */
 export function PlanLockNote() {
-  const lock = usePlanLock();
+  return <LockNote lock={usePlanLock()} />;
+}
+
+/** The same line for another lock (Tags). */
+export function LockNote({ lock }: { lock: string | null }) {
   if (!lock) return null;
   return (
     <Text accessibilityLiveRegion="polite" style={[text.meta, styles.note]}>

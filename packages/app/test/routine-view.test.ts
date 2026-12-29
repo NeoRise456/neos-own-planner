@@ -37,7 +37,6 @@ const copy = (day: string, more: Partial<Task> = {}): Task => ({
 const done = (day: string) => copy(day, { doneAt: `${day}T10:00-05:00` });
 
 test("the list's summary counts each group, and leaves out the empty ones", () => {
-  const today = "2026-11-11";
   expect(groupsSummary(groupRoutines([published], "2026-11-11"))).toBe("1 active");
   const ended = (id: string, endDate: string): Routine => ({ ...published, id, startDate: "2024-01-01", endDate });
   expect(groupsSummary(groupRoutines([base, { ...base, id: "d" }, ended("a", "2025-02-01"), ended("b", "2026-02-01")], "2026-11-11"))).toBe("0 active · 2 drafts · 2 ended");

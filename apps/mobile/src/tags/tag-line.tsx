@@ -1,15 +1,15 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { TagUse } from "@planner/data";
-import { tagTasksLabel, type Tone, toneHex } from "@planner/app";
+import { tagUsesLabel, type Tone, toneHex } from "@planner/app";
 import { color, radius, text, TOUCH } from "@/theme";
 
-/** A tag in a list: its color, its name and how many tasks have it. */
+/** A tag in a list: its color, its name and what has it. */
 export function TagLine({ tag, hint, onPress }: { tag: TagUse; /** What tapping it does, read aloud. */ hint: string; onPress: () => void }) {
-  const tasks = tagTasksLabel(tag.uses);
+  const uses = tagUsesLabel(tag.uses);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${tag.name}, ${tasks}`}
+      accessibilityLabel={`${tag.name}, ${uses}`}
       accessibilityHint={hint}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.fill }]}
@@ -18,7 +18,7 @@ export function TagLine({ tag, hint, onPress }: { tag: TagUse; /** What tapping 
       <Text style={[text.ui, styles.name]} numberOfLines={2}>
         {tag.name}
       </Text>
-      <Text style={[text.meta, { color: color.label }]}>{tasks}</Text>
+      <Text style={[text.meta, { color: color.label }]}>{uses}</Text>
     </Pressable>
   );
 }

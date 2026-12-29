@@ -2,12 +2,13 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { TagUse } from "@planner/data";
-import { tagRename, tagTaken, tagTasksLabel, type Tone } from "@planner/app";
+import { tagRename, tagTaken, tagUsesLabel, type Tone, useTagLock } from "@planner/app";
 import { useRepos } from "@planner/data/react";
 import { act } from "@/lib/act";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/field";
 import { TrashIcon } from "@/ui/icons";
+import { LockNote } from "@/ui/plan-lock";
 import { Picker, useSheetClose } from "@/ui/sheet";
 import { ToneField } from "@/ui/tone-field";
 import { notSaved } from "@/ui/write-sheet";
@@ -44,6 +45,9 @@ function Body({ tag, all, typed, onMerge, onDelete, onUnsaved }: TagProps & { on
   const [name, setName] = useState(typed ?? tag.name);
   const next = tagRename(all, tag, name);
   const [saving, setSaving] = useState(false);
+  /** Merging and deleting wait for a connection. */
+  const lock = useTagLock();
+  const locked = lock !== null;
 
   function write(words: string) {
     setName(words);
@@ -73,7 +77,7 @@ function Body({ tag, all, typed, onMerge, onDelete, onUnsaved }: TagProps & { on
         <Input
           label="Name"
           error={next.kind === "taken" ? tagTaken(next.tag.name) : undefined}
-          help={tagTasksLabel(tag.uses)}
+          help={tagUsesLabel(tag.uses)}
           value={name}
           onChangeText={write}
           autoCorrect={false}
@@ -83,15 +87,16 @@ function Body({ tag, all, typed, onMerge, onDelete, onUnsaved }: TagProps & { on
         {next.kind === "rename" && <Button variant="primary" label="Save name" disabled={saving} onPress={() => void save()} />}
         {next.kind === "taken" && (
           <>
-            <Button label={`Merge into “${next.tag.name}”`} onPress={() => leaveFor(() => onMerge(next.tag))} />
+            <Button label={`Merge into “${next.tag.name}”`} disabled={locked} onPress={() => leaveFor(() => onMerge(next.tag))} />
             <Button variant="ghost" label={`Keep “${tag.name}”`} onPress={() => write(tag.name)} />
           </>
         )}
       </View>
       <ToneField label="Color" value={tag.color as Tone} onChange={(tone) => void act(tags.recolor(tag.id, tone))} />
       <View style={styles.rest}>
-        <Button label="Merge into another tag" disabled={all.length < 2} onPress={() => leaveFor(() => onMerge())} />
-        <Button variant="danger" icon={TrashIcon} label="Delete tag" onPress={() => leaveFor(onDelete)} />
+        <LockNote lock={lock} />
+        <Button label="Merge into another tag" disabled={locked || all.length < 2} onPress={() => leaveFor(() => onMerge())} />
+        <Button variant="danger" icon={TrashIcon} label="Delete tag" disabled={locked} onPress={() => leaveFor(onDelete)} />
       </View>
     </View>
   );

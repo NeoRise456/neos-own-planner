@@ -370,6 +370,7 @@ Details this doc didn't settle, as `packages/core` implements them:
 **Routines and protocols are only edited online.** Tasks always work offline.
 
 - **Signed in and not connected** (or connected but not caught up with the server yet), these are locked: creating, editing, publishing, ending, duplicating, deleting or moving the dates of a routine; adding, changing or removing an entry; creating, editing or deleting a protocol. The buttons stay visible but disabled, with one line: "Editing routines and protocols needs a connection."
+- **Merging or deleting a tag** is locked the same way, whatever the tag: it changes the entries that have it, and offline this device may not know yet that another one put it on an entry. "Merging or deleting a tag needs a connection." (`tagCleanupIssue`, `useTagLock`).
 - **Still free offline:** everything on tasks, routine tasks included — tick, untick, cancel, move, edit a single copy, delete. A routine task is a task, not the routine.
 - **Without an account** nothing is locked: there's no other device to collide with.
 - **Built (7.2):** the rule is core's `planEditIssue`; the routine and protocol repositories refuse to start a write while it applies (error code `locked`, the message above), so no screen can get round it. The screens disable their buttons with the same rule (`usePlanLock`, `packages/app/src/plan-lock.ts`). A session that ended counts as signed in and not connected.

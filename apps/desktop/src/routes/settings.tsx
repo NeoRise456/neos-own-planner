@@ -103,7 +103,7 @@ function SettingsPage() {
         <Section
           id="tags"
           title="Tags"
-          description="Rename a tag and every task with it follows. Give it a name another tag has and you can merge the two. Deleting a tag takes it off its tasks; the tasks stay."
+          description="Rename a tag and every task with it follows. Give it a name another tag has and you can merge the two. Deleting a tag takes it off its tasks and routines; they stay."
         >
           <TagManager />
         </Section>

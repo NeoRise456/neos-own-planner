@@ -1,8 +1,8 @@
-/** Settings → Tags (the desktop's `components/app/tag-manager.tsx`): every tag with how many tasks have it, and a box to make one. */
+/** Settings → Tags (the desktop's `components/app/tag-manager.tsx`): every tag with how many tasks and routine entries have it, and a box to make one. */
 import { useState } from "react";
 import { KeyboardAvoidingView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { deleteTagWarning, mergeTagWarning, newTag, tagDeleted, tagsMerged, tagTaken } from "@planner/app";
+import { deleteTagWarning, mergeTagWarning, newTag, tagDeleted, tagsMerged, tagTaken, useTagLock } from "@planner/app";
 import type { TagUse } from "@planner/data";
 import { useLive, useRepos } from "@planner/data/react";
 import { act } from "@/lib/act";
@@ -16,6 +16,7 @@ import { Button, RoundButton } from "@/ui/button";
 import { Confirm } from "@/ui/confirm";
 import { Input } from "@/ui/field";
 import { ChevronLeftIcon, PlusIcon } from "@/ui/icons";
+import { LockNote } from "@/ui/plan-lock";
 import { FormScroll } from "@/ui/scroll";
 import { Picker, useSheetClose } from "@/ui/sheet";
 import { showMessage } from "@/ui/snackbar";
@@ -34,12 +35,13 @@ export default function Tags() {
   const { data: tags, isLoading, error } = useLive(repos.tags.withUses());
   const [open, setOpen] = useState<Open>(null);
   const closed = () => setOpen(null);
+  const lock = useTagLock();
   /** As it is now; as it was once it's gone (while its panel leaves). */
   const tag = open && (tags.find((t) => t.id === open.tag.id) ?? open.tag);
 
   async function remove(gone: TagUse) {
     const removed = await act(repos.tags.remove(gone.id));
-    if (removed) showMessage(tagDeleted(gone.name, removed.from.length), { label: "Undo", onPress: () => void act(repos.tags.restore(removed)) });
+    if (removed) showMessage(tagDeleted(gone.name, { tasks: removed.from.length, entries: removed.entries.length }), { label: "Undo", onPress: () => void act(repos.tags.restore(removed)) });
   }
 
   return (
@@ -52,6 +54,7 @@ export default function Tags() {
       </View>
       <FormScroll style={styles.fill} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
         <NewTag tags={tags} ready={!isLoading && !error} />
+        {tags.length > 0 && <LockNote lock={lock} />}
         {error ? (
           <EmptyState glyph="Db" title="The tags couldn't be read" body={error.message} />
         ) : isLoading ? (

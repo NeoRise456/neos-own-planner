@@ -5,7 +5,9 @@ import {
   type StoredSettings,
   type Task,
   editSettings,
+  TAGS_NEED_CONNECTION,
   planEditIssue,
+  tagCleanupIssue,
   resolveSettingsUpload,
   resolveTaskUpload,
   resolveUpload,
@@ -43,6 +45,12 @@ describe("the offline lock (routines and protocols)", () => {
     expect(planEditIssue({ signedIn: true, connected: false })?.message).toBe(PLANS_NEED_CONNECTION);
     expect(planEditIssue({ signedIn: true, connected: true })).toBeNull();
     expect(planEditIssue({ signedIn: false, connected: false })).toBeNull();
+  });
+
+  it("merging or deleting a tag follows it, with its own words", () => {
+    expect(tagCleanupIssue({ signedIn: true, connected: false })?.message).toBe(TAGS_NEED_CONNECTION);
+    expect(tagCleanupIssue({ signedIn: true, connected: true })).toBeNull();
+    expect(tagCleanupIssue({ signedIn: false, connected: false })).toBeNull();
   });
 });
 

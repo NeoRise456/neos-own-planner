@@ -28,6 +28,17 @@ export function planEditIssue(status: SyncStatus): Issue | null {
   return status.signedIn && !status.connected ? issue("needs_connection", PLANS_NEED_CONNECTION) : null;
 }
 
+export const TAGS_NEED_CONNECTION = "Merging or deleting a tag needs a connection.";
+
+/**
+ * Merging or deleting a tag changes the routine entries that have it, so it follows their
+ * rule. For every tag, used by an entry or not: offline, this device may not know yet that
+ * another one put it on an entry. Making, renaming and recoloring a tag are never locked.
+ */
+export function tagCleanupIssue(status: SyncStatus): Issue | null {
+  return planEditIssue(status) ? issue("needs_connection", TAGS_NEED_CONNECTION) : null;
+}
+
 // ── Uploads ──────────────────────────────────────────────────────────────
 
 export type UploadOp = "put" | "patch" | "delete";

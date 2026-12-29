@@ -1,5 +1,5 @@
 /**
- * Settings → Tags: every tag with how many tasks have it. Rename in place, change the
+ * Settings → Tags: every tag with how many tasks and routine entries have it. Rename in place, change the
  * color, merge two tags, delete (with Undo), or make a tag ahead of time.
  * Rules live in @planner/core (names, merging) and @planner/data (one write each).
  */
@@ -9,7 +9,7 @@ import type { TagUse } from "@planner/data";
 import { useData, useLive } from "@planner/data/react";
 import { act } from "@/lib/act";
 import { cn } from "@/lib/cn";
-import { deleteTagWarning, mergeTagWarning, newTag, tagDeleted, tagRename, tagsMerged, tagTaken, tagTasksLabel, type Tone, toneHex } from "@planner/app";
+import { deleteTagWarning, mergeTagWarning, newTag, tagDeleted, tagRename, tagsMerged, tagTaken, tagUsesLabel, type Tone, toneHex, useTagLock } from "@planner/app";
 import { Button, IconButton } from "@/components/ui/button";
 import { Input, inputBase } from "@/components/ui/field";
 import { Loader } from "@/components/ui/bits";
@@ -17,11 +17,13 @@ import { PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import { toast } from "@/components/ui/toast";
 import { ConfirmDialog, TonePicker } from "./dialogs";
+import { LockNote } from "./plan-lock";
 
 export function TagManager() {
   const { repos, unavailable } = useData();
   const { data: tags, isLoading } = useLive(repos ? repos.tags.withUses() : null);
   const [name, setName] = useState("");
+  const lock = useTagLock();
 
   if (!repos) return <p className="m-0 font-ui text-[12px] text-fg-label">{unavailable}</p>;
 
@@ -48,6 +50,8 @@ export function TagManager() {
         </Button>
       </form>
 
+      {tags.length > 0 && <LockNote lock={lock} />}
+
       {isLoading ? (
         <Loader label="Loading tags" />
       ) : tags.length === 0 ? (
@@ -55,7 +59,7 @@ export function TagManager() {
       ) : (
         <ul aria-label="Tags" className="m-0 flex list-none flex-col divide-y divide-ink-line p-0">
           {tags.map((t) => (
-            <TagRow key={t.id} tag={t} all={tags} />
+            <TagRow key={t.id} tag={t} all={tags} locked={lock !== null} />
           ))}
         </ul>
       )}
@@ -63,7 +67,7 @@ export function TagManager() {
   );
 }
 
-function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
+function TagRow({ tag, all, locked }: { tag: TagUse; all: TagUse[]; /** Merging and deleting wait for a connection. */ locked: boolean }) {
   const { repos } = useData();
   const [name, setName] = useState(tag.name);
   /** The other tag the typed name belongs to → offer a merge. */
@@ -101,7 +105,7 @@ function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
   async function remove() {
     const removed = await act(repos!.tags.remove(tag.id));
     if (!removed) return;
-    toast(tagDeleted(tag.name, removed.from.length), {
+    toast(tagDeleted(tag.name, { tasks: removed.from.length, entries: removed.entries.length }), {
       action: { label: "Undo", onClick: () => void act(repos!.tags.restore(removed)) },
     });
   }
@@ -134,8 +138,8 @@ function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
           aria-invalid={taken ? true : undefined}
           className={cn(inputBase, "h-8 min-w-0 flex-1 border-transparent bg-transparent font-ui text-[13px] hover:border-ink-line")}
         />
-        <span className="w-[72px] shrink-0 text-right font-ui text-[12px] text-fg-label tabular-nums">{tagTasksLabel(tag.uses)}</span>
-        <IconButton label={`Delete ${tag.name}`} tone="muted" onClick={() => setDeleting(true)}>
+        <span className="min-w-[72px] shrink-0 text-right font-ui text-[12px] whitespace-nowrap text-fg-label tabular-nums">{tagUsesLabel(tag.uses)}</span>
+        <IconButton label={`Delete ${tag.name}`} tone="muted" disabled={locked} onClick={() => setDeleting(true)}>
           <TrashIcon />
         </IconButton>
       </div>
@@ -143,7 +147,7 @@ function TagRow({ tag, all }: { tag: TagUse; all: TagUse[] }) {
       {taken && (
         <div className="ml-10 flex flex-wrap items-center gap-2" role="alert">
           <span className="font-ui text-[12px] text-error">{tagTaken(taken.name)}</span>
-          <Button size="sm" onClick={() => setMerging(true)}>
+          <Button size="sm" disabled={locked} onClick={() => setMerging(true)}>
             Merge into “{taken.name}”
           </Button>
           <Button

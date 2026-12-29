@@ -98,6 +98,14 @@ export interface RoutineEntry {
 /** No times at all = one floating copy a day. */
 export const FLOATING_ONCE: PerDay = { kind: "times", times: [{}] };
 
+/**
+ * A tag was merged or deleted: `change` its list in every version, past ones too, as it
+ * happens to saved tasks. The tag itself is gone, so this isn't an edit that starts today.
+ */
+export function retagVersions<V extends { tags: string[]; from: LocalDate }>(versions: V[], change: (tags: string[], from: LocalDate) => string[]): V[] {
+  return versions.map((v) => ({ ...v, tags: change(v.tags, v.from) }));
+}
+
 // ── Routine ──────────────────────────────────────────────────────────────
 
 export function isDraft(routine: Routine): boolean {

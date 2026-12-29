@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { type Clock, type EntryBlueprint, type Task, clockAt, expandRoutineTasks, routineStatus } from "@planner/core";
+import { type Clock, type EntryBlueprint, type Tag, type Task, clockAt, expandRoutineTasks, routineStatus } from "@planner/core";
 import { DataError, createRepositories, runQuery, type Repositories } from "../src";
 import { type TestDb, testDb } from "./sqlite";
 
@@ -217,5 +217,85 @@ describe("protocols", () => {
     const entries = await runQuery(db, repos.routines.entries());
     expect(entries.find((e) => e.id === draftEntry.id)!.versions[0]!.protocolId).toBeUndefined();
     expect((await repos.tasks.get(task.id))!.protocolId).toBeUndefined();
+  });
+});
+
+describe("merging and deleting a tag that a routine uses", () => {
+  let sport: Tag, health: Tag;
+  /** Published on Wed 11 with [sport]; from Fri 13 on, [health, sport]. */
+  let entryId: string, routineId: string;
+
+  beforeEach(async () => {
+    sport = await repos.tags.ensure("Sport", "moss");
+    health = await repos.tags.ensure("Health", "sky");
+    const r = await repos.routines.create({ title: "Exercise plan", startDate: "2026-11-01", endDate: "2026-11-30" });
+    const entry = await repos.routines.addEntry(r.id, { ...gym, tags: [sport.id] });
+    await repos.routines.publish(r.id);
+    clock = AT(13);
+    await repos.routines.changeEntry(entry.id, { ...gym, tags: [health.id, sport.id] });
+    [entryId, routineId] = [entry.id, r.id];
+  });
+
+  const entry = async () => (await runQuery(db, repos.routines.entries())).find((e) => e.id === entryId)!;
+  const versions = async () => (await entry()).versions.map((v) => [v.from, v.tags]);
+  const tagsOn = async (day: string) => (await shown(day, day)).map((t) => t.tags);
+  const uses = async (id: string) => (await runQuery(db, repos.tags.withUses())).find((t) => t.id === id)?.uses;
+
+  it("the count has the entries, each once", async () => {
+    expect(await uses(sport.id)).toEqual({ tasks: 0, entries: 1 });
+    expect(await uses(health.id)).toEqual({ tasks: 0, entries: 1 });
+  });
+
+  it("merging changes every version, never twice in one; past and coming tasks follow", async () => {
+    const [wed] = await shown("2026-11-11", "2026-11-11");
+    await repos.tasks.tick(wed!); // a saved one, beside the untouched ones
+    expect(await repos.tags.merge(sport.id, health.id)).toEqual({ tasks: 1, entries: 1 });
+    expect(await versions()).toEqual([
+      ["2026-11-11", [health.id]],
+      ["2026-11-13", [health.id]],
+    ]);
+    expect(await tagsOn("2026-11-11")).toEqual([[health.id]]);
+    expect(await tagsOn("2026-11-16")).toEqual([[health.id]]);
+    expect(await uses(sport.id)).toBeUndefined();
+  });
+
+  it("deleting takes it off every version; Undo puts it back in its place", async () => {
+    const before = await entry();
+    const removed = await repos.tags.remove(sport.id);
+    expect(removed.entries).toEqual([
+      {
+        entryId,
+        versions: [
+          { from: "2026-11-11", index: 0 },
+          { from: "2026-11-13", index: 1 },
+        ],
+      },
+    ]);
+    expect(await tagsOn("2026-11-16")).toEqual([[health.id]]);
+    await repos.tags.restore(removed);
+    expect(await entry()).toEqual(before);
+  });
+
+  it("Undo keeps what changed in between, and skips an entry that's gone", async () => {
+    const removed = await repos.tags.remove(sport.id);
+    await repos.routines.changeEntry(entryId, { ...gym, title: "Gym with Ana", tags: [health.id] });
+    await repos.tags.restore(removed);
+    expect((await entry()).versions.at(-1)).toMatchObject({ title: "Gym with Ana", tags: [health.id, sport.id] });
+
+    const again = await repos.tags.remove(sport.id);
+    await repos.routines.remove(routineId);
+    await repos.tags.restore(again);
+    expect((await repos.tags.list()).map((t) => t.id)).toContain(sport.id);
+  });
+
+  it("a draft's entry follows too, and an entry without the tag isn't written", async () => {
+    const draft = await repos.routines.create({ title: "Next", startDate: "2026-12-01", endDate: "2026-12-31" });
+    const mine = await repos.routines.addEntry(draft.id, { ...gym, tags: [sport.id] });
+    const other = await repos.routines.addEntry(draft.id, { ...gym, tags: [health.id] });
+    const from = db.writes.length;
+    expect(await repos.tags.merge(sport.id, health.id)).toEqual({ tasks: 0, entries: 2 });
+    const all = await runQuery(db, repos.routines.entries());
+    expect(all.find((e) => e.id === mine.id)!.versions[0]!.tags).toEqual([health.id]);
+    expect(JSON.stringify(db.writes.slice(from))).not.toContain(other.id);
   });
 });

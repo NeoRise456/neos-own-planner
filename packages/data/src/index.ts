@@ -23,7 +23,7 @@ export { fillStateAt } from "./upkeep";
 export type { DeleteOutcome, RepoDeps, TaskRef, TaskRepository } from "./tasks";
 export type { RoutineRepository, StoredEntry } from "./routines";
 export type { ProtocolRepository } from "./protocols";
-export type { RemovedTag, TagRef, TagRepository, TagUse } from "./tags";
+export type { RemovedTag, TagCount, TagRef, TagRepository, TagUse } from "./tags";
 
 export interface Repositories {
   tasks: ReturnType<typeof taskRepository>;
