@@ -45,7 +45,7 @@ import { RuleFields } from "./rule-fields";
 /** What stopped existing while the form was open. */
 export type Gone = "routine" | "entry";
 
-const ENTRY_GONE = "This entry was removed meanwhile. You can add it again, with what's written here.";
+const ENTRY_GONE = "This entry was removed meanwhile. You can add it again.";
 
 /** Keeps what it opened with: a change from another device doesn't take away what's being written. No `entry`: a new one. */
 export function EntryForm({ routine, entry, gone, known }: { routine: Routine; entry?: StoredEntry; gone?: Gone; known: Tag[] }) {

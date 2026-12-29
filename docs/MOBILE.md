@@ -200,7 +200,8 @@ the task; the summary opens Todo.
 signal ([always collapsible](https://firebase.google.com/docs/cloud-messaging/customize-messages/collapsible-message-types)),
 and all the messages with only data, up to 100. Measured on the emulator, three sent in airplane mode: **1 of 3** arrived as
 notifications, **3 of 3** as data. So the server sends no `notification`, only `title`, `message`, `channelId` and `tag`
-in `data`, and expo-notifications draws it in native code, without starting JavaScript.
+in `data`, and expo-notifications draws it in native code, without waiting for JavaScript (which since 0.2.0 also starts,
+for about a second, because of the "Done" button).
 - **expo no longer documents it**, though its code keeps it on purpose (`ExpoHandlingDelegate`, 58.1.12). After every
   upgrade of expo-notifications, check that a reminder shows with the app closed.
 - **It needs the phone to start our process.** So did the other format, except when Google Play services draws it
@@ -239,7 +240,19 @@ Checked in Google's documentation, 2026-12-27. Free: the Spark plan includes Clo
 
 If the key leaks: Keys → delete it, make another and change the variable.
 
-"Done" on the notification waits: with the app closed it needs a kind of message Android delivers less reliably.
+### "Done" on the notification
+
+The server puts `categoryId: "reminder"` on reminders, not on the summary; the app registers that category's button each time it opens
+(`offerDone`), so after an update it shows from the first opening on. A press never opens the app. Which presses count is
+`notifications/done.ts` (loaded by `index.ts`, before any screen, and kept tiny), what one does is `tick.ts`, and which
+task it ticks is `tickReminder` (`reminder-done.ts` in `packages/app`).
+- **It ticks the task as done now**, also when its time ran out; of a count, the next copy; an untouched routine task is saved
+  by it. Done, cancelled or deleted: nothing changes, and the notification leaves.
+- **The notification leaves once it's saved.** Without a connection it's sent the next time the app opens.
+- **A task this phone doesn't have yet** is looked for, up to 8 s. If it doesn't come: "Not ticked: it hasn't reached this phone yet. Tap to open it."
+- If the PC changed the task and the phone hasn't heard, the press wins (the latest action).
+- Measured on the emulator, from the press to our server: about 2 s with the app closed, under 1 s with it open or behind.
+- **To test it with the app closed you need a release build:** a development one can't load its code from Metro then.
 
 ## Installing and updating
 
