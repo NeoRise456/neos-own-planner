@@ -317,6 +317,9 @@ Details these docs didn't settle, as `packages/core` implements them:
 - **Clicking a task** opens the same panel as in Todo (tick, move, edit). Clicking anywhere outside the panel closes it (in Todo too); clicking another task switches it to that task. Month view: clicking a day opens its week.
 - **Tag filter** works like Todo's, with its own selection.
 - Routine tasks join the calendar in phase 5.
+- **On the phone** (2026-12-28) there are three views on the same chosen day: **Day** (its hours), **Agenda** (the coming days, up to 365) and **Month**. No Add mode: touching an empty hour shows the slot, and touching that opens a new task there, 1 hour long (it ends with the day). Turning days keeps the hours where they were. "Opens at" is the phone's own.
+- **The agenda** lists a task of several days once: on the day it starts, today, and its deadline, never on each day between. A routine's untimed tasks are one line, "Morning routine 2/5".
+- **In a month's day, routines without a time go last**, after what has an hour, on both apps (2026-12-28).
 
 ## Not part of a task (for now)
 Priority, subtasks, several reminders for one moment ("1 day and 10 min before"), time windows for floating tasks, crossing midnight.

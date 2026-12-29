@@ -130,11 +130,11 @@ only: the last to register it takes it. 401: the session ended. 400 `malformed` 
 `src/push.ts` decides who and when, `src/fcm.ts` talks to Google (HTTP v1). The message has only
 `data`, no `notification`: of several of those waiting for a phone without signal, Google delivers
 just the last (docs/MOBILE.md "Messages with only data"). expo-notifications draws it from `title`,
-`message`, `channelId` and `tag`, without starting the app's JavaScript, and gives it all to the app
-when it's tapped. Google sees this and nothing else about the task:
+`message`, `channelId` and `tag`, and gives it all to the app when it's tapped. `categoryId` puts the
+"Done" button on it; an app that doesn't know it (0.1.0) shows the reminder without one. Google sees this and nothing else about the task:
 
 ```
-{ "type": "reminder", "taskId": "…", "day": "2026-12-16", "tag": "…", "title": "Gym", "message": "Starts 18:00", "channelId": "reminders" }
+{ "type": "reminder", "taskId": "…", "day": "2026-12-16", "tag": "…", "title": "Gym", "message": "Starts 18:00", "channelId": "reminders", "categoryId": "reminder" }
 { "type": "summary", "day": "2026-12-16", "tag": "…", "title": "Today", "message": "6 tasks · first at 09:00", "channelId": "summary" }
 ```
 

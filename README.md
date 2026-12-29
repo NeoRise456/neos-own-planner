@@ -6,11 +6,11 @@ On Windows and Android, with sync between them. It's an extended todo app. On to
 
 ![The Todo view: a day's scheduled tasks, colored by routine](screenshots/todos.png)
 
-> **Status: v0.3, on Windows and Android.** One planner on both: what you do on one device shows on the other in seconds, everything works offline, and reminders arrive with the app closed. It's used daily by its author. Next: the rest of the phone app, then Apple. See [Roadmap](#roadmap).
+> **Status: v0.3, on Windows and Android.** One planner on both: what you do on one device shows on the other in seconds, everything works offline, and reminders arrive with the app closed. It's used daily by its author. Next: Apple. See [Roadmap](#roadmap).
 >
 > **Download**, from the [Releases page](https://github.com/NeoRise456/neos-own-planner/releases):
 > - **Windows 10/11:** `NeoPlanner-0.3.0-setup.exe`. It isn't code-signed yet, so SmartScreen may warn: *More info → Run anyway*.
-> - **Android** (64-bit ARM): `NeoPlanner-android-0.1.0.apk`. It isn't on Google Play, so Android asks you to allow installing it.
+> - **Android** (64-bit ARM): `NeoPlanner-android-0.2.0.apk`. It isn't on Google Play, so Android asks you to allow installing it.
 >
 > **No account needed:** without one, each app is a complete planner that lives only on that device. Sync and reminders need an account, and the server behind these downloads is the author's own, with sign-up closed. To have them, [run your own server](#sync-and-reminders-on-your-own-server).
 
@@ -83,7 +83,7 @@ A setting that moves "now": the calendar's now line, which day is today, and whe
 - **Protocols**: the steps, and where each protocol is used.
 - **Settings**: your account, reminders, the time zone, list defaults, open at startup, and your tags (rename, recolor, merge, delete).
 
-**On the phone, for now:** Todo, quick-add, the task panel and form, the account and the settings. Calendar, routines and protocols are on the desktop; the tasks your routines make do show on the phone.
+**On the phone** it's the same planner: Todo, Calendar (a day, an agenda or a month), Routines, Protocols, tags and the account. A reminder there has a "Done" button, so you can tick the task without opening the app.
 
 ## On two devices
 
@@ -208,11 +208,11 @@ From [`docs/PLAN.md`](docs/PLAN.md) §14.
 
 6. **Accounts, sync and reminders**: a self-hosted server, two-way sync, reminders, the tray icon ✅
 7. **Android app**: Todo, quick-add, tasks, account, and reminders with the app closed ✅
+8. **The rest of the phone app** (Android 0.2.0): Calendar, routines, protocols, tags, and a "Done" button on the reminder ✅
 
 **Next**
 
-8. **A week of real use on both devices** ← we are here
-9. **The rest of the phone app**: Calendar, routines and protocols, and a "Done" button on the reminder
+9. **A week of real use on both devices** ← we are here
 10. **Apple**: a Mac app from the desktop code, then an iPhone app from the phone code
 
 Later: two-step sign-in (before other people get accounts), a dashboard, journaling, web, a global quick-add shortcut.

@@ -12,6 +12,8 @@
 
 > **v11 (2026-12-28):** phases 7 and 8 are out: **v0.3.0 for Windows** (accounts, sync, reminders, the tray) and **the Android app 0.1.0**, on the live server. Next: a week of daily use on both (8.5), the rest of the phone app (8.7), then **Apple** (phase 9: Mac, then iPhone).
 
+> **v12 (2026-12-28):** **the phone does everything the PC does** (Android 0.2.0): Calendar, routines, protocols, the tag manager and "Done" on a reminder. It went ahead of the week of daily use, which now starts with the whole app.
+
 ## 1. Core idea
 **One kind of thing — the Task: a single real-life action that's done, not done, missed or cancelled.**
 
@@ -23,7 +25,7 @@ Views: **Todo**, **Calendar**, **Routines**, **Protocols**, **Settings** (see se
 ## 2. Current phase
 **v0.3 is out: the Windows app and the Android app, synced through our own server, which also sends the reminders** (phases 0–8, section 14).
 
-**Now: a week of daily use on both devices** (MOBILE.md 8.5), fixing what it turns up. **Next:** the rest of the phone app (MOBILE.md 8.7: Calendar, routines, protocols, "Done" on the notification), then **phase 9, Apple**.
+**Now: a week of daily use on both devices** (MOBILE.md 8.5), fixing what it turns up; the phone does everything the PC does since 0.2.0 (8.7). **Next: phase 9, Apple**.
 
 The data layer is built **sync-ready** (section 7) so turning sync on needs no data migration.
 
@@ -362,7 +364,7 @@ Tag >──────────────────────< Task, R
 |---|---|---|
 | **6. Desktop fixes** ✅ (v0.2.x) | The problems found using v0.1 day to day (below). The tray moves to phase 7 (reminders need it); global quick-add shortcut and window state wait | v0.1's known problems are gone |
 | **7. Accounts + sync + reminders** ✅ (v0.3.0) | Desktop first, in this order (below) | A change on the PC is in Postgres within seconds and comes back on another signed-in device; a reminder reaches the PC with its window closed |
-| **8. Android app** ✅ first version (0.1.0); left: 8.5's week of use ← now, then 8.7 | `apps/mobile` (React Native / Expo) on the same `core`, `data`, server and sync: Todo, quick-add, the task panel first (routines are mostly set up on the PC); reminders by FCM from the same scheduler. The plan, its steps and versions: [MOBILE.md](MOBILE.md) | A task ticked on the phone shows on the PC and back; offline edits upload on reconnect |
+| **8. Android app** ✅ (0.1.0, and 0.2.0 on a par with the PC); left: 8.5's week of use ← now | `apps/mobile` (React Native / Expo) on the same `core`, `data`, server and sync: Todo, quick-add and the task panel first, then Calendar, routines, protocols and tags; reminders by FCM from the same scheduler. The plan, its steps and versions: [MOBILE.md](MOBILE.md) | A task ticked on the phone shows on the PC and back; offline edits upload on reconnect |
 | **9. Apple** (added 2026-12-28, not planned in detail) | **Mac first:** the same Tauri app, built on a Mac or on GitHub Actions. To redo for macOS: the title bar's window buttons, the session (the credential store is Windows'), notifications and opening at startup. **Then iPhone:** the same Expo app; to redo: the signed build, reminders through Apple's push service, the system pickers and gestures checked again. Installing on an iPhone and signing for Mac need Apple's paid developer account | The same planner on a Mac and an iPhone, synced, with reminders |
 
 **Phase 7, step by step:**

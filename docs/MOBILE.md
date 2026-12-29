@@ -31,11 +31,15 @@ reminders with the app closed.
 | **Task form, Move** | First version | Full screen, the desktop's fields and summary line. Our own date field and time wheels, never Android's pickers |
 | **Account** | First version | Sign in, confirm the first upload, first download, sign out, ended session, refused changes |
 | **Settings** | First version | Account, reminders, time zone, app version. Opened from the top right |
-| Calendar | Later | A day and an agenda first: seven columns don't fit in 360 dp |
-| Routines, protocols | Later | Read-only first; editing needs a connection, as on the desktop |
-| Tag manager, "Done" on the notification, widget | Later | |
+| **Calendar** | 0.2.0 | **Day** (its week to jump in, what has no hour, the 24 hours), **Agenda** (the coming days, up to a year) and **Month** (marks per day, and the chosen day's list). Seven columns don't fit in 360 dp. Tapping an empty hour shows it, tapping that makes a task there; + always does |
+| **Routines** | 0.2.0 | Everything the desktop does: the list, one routine, new, edit, dates, duplicate, publish, end, back to draft, delete, and its entries. Editing needs a connection, as there |
+| **Protocols** | 0.2.0 | The same. A step moves in its own mode (tap where it goes, or the arrows), not by dragging. The screen stays on while one with steps is open |
+| **Tag manager** | 0.2.0 | Settings → Tags: new, rename, merge, recolor, delete with Undo |
+| **"Done" on a reminder** | 0.2.0 | Ticks the task without opening the app ("Reminders", below) |
+| Widget | Later | |
 
-- The bottom tab bar arrives with the Calendar; before it there's only one destination.
+- **The tab bar** (`ui/tab-bar.tsx`): Todo, Calendar, Routines, Protocols. It leaves while the keyboard is up. Back from any of
+  the others goes to Todo, and from Todo leaves the app. Settings stays at the top right of each.
 - Android's Back closes the sheet or the form first.
 - The look is DESIGN.md's: black, the same tones, Figtree / Departure Mono / Doto, English texts.
   Touch targets are at least 48 dp. Plain React Native styles from `src/theme`, which holds the
@@ -98,12 +102,32 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   first upload waits until PowerSync is connected and is written down before it leaves (`undoClaim`, packages/data), so
   with a bad connection nothing has been sent. The screen stays on during a first sync that has a connection. An ended session and refused changes cover nothing: a mark in Todo's header
   (`alert.tsx`) and Settings. The texts are `@planner/app`'s (`account-words.ts`), shared with the desktop.
+- **The four sections** are the tabs, in `app/(tabs)`; everything else opens over them. A list section is a `<ListScreen>` with
+  `<CardGroup>`s, and one thing with a ••• menu is a `<DetailScreen>` (`ui/list-page.tsx`), whose bottom bar stays above the
+  keyboard. The menu is `<Menu>` (`ui/menu.tsx`): what can't be done now stays there, off, with why. Questions are `<Confirm>`.
+- **Calendar** (`calendar/`): the three views get the same `ViewProps` and share the chosen day. `useRange` reads the days
+  and says which are read (`has`): with the old ones still there, a routine task done on a new day would look missed for an
+  instant. "Opens at" in Settings is this phone's own (`opens-at.ts`, outside the database, which syncs).
+- **Routines** (`routine/`): every screen about one goes inside `<RouteRoutine>`. What can be done to it in each state, why
+  not, and what is asked is `routineSteps` / `routineQuestion` (`routine-view.ts` in `packages/app`), for both apps; the forms' rules are
+  in `routine-draft.ts`. An entry's form is `entry/`, over `entry-draft.ts`, which the desktop's dialog uses too. On the phone,
+  removing an entry always asks: a stray tap is easier.
+- **Lists that count a lot:** `scoreKeeper` (`routine-scores.ts`) only works out again the routine that changed, and core's
+  `expandRoutineTasks` takes `idOf`, so what only counts tasks doesn't pay for their ids (most of the cost).
+- **Protocols and tags** (`protocol/`, `tags/`): the texts and groups are `protocol-view.ts` and `tag-manager.ts` in `packages/app`.
+- **What's on screen was deleted:** `useGone` (`ui/use-gone.ts`) notices it, here or from another device.
+- **Offline:** `usePlanLock()` turns off what changes a routine or a protocol, and `<PlanLockNote>` says why. What was being
+  written stays.
 - **Look:** `theme/index.ts` holds the values of `tokens.css` as `color`, `radius`, `font`, `text` and `TOUCH`. Plain
   `StyleSheet`; don't invent colors, radii or fonts. Weights are families (`font.*`), never `fontWeight`. The
   small pieces are in `ui/`: `Button`, `RoundButton`, `Check`, `Label`, `SectionHeader`, `Progress`, `ToneMark`,
   `EmptyState`, `Loader`, `MonthCalendar`, the icons.
 - **Forms:** `<FormScreen>` (`ui/form-screen.tsx`) is a full-screen form: ✕ and title at the top, its actions fixed above the
   keyboard. Fields are `Input`, `DateField`, `TimeField` and `Select` (`ui/`), all with `label`, `help` and `error`.
+- **Leaving a form** with changes asks first: `useLeaveForm` (`ui/leave-form.tsx`). One text in a sheet is `<WriteSheet>`: pulled
+  down with changes, it says "Not saved" with "Keep writing". The focused field comes back into sight only when it moved or grew.
+- **Enter in a text box:** take the text from the event (`onSubmitEditing={(e) => save(e.nativeEvent.text)}`): the state can miss the last
+  letters. A multiline box fires it twice, so guard it. One that empties and stays open uses `useJustSent` (`lib/just-sent.ts`).
 - **What a field opens** (a month, the time wheels, a list) goes in `<Picker>` (`ui/sheet.tsx`): the sheet's panel without a
   route, drawn by `<OverlayHost>` over every screen, so a field works the same in a form and in a sheet. Never Android's `Modal`.
 - **The time wheels** (`ui/wheel.tsx`) turn on the UI thread. The time changes only with Set, which waits
@@ -111,15 +135,15 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
 - **What's being written survives the app being closed:** `useDraftKeeper(id)` (`packages/app`) has `keep(value)`, called on
   every change, and `drop()`, when it's saved or discarded; `repos.drafts.get(id)` reads it. It's a table of this phone only:
   never uploaded, wiped on signing out. The task form keeps `KeptForm` (`task/kept-form.ts`) and `<ContinueDraft>` offers it
-  when Todo opens. A form keeps its `saving` on after it saved, so a tap while the screen leaves does nothing.
+  when Todo opens. The forms of a routine, an entry and a protocol aren't kept. A form keeps its `saving` on after it saved, so a tap while the screen leaves does nothing.
 - **A task deleted while its form is open** doesn't close it (`whenGone` of `<RouteTask>`): Save offers to add it as a new one.
 - **Touch:** at least 48 (`TOUCH`), or a `hitSlop` that reaches it. There is no hover: what the desktop shows on hover
   is a button here. Every control has a role and a label.
 - **Keyboard:** `KeyboardAvoidingView` "padding" replaces its own bottom padding, so the safe-area padding goes on a
-  view inside it (`app/index.tsx`).
+  view inside it, with `keyboardVerticalOffset={-insets.bottom}` (`ui/form-screen.tsx`). A tab needs neither: the bar has that padding, and leaves.
 - Business rules stay in `core`, labels and hooks in `@planner/app`: a screen here only draws them.
 - Never import `@planner/data/powersync-schema`: it brings the desktop's PowerSync version.
-- Metro must be restarted after `pnpm install`.
+- Metro must be restarted after `pnpm install`. Never start it with `CI=1`: it stops watching files, and new ones are a 404.
 - Restart the app after editing `packages/*` or `src/data`: Fast Refresh leaves the screens watching the old database.
 
 ## Versions (checked in Context7 and npm, 2026-12-27)
@@ -238,7 +262,7 @@ If the key leaks: Keys → delete it, make another and change the variable.
 | 8.4 ✅ | Account and sync against a local server | The two-device cases pass: offline, conflict, refused, ended session, half a sign-out |
 | 8.5 ← now | The signed app ✅, then the real account | A week of use with nothing lost or duplicated |
 | 8.6 ✅ | Reminders by FCM | One arrives with the screen locked, the app closed and on mobile data; none for a ticked task; never twice, unless it's changed to a later time |
-| 8.7 | Calendar, routines, protocols, "Done" on the notification | Planned with what daily use shows |
+| 8.7 | The tab bar, Calendar, routines, protocols, the tag manager and "Done" on the notification (0.2.0; moved ahead of 8.5's week: the author wants the phone on a par with the PC) | Everything the desktop does can be done on the phone; tried on the emulator, then on the phone |
 
 ## Risks and edge cases
 
