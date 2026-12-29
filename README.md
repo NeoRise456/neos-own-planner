@@ -4,7 +4,10 @@ An easy-to-use planner where everything you do is a **task**, and anything in yo
 
 On Windows and Android, with sync between them. It's an extended todo app. On top of a plain todo list it adds **routines** (the repeating parts of life: classes, exercise, daily habits) and **protocols** (the steps for doing something). Journaling is planned.
 
-![The Todo view: a day's scheduled tasks, colored by routine](screenshots/todos.png)
+<p align="center">
+  <img src="screenshots/desktop-todo.png" width="72%" alt="Todo on Windows: Tuesday 29 December, 9 of 17 tasks done. Four tasks with a time, three for sometime during the day, and the done ones ticked in the color of their routine">
+  <img src="screenshots/phone-todo.png" width="25.3%" alt="Todo on Android: the same day, with the same tasks and the same 9 of 17 done">
+</p>
 
 > **Status: v0.3, on Windows and Android.** One planner on both: what you do on one device shows on the other in seconds, everything works offline, and reminders arrive with the app closed. It's used daily by its author. Next: Apple. See [Roadmap](#roadmap).
 >
@@ -16,14 +19,26 @@ On Windows and Android, with sync between them. It's an extended todo app. On to
 
 ## Screenshots
 
+**On Windows**
+
 | Calendar | Routines |
 |---|---|
-| ![Week view: routine tasks as colored blocks, done ones ticked, deadlines and all-day tasks on top](screenshots/calendar.png) | ![A routine: its period, consistency (71%, 5 of 7 done) and its entries](screenshots/routines.png) |
-| **Calendar.** The week at a glance: timed tasks as blocks (side by side when they overlap), all-day tasks and deadlines on top, a now line. Click an empty slot to add a task there. | **Routines.** A purpose, a fixed period and its entries. Consistency is one honest number: done ÷ (done + missed). |
+| ![Calendar, a week: routine tasks as colored blocks, the done ones filled in and ticked, with deadlines and all-day tasks on top and a line at the current time](screenshots/desktop-calendar.png) | ![The routine "Get stronger": its purpose, its dates, 87% consistency (65 of 75 done) and its three entries, each with its latest days as squares](screenshots/desktop-routine.png) |
+| **Calendar.** The week at a glance: timed tasks as blocks in their routine's color, filled in once done, with deadlines and all-day tasks on top. | **Routines.** A purpose, a fixed period and its entries. Consistency is one honest number: done ÷ (done + missed). |
 
 | Protocols | |
 |---|---|
-| ![A protocol: 10 ordered steps, used by two routine entries](screenshots/protocols.png) | **Protocols.** The steps for doing something ("Prekickbox": 10 steps), shared by any number of tasks and routine entries. Just a reminder: the app never times them or checks steps off. |
+| ![The protocol "Gym warm-up": 10 numbered steps, used by the Gym entry of "Get stronger"](screenshots/desktop-protocol.png) | **Protocols.** The steps for doing something ("Gym warm-up": 10 steps), shared by any number of tasks and routine entries. Just a reminder: the app never times them or checks steps off. |
+
+**On Android**
+
+<p align="center">
+  <img src="screenshots/phone-calendar.png" width="27%" alt="Calendar on the phone, one day: the week to jump in, the all-day tasks, and the hours, with the done ones as filled, ticked blocks in their routine's color">
+  <img src="screenshots/phone-routine.png" width="27%" alt="The routine &quot;Get stronger&quot; on the phone: the same 87%, 65 of 75 done, and the same three entries">
+  <img src="screenshots/phone-task.png" width="27%" alt="The task Gym on the phone: Done, Move, Edit and Cancel, then its routine, its tag and the steps of its protocol, Gym warm-up">
+</p>
+
+The same planner in one column: the **calendar** (a day, an agenda or a month), the same **routine** with the same number, and a **task** with its routine and its protocol's steps.
 
 ## Why
 
