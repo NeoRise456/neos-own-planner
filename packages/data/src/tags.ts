@@ -34,7 +34,7 @@ export interface RemovedTag {
   createdAt: string | null;
   /** Each task that had it, and where it was in that task's list. */
   from: { taskId: string; index: number }[];
-  /** Each routine entry that had it, and where it was in each version (known by its first day). */
+  /** Each routine entry that had it, and where it was in every version (known by its first day; -1: not in that one). */
   entries: { entryId: string; versions: { from: string; index: number }[] }[];
 }
 
@@ -139,7 +139,7 @@ export function tagRepository(db: Db, deps: RepoDeps) {
         }
         const entries: RemovedTag["entries"] = [];
         for (const e of await entriesWith(tx, id)) {
-          entries.push({ entryId: e.id, versions: e.versions.flatMap((v) => (v.tags.includes(id) ? [{ from: v.from, index: v.tags.indexOf(id) }] : [])) });
+          entries.push({ entryId: e.id, versions: e.versions.map((v) => ({ from: v.from, index: v.tags.indexOf(id) })) });
           await setEntryVersions(tx, deps, e.id, retagVersions(e.versions, (tags) => withoutTag(tags, id)));
         }
         await deleteRow(tx, "tags", id);
@@ -164,8 +164,9 @@ export function tagRepository(db: Db, deps: RepoDeps) {
           const row = await tx.getOptional<{ versions: string }>("SELECT versions FROM routine_entries WHERE id = ?", [entryId]);
           if (!row) continue; // deleted since
           const back = retagVersions(JSON.parse(row.versions) as EntryVersion[], (tags, from) => {
-            const had = versions.find((v) => v.from === from);
-            return had ? withTagAt(tags, tag.id, had.index) : tags;
+            // A version made since (an edit, publishing) follows the one that applied that day.
+            const was = [...versions].reverse().find((v) => v.from <= from) ?? versions[0];
+            return was && was.index >= 0 ? withTagAt(tags, tag.id, was.index) : tags;
           });
           await setEntryVersions(tx, deps, entryId, back);
         }

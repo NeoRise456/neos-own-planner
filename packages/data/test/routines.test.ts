@@ -288,6 +288,30 @@ describe("merging and deleting a tag that a routine uses", () => {
     expect((await repos.tags.list()).map((t) => t.id)).toContain(sport.id);
   });
 
+  it("Undo reaches a version made in between, by an edit or by publishing", async () => {
+    clock = AT(16);
+    const removed = await repos.tags.remove(health.id); // only from Fri 13 on
+    expect(removed.entries[0]!.versions).toEqual([
+      { from: "2026-11-11", index: -1 },
+      { from: "2026-11-13", index: 0 },
+    ]);
+    await repos.routines.changeEntry(entryId, { ...gym, title: "Gym with Ana", tags: [sport.id] });
+    await repos.tags.restore(removed);
+    expect(await versions()).toEqual([
+      ["2026-11-11", [sport.id]],
+      ["2026-11-13", [health.id, sport.id]],
+      ["2026-11-16", [health.id, sport.id]],
+    ]);
+
+    const draft = await repos.routines.create({ title: "Next", startDate: "2026-11-01", endDate: "2026-12-31" });
+    const mine = await repos.routines.addEntry(draft.id, { ...gym, tags: [sport.id] });
+    const again = await repos.tags.remove(sport.id);
+    await repos.routines.publish(draft.id);
+    await repos.tags.restore(again);
+    const all = await runQuery(db, repos.routines.entries());
+    expect(all.find((e) => e.id === mine.id)!.versions.map((v) => v.tags)).toEqual([[sport.id]]);
+  });
+
   it("a draft's entry follows too, and an entry without the tag isn't written", async () => {
     const draft = await repos.routines.create({ title: "Next", startDate: "2026-12-01", endDate: "2026-12-31" });
     const mine = await repos.routines.addEntry(draft.id, { ...gym, tags: [sport.id] });
