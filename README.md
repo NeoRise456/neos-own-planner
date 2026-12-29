@@ -9,8 +9,8 @@ On Windows and Android, with sync between them. It's an extended todo app. On to
 > **Status: v0.3, on Windows and Android.** One planner on both: what you do on one device shows on the other in seconds, everything works offline, and reminders arrive with the app closed. It's used daily by its author. Next: Apple. See [Roadmap](#roadmap).
 >
 > **Download**, from the [Releases page](https://github.com/NeoRise456/neos-own-planner/releases):
-> - **Windows 10/11:** `NeoPlanner-0.3.0-setup.exe`. It isn't code-signed yet, so SmartScreen may warn: *More info → Run anyway*.
-> - **Android** (64-bit ARM): `NeoPlanner-android-0.2.1.apk`. It isn't on Google Play, so Android asks you to allow installing it.
+> - **Windows 10/11:** `NeoPlanner-0.3.1-setup.exe`. It isn't code-signed yet, so SmartScreen may warn: *More info → Run anyway*.
+> - **Android** (64-bit ARM): `NeoPlanner-android-0.2.2.apk`. It isn't on Google Play, so Android asks you to allow installing it.
 >
 > **No account needed:** without one, each app is a complete planner that lives only on that device. Sync and reminders need an account, and the server behind these downloads is the author's own, with sign-up closed. To have them, [run your own server](#sync-and-reminders-on-your-own-server).
 
