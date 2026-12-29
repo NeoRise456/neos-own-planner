@@ -14,6 +14,8 @@
 
 > **v12 (2026-12-28):** **the phone does everything the PC does** (Android 0.2.0): Calendar, routines, protocols, the tag manager and "Done" on a reminder. It went ahead of the week of daily use, which now starts with the whole app.
 
+> **v13 (2026-12-29):** **Apple is off the plan**: it needs a paid account, and there's no Apple device to try it on. After the week of daily use comes **sound** (phase 9), then **History** (10) and **accounts for other people** (11).
+
 ## 1. Core idea
 **One kind of thing — the Task: a single real-life action that's done, not done, missed or cancelled.**
 
@@ -25,11 +27,11 @@ Views: **Todo**, **Calendar**, **Routines**, **Protocols**, **Settings** (see se
 ## 2. Current phase
 **v0.3 is out: the Windows app and the Android app, synced through our own server, which also sends the reminders** (phases 0–8, section 14).
 
-**Now: a week of daily use on both devices** (MOBILE.md 8.5), fixing what it turns up; the phone does everything the PC does since 0.2.0 (8.7). **Next: phase 9, Apple**.
+**Now: a week of daily use on both devices** (MOBILE.md 8.5), fixing what it turns up; the phone does everything the PC does since 0.2.0 (8.7). **Next: phase 9, sound**.
 
 The data layer is built **sync-ready** (section 7) so turning sync on needs no data migration.
 
-Not now: backup & export, 2FA (before other people use the app), Linux, a dashboard.
+Not now: 2FA and data export (phase 11), Apple, Linux, a dashboard.
 
 ---
 
@@ -42,7 +44,7 @@ Not now: backup & export, 2FA (before other people use the app), Linux, a dashbo
 | Done ✅ (v0.3) | **Desktop (Windows)** | **Tauri 2** + React + TypeScript (+ a thin Rust shell) |
 | Done ✅ (phase 7) | Sync + login + reminders | **Self-hosted PowerSync** + Postgres + own write API + Better Auth, on our VPS (sections 7, 7a) |
 | Done ✅ (phase 8, first version) | Android | React Native (Expo), APK — same `core`, `data` and `app` packages |
-| Next (phase 9) | Mac, then iPhone | The Tauri app built for macOS; the Expo app built for iOS |
+| Dropped (2026-12-29) | Mac, iPhone | Apple's paid account, and no device to try it on |
 | Later | Web | React — same `core` and `data` packages |
 
 ## 4. Desktop shell — Tauri 2
@@ -365,7 +367,9 @@ Tag >──────────────────────< Task, R
 | **6. Desktop fixes** ✅ (v0.2.x) | The problems found using v0.1 day to day (below). The tray moves to phase 7 (reminders need it); global quick-add shortcut and window state wait | v0.1's known problems are gone |
 | **7. Accounts + sync + reminders** ✅ (v0.3.0) | Desktop first, in this order (below) | A change on the PC is in Postgres within seconds and comes back on another signed-in device; a reminder reaches the PC with its window closed |
 | **8. Android app** ✅ (0.1.0, and 0.2.0 on a par with the PC); left: 8.5's week of use ← now | `apps/mobile` (React Native / Expo) on the same `core`, `data`, server and sync: Todo, quick-add and the task panel first, then Calendar, routines, protocols and tags; reminders by FCM from the same scheduler. The plan, its steps and versions: [MOBILE.md](MOBILE.md) | A task ticked on the phone shows on the PC and back; offline edits upload on reconnect |
-| **9. Apple** (added 2026-12-28, not planned in detail) | **Mac first:** the same Tauri app, built on a Mac or on GitHub Actions. To redo for macOS: the title bar's window buttons, the session (the credential store is Windows'), notifications and opening at startup. **Then iPhone:** the same Expo app; to redo: the signed build, reminders through Apple's push service, the system pickers and gestures checked again. Installing on an iPhone and signing for Mac need Apple's paid developer account | The same planner on a Mac and an iPhone, synced, with reminders |
+| **9. Sound** (added 2026-12-29) | Every action has its own satisfying sound, on the PC and the phone (below) | You leave it on after a week of use |
+| **10. History** (added 2026-12-29, not designed) | One screen for looking back: the year with a square per day, a day with what was done and a journal note, and a few statistics about routines. Todo stays the home; no dashboard | To settle when it's designed |
+| **11. Accounts for other people** (added 2026-12-29, not designed) | Password recovery, sign-in with Google and GitHub, 2FA, data export, a signed Windows installer | Someone else can sign up, get back in and take their data out |
 
 **Phase 7, step by step:**
 
@@ -378,7 +382,30 @@ Tag >──────────────────────< Task, R
 | 7.5 | **Sync:** the Postgres schema with its constraints, `/api/upload` (owner from the token, `resolveUpload`, safe to repeat), sync streams, the desktop connector in Rust, first upload of what the PC holds, "Not connected" + the offline lock in the UI. **Server side ✅ 2026-12-26** (`apps/server`, see its README; live on the VPS since 2026-12-27, docs/SERVER-SETUP.md): six tables with key `(owner_id, id)`, since ids are only unique inside an account; `POST /api/upload` takes up to 1000 changes in order, in one transaction, and answers per change `applied` / `ignored` / `rejected`; 409 when the device's data belongs to another account; the PowerSync config, and a local PowerSync in the dev compose (`pnpm --filter server sync:setup`). Checked with a copy of the dev database (679 queued changes, sent twice, same result) and, on real Postgres + PowerSync, two accounts that only receive their own rows. **Desktop ✅ 2026-12-26** (tested against a local server): `src-tauri/src/sync.rs` has the connector (up to 500 changes a request, whole transactions, in order) and reports one status to the webview; two tables of this PC only, `account_owner` (whose data this is; without it, or with another account's session, nothing connects) and `unsynced_changes` (what the server refused, shown until dismissed); signing out uploads, ends the session, deletes the data, and finishes on the next start if the app closed halfway. A forced sign-out with no connection can't end the session on the server: it runs out by itself, or `user:signout` ends it. **Known limits of the PowerSync crate (0.0.7)**, worked around in `sync.rs`: `disconnect()` reconnects after 5 s unless asked again, and its status says "connected" for a while after the connection breaks | 7.4 |
 | 7.6 | **Reminders:** the scheduler in `apps/server`, `reminders_sent`, `devices`, the WebSocket; on the PC the tray (close = hide, Quit in its menu), start hidden with `--autostart`, the Windows notification that opens the task. **Server side ✅ 2026-12-26** (`apps/server`, see its README): the scheduler runs core's rules every minute, `reminders_sent` and `devices`, the WebSocket `GET /api/devices/connect`; tried on real Postgres. **Desktop ✅ 2026-12-28** (v0.3.0): `reminders.rs` (the socket and the notification) and `background.rs` (the tray), section 7a | 7.1, 7.5 |
 
-Later: **2FA** (before other people use the app), **Linux**, a dashboard, journaling, web (reuses `core` and `data`), the global quick-add shortcut and window state.
+**Phase 9, sound** (a first proposal, to settle by ear):
+
+| Action | Sound |
+|---|---|
+| Tick a task | The main one: short, bright, a little different each time so it doesn't tire |
+| "Water 1/4 … 4/4" | The same one, a note higher with each copy; the last one resolves |
+| The day's last task | The tick, plus a short closing phrase |
+| Untick, Undo | The tick, backwards |
+| Add a task | A soft pop |
+| Move, cancel, let go, delete | One quiet sound each, never a sad one |
+| Publish a routine, end it | The two long ones, about a second |
+| Switches, tabs, the time wheels | A barely audible click |
+
+- **Missed never sounds**: it's a fact, never a guilt trip.
+- **Only your own actions sound**, on the device where you do them: nothing for what arrives by sync. Many at once make one sound.
+- **Made for the app**, in the pixel look: short 8-bit-like sounds with a soft edge, bundled with it.
+- **Settings → Sound**: on/off and volume, per device. The phone follows its silent mode and adds a light vibration.
+- **It never delays an action**: the task is ticked whether or not the sound plays.
+- **Which action makes which sound** is one list in `packages/app`; each app only plays it.
+- Still open: whether typing and moving between screens sound, whether it starts on, and a sound of its own for reminders (Android fixes a channel's sound when it's created, so that needs a new channel).
+
+Later: **web** (reuses `core` and `data`), Linux, window state.
+
+Maybe, not decided (2026-12-29): task search, snoozing a reminder, natural-language quick-add and its global shortcut, themes, sharing routines and protocols. Dropped: NFC tags, protocols read aloud, a live wallpaper. AI: not for now.
 
 **Phase 6, from two weeks of daily use (2026-11-25):**
 

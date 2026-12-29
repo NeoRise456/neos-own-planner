@@ -9,7 +9,7 @@ On Windows and Android, with sync between them. It's an extended todo app. On to
   <img src="screenshots/phone-todo.png" width="25.3%" alt="Todo on Android: the same day, with the same tasks and the same 9 of 17 done">
 </p>
 
-> **Status: v0.3, on Windows and Android.** One planner on both: what you do on one device shows on the other in seconds, everything works offline, and reminders arrive with the app closed. It's used daily by its author. Next: Apple. See [Roadmap](#roadmap).
+> **Status: v0.3, on Windows and Android.** One planner on both: what you do on one device shows on the other in seconds, everything works offline, and reminders arrive with the app closed. It's used daily by its author. Next: sound. See [Roadmap](#roadmap).
 >
 > **Download**, from the [Releases page](https://github.com/NeoRise456/neos-own-planner/releases):
 > - **Windows 10/11:** `NeoPlanner-0.3.1-setup.exe`. It isn't code-signed yet, so SmartScreen may warn: *More info → Run anyway*.
@@ -228,6 +228,8 @@ From [`docs/PLAN.md`](docs/PLAN.md) §14.
 **Next**
 
 9. **A week of real use on both devices** ← we are here
-10. **Apple**: a Mac app from the desktop code, then an iPhone app from the phone code
+10. **Sound**: a satisfying sound for everything you do, on both apps
+11. **History**: one screen for looking back, with the year in squares, a journal note per day and a few statistics
+12. **Accounts for other people**: password recovery, sign-in with Google and GitHub, two-step sign-in, data export, a signed Windows installer
 
-Later: two-step sign-in (before other people get accounts), a dashboard, journaling, web, a global quick-add shortcut.
+Later: web. Maybe: task search, snoozing a reminder, typing "dentist tomorrow 3pm", a global quick-add shortcut, themes, sharing routines and protocols.
