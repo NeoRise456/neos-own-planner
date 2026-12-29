@@ -93,7 +93,7 @@ A setting that moves "now": the calendar's now line, which day is today, and whe
 ## Views
 
 - **Todo**: today by default, day by day. Its sections are Missed, Scheduled, During the day and Anytime, plus collapsible Done and Cancelled lists.
-- **Calendar**: week and month. Timed tasks show as blocks (side by side when they overlap), with a "now" line, deadlines and the tasks that run through the day. Click an empty slot to add a task there.
+- **Calendar**: week and month. Timed tasks show as blocks (one inside a longer one sits on it), with a "now" line, deadlines and the tasks that run through the day. **Add mode** turns empty space into new tasks, so a stray click never makes one.
 - **Routines**: purpose, period, entries and consistency.
 - **Protocols**: the steps, and where each protocol is used.
 - **Settings**: your account, reminders, the time zone, list defaults, open at startup, and your tags (rename, recolor, merge, delete).
@@ -169,7 +169,7 @@ Everything is saved in a SQLite file: `%APPDATA%\com.neo.planner\planner-dev.db`
 | Screen | Try |
 |---|---|
 | **Todo** | quick-add (Enter; on a later day it lands on that day) · tick / untick · click a title → task panel: Done/Undo, Move, Edit (notes, tags, start, due, duration), Cancel (Undo in the toast) · on a done task: **Done → Change** its time · Edit → Delete (Undo in the toast) · tag chips → only that tag's tasks · in the panel or Edit, type in **Tags**: it searches your tags (↑ ↓ + Enter), or ends with *Create “…”* · move a task to yesterday → it shows in **Missed** → tick it → *Done now / on time / Pick a time* · ‹ Today › or click the date to jump to any day · restart the app: everything is still there |
-| **Calendar** | ‹ Today › weeks · click an empty slot → New task at that time · hover a day's all-day cell → **+** for a task that day · **New task** button · click a block, deadline or row → the task panel (tick, move, edit) · tag chips filter · now line · Week / Month (click a day in Month → its week) |
+| **Calendar** | ‹ Today › weeks · **Add mode**: click an empty slot → New task at that time, or the **+** in a day's all-day cell → a task that day · click a block, deadline or row → the task panel (tick, move, edit) · tag chips filter · now line · Week / Month (click a day in Month → its week) |
 | **Routines** | **New routine** (a draft) → **Add entry**: Gym weekly Mon/Wed/Fri at 18:00, 1h, with a protocol; Water daily, a count of 4 → **Publish** → its tasks show in Todo and Calendar from today ("Water 2/4" is one row) · tick or move one → it's saved (a moved one says "moved from Fri") · consistency and each entry's recent squares · change an entry (applies from today on) · *Back to draft* / *Delete* only while nothing is done · **End today**, Change end date, **Duplicate** (→ a new draft) |
 | **Protocols** | **New protocol** → add steps (Enter) · click a step to edit it · hover → remove (Undo) · rename by clicking the title · sidebar groups active / unused / past · pick one in an entry or a task (**+ Add a protocol**) → its steps show in the task panel · Delete (only unused ones) |
 | **Settings** | time zone (moves the sidebar clock and the calendar now line) · list defaults · open when the computer starts (installed app only) · **Tags**: rename, recolor, merge (rename to an existing name), delete (Undo), add · link to the component sheet |
