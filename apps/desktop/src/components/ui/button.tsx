@@ -56,10 +56,10 @@ export const IconButton = forwardRef<
     aria-label={label}
     title={label}
     className={cn(
-      "inline-flex size-8 shrink-0 items-center justify-center rounded-btn transition-colors duration-[120ms]",
-      tone === "plain" && "text-[#E5E5E5] hover:bg-ink-line-faint",
-      tone === "filled" && "bg-ink-fill text-[#E5E5E5] hover:bg-ink-fill-hover",
-      tone === "muted" && "text-fg-disabled hover:bg-ink-line-faint",
+      "inline-flex size-8 shrink-0 items-center justify-center rounded-btn transition-colors duration-[120ms] disabled:cursor-default disabled:text-[#555555]",
+      tone === "plain" && "text-[#E5E5E5] enabled:hover:bg-ink-line-faint",
+      tone === "filled" && "bg-ink-fill text-[#E5E5E5] enabled:hover:bg-ink-fill-hover",
+      tone === "muted" && "text-fg-disabled enabled:hover:bg-ink-line-faint",
       className,
     )}
     {...props}
