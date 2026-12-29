@@ -10,7 +10,7 @@ On Windows and Android, with sync between them. It's an extended todo app. On to
 >
 > **Download**, from the [Releases page](https://github.com/NeoRise456/neos-own-planner/releases):
 > - **Windows 10/11:** `NeoPlanner-0.3.0-setup.exe`. It isn't code-signed yet, so SmartScreen may warn: *More info → Run anyway*.
-> - **Android** (64-bit ARM): `NeoPlanner-android-0.2.0.apk`. It isn't on Google Play, so Android asks you to allow installing it.
+> - **Android** (64-bit ARM): `NeoPlanner-android-0.2.1.apk`. It isn't on Google Play, so Android asks you to allow installing it.
 >
 > **No account needed:** without one, each app is a complete planner that lives only on that device. Sync and reminders need an account, and the server behind these downloads is the author's own, with sign-up closed. To have them, [run your own server](#sync-and-reminders-on-your-own-server).
 

@@ -372,6 +372,22 @@ signed in to the same one), 2026-12-28. Battery saver was on, and nothing was ch
 | Signing out | About 3 s. The phone's copy and its notifications are gone |
 | P133 | Installing by cable shows no warning. ColorOS's App Market then opens its own "Security test" page, with ads: Back leaves it |
 
+**0.2.0 on the same phone** against production, mobile data only, battery saver on (8 %), 2026-12-29, with the test account:
+
+| What | Result |
+|---|---|
+| 0.2.0 over 0.1.0 | Data and session kept |
+| Four reminders, app closed (once swiped away from the recent ones) | On screen at :00 to :02 of their minute, all with "Done" |
+| "Done", app closed | The notification left in 1 s, the task was ticked and reached the server, and the app didn't open |
+| "Done" on a routine's task that wasn't stored yet | Ticked, and the routine counted "1 of 1 done" |
+| "Done" with mobile data off | Ticked at once; it uploaded by itself when the data came back |
+| Locked, deep sleep forced with `dumpsys` | On screen at 00:48:00. "Done" worked on the lock screen without unlocking |
+| ColorOS shows the button only on an expanded notification | The small arrow opens it. Android's rule, not the app's |
+| Routine, entry, publish, protocol and steps, tag and rename, delete all | Fine, and the same after signing out and in |
+| First download, 45 rows | **22 s at 0 %**, twice. The server had sent it all in 0.4 s: see "The sync stream asks for gzip" in MOBILE.md. Fixed in 0.2.1 (emulator, local server): 386 tasks in under 1.5 s, and 40 changes at once in 2.4 s, not 18 |
+
+Not tried: after a restart, and "Super power saving".
+
 **A trap when testing reminders on the emulator:** its idle connection to Google dies without a word, and a reminder can
 take 10 minutes. Turn the Wi-Fi off and on just before. `dumpsys activity service com.google.android.gms/.gcm.GcmService`
 says when each one was received.

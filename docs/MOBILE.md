@@ -143,6 +143,10 @@ import `@powersync/*` there: `SyncEngine` says what it needs, and `apps/mobile/s
   view inside it, with `keyboardVerticalOffset={-insets.bottom}` (`ui/form-screen.tsx`). A tab needs neither: the bar has that padding, and leaves.
 - Business rules stay in `core`, labels and hooks in `@planner/app`: a screen here only draws them.
 - Never import `@planner/data/powersync-schema`: it brings the desktop's PowerSync version.
+- **The sync stream asks for gzip** (`syncFetch`, `data/db.ts`). Left to choose, `expo/fetch` (58.1.5) asks for zstd first, and its
+  Android reader (zstd-kmp-okio 0.4.0) holds the end of what arrived until more does. PowerSync then says nothing for 20 s, so
+  the first download, or some 40 changes at once, waited that long; one change alone didn't. Before taking it out, change
+  40 rows at once and time them.
 - Metro must be restarted after `pnpm install`. Never start it with `CI=1`: it stops watching files, and new ones are a 404.
 - Restart the app after editing `packages/*` or `src/data`: Fast Refresh leaves the screens watching the old database.
 
