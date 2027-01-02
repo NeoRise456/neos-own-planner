@@ -57,7 +57,11 @@
 }
 
 :root {
-  --pad: clamp(20px, 5vw, 72px);
+  /* The page stops growing once its content is 1240px wide, and stays in the middle. --u is 1% of
+     its width (use it, not vw), --edge what's left over on each side. */
+  --u: min(1vw, 13.84px);
+  --edge: max(0px, (100% - 1384px) / 2);
+  --pad: calc(var(--edge) + clamp(20px, 5.2 * var(--u), 72px));
   --line: #1f1f1f;
   --soft: #bdbdbd;
   --dim: #9a9a9a;
@@ -105,7 +109,7 @@ h2 {
 }
 h2 {
   position: relative;
-  font-size: clamp(36px, 6.4vw, 98px);
+  font-size: clamp(36px, 6.4 * var(--u), 98px);
 }
 h1 span,
 h2 span {
@@ -119,7 +123,7 @@ h2 span {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: clamp(24px, 5vw, 96px);
+  gap: clamp(24px, 5 * var(--u), 96px);
   padding: 0 var(--pad);
 }
 .head h2 {
@@ -128,7 +132,7 @@ h2 span {
 .text {
   margin: 0;
   max-width: 30em;
-  font-size: clamp(18px, 1.5vw, 25px);
+  font-size: clamp(18px, 1.5 * var(--u), 25px);
   line-height: 1.45;
   color: #d0d0d0;
 }
@@ -167,7 +171,7 @@ nav svg {
 /* Cover */
 .hero {
   position: relative;
-  min-height: calc(max(100svh, 760px) + 11vw);
+  min-height: max(720px, 74 * var(--u));
   padding-bottom: 64px;
 }
 #dots {
@@ -181,8 +185,8 @@ nav svg {
 h1 {
   position: relative;
   z-index: 4;
-  padding: clamp(92px, 6.6vw, 98px) var(--pad) 0;
-  font-size: clamp(42px, 7.3vw, 138px);
+  padding: clamp(92px, 6.6 * var(--u), 98px) var(--pad) 0;
+  font-size: clamp(42px, 7.3 * var(--u), 138px);
 }
 h1 i {
   display: inline-block;
@@ -191,11 +195,11 @@ h1 i {
 .say {
   position: relative;
   z-index: 3;
-  width: min(31.5vw, 600px);
-  margin: clamp(26px, 2.4vw, 40px) var(--pad) 0;
+  width: min(31.5 * var(--u), 600px);
+  margin: clamp(26px, 2.4 * var(--u), 40px) var(--pad) 0;
   background: #000;
   box-shadow: 0 0 22px 22px #000; /* keeps the dots off the words */
-  font-size: clamp(21px, 1.85vw, 34px);
+  font-size: clamp(21px, 1.85 * var(--u), 34px);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.015em;
@@ -208,17 +212,17 @@ h1 i {
   flex-direction: column;
   align-items: flex-start;
   width: max-content;
-  margin: clamp(28px, 2.5vw, 42px) var(--pad) 0;
+  margin: clamp(28px, 2.5 * var(--u), 42px) var(--pad) 0;
 }
 .get {
   display: inline-flex;
   align-items: center;
   gap: 0.7em;
-  height: clamp(68px, 5.4vw, 98px);
+  height: clamp(68px, 5.4 * var(--u), 98px);
   padding: 0 1.3em;
   border-radius: 10px;
   color: #0d0d0d;
-  font: clamp(20px, 1.85vw, 34px) / 1 var(--pixel);
+  font: clamp(20px, 1.85 * var(--u), 34px) / 1 var(--pixel);
   white-space: nowrap;
   transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -244,7 +248,7 @@ h1 i {
   transform: rotate(-4deg);
 }
 .btns .android {
-  margin: 8px 0 0 clamp(40px, 4.6vw, 88px);
+  margin: 8px 0 0 clamp(40px, 4.6 * var(--u), 88px);
   transform: rotate(3deg);
 }
 .btns .get:hover,
@@ -268,18 +272,18 @@ h1 i {
   background: #000;
 }
 .pc {
-  left: 40%;
-  top: clamp(300px, 31vw, 570px);
-  width: clamp(520px, 66vw, 1500px);
+  left: calc(var(--edge) + 40 * var(--u));
+  top: clamp(300px, 31 * var(--u), 570px);
+  width: clamp(520px, 66 * var(--u), 1500px);
   border-radius: 10px;
   transform: rotate(-6deg);
   transform-origin: 0 0;
 }
 .devices .phone {
   z-index: 2;
-  right: clamp(12px, 3vw, 64px);
-  top: clamp(300px, 22vw, 425px);
-  width: clamp(170px, 19vw, 380px);
+  right: calc(var(--edge) + 3 * var(--u));
+  top: max(262px, 24 * var(--u));
+  width: clamp(170px, 19 * var(--u), 380px);
   border-radius: 28px;
   transform: rotate(7deg);
 }
@@ -291,8 +295,9 @@ h1 i {
 .stage {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   height: max(100svh, 640px);
-  padding: clamp(72px, 8vw, 92px) var(--pad) clamp(20px, 3vw, 40px);
+  padding: clamp(72px, 8 * var(--u), 92px) var(--pad) clamp(20px, 3 * var(--u), 40px);
   overflow: hidden;
 }
 .motion .day {
@@ -307,7 +312,7 @@ h1 i {
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: clamp(18px, 2.6vw, 36px);
+  margin-bottom: clamp(18px, 2.6 * var(--u), 36px);
 }
 .top h2 {
   flex: 1;
@@ -323,7 +328,7 @@ h1 i {
 }
 .clock b {
   display: block;
-  font: 900 clamp(64px, 12vw, 184px) / 0.8 Doto, monospace;
+  font: 900 clamp(64px, 12 * var(--u), 184px) / 0.8 Doto, monospace;
   letter-spacing: -0.06em;
 }
 .clock small {
@@ -335,6 +340,7 @@ h1 i {
 #board {
   position: relative;
   flex: 1;
+  max-height: 780px;
   display: grid;
   grid-template-rows: repeat(7, minmax(0, 1fr));
   margin: 0;
@@ -344,12 +350,12 @@ h1 i {
 }
 #board li {
   display: grid;
-  grid-template-columns: clamp(92px, 15vw, 210px) minmax(0, 1fr);
+  grid-template-columns: clamp(92px, 15 * var(--u), 210px) minmax(0, 1fr);
   align-items: center;
   border-bottom: 1px solid var(--line);
 }
 time {
-  font: clamp(14px, 1.7vw, 22px) / 1 var(--pixel);
+  font: clamp(14px, 1.7 * var(--u), 22px) / 1 var(--pixel);
   color: var(--dim);
 }
 .card {
@@ -359,7 +365,7 @@ time {
   gap: 14px;
   height: calc(100% - 10px);
   min-height: 40px;
-  padding: 0 clamp(12px, 1.6vw, 22px);
+  padding: 0 clamp(12px, 1.6 * var(--u), 22px);
   border: 1px solid color-mix(in srgb, var(--tone) 60%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, var(--tone) 24%, #000);
@@ -379,7 +385,7 @@ time {
   stroke-width: 3;
 }
 .card strong {
-  font-size: clamp(16px, 1.9vw, 25px);
+  font-size: clamp(16px, 1.9 * var(--u), 25px);
   font-weight: 700;
   letter-spacing: -0.015em;
   white-space: nowrap;
@@ -410,30 +416,30 @@ time {
 .week,
 .how,
 .download {
-  padding-top: clamp(110px, 14vw, 230px);
+  padding-top: clamp(110px, 14 * var(--u), 230px);
 }
 .routines {
-  padding-top: clamp(60px, 7vw, 120px);
+  padding-top: clamp(60px, 7 * var(--u), 120px);
 }
 .week .devices {
   position: relative;
   inset: auto;
-  height: 54vw;
-  margin-top: clamp(20px, 2vw, 36px);
+  height: calc(54 * var(--u));
+  margin-top: clamp(20px, 2 * var(--u), 36px);
   -webkit-mask: linear-gradient(#000 74%, transparent 98%);
   mask: linear-gradient(#000 74%, transparent 98%);
 }
 .week .pc {
-  left: 20%;
-  top: 3.5vw;
-  width: 72vw;
+  left: calc(var(--edge) + 20 * var(--u));
+  top: calc(3.5 * var(--u));
+  width: calc(72 * var(--u));
   transform: rotate(4deg);
 }
 .week .phone {
-  left: clamp(20px, 5.5vw, 110px);
+  left: calc(var(--edge) + 5.5 * var(--u));
   right: auto;
-  top: 6vw;
-  width: 19vw;
+  top: calc(6 * var(--u));
+  width: calc(19 * var(--u));
   transform: rotate(-6deg);
 }
 
@@ -442,7 +448,7 @@ time {
 }
 .routines .text {
   max-width: 25em;
-  margin-top: clamp(24px, 2.6vw, 44px);
+  margin-top: clamp(24px, 2.6 * var(--u), 44px);
 }
 /* Only for screen readers. */
 .unseen {
@@ -459,7 +465,7 @@ time {
 }
 .score b {
   display: block;
-  font-size: clamp(110px, 19vw, 360px);
+  font-size: clamp(110px, 19 * var(--u), 360px);
   font-weight: 800;
   line-height: 0.74;
   letter-spacing: -0.06em;
@@ -467,46 +473,46 @@ time {
 }
 .score small {
   display: block;
-  margin-top: clamp(22px, 2.4vw, 40px);
-  font: clamp(14px, 1.15vw, 18px) / 1.3 var(--pixel);
+  margin-top: clamp(22px, 2.4 * var(--u), 40px);
+  font: clamp(14px, 1.15 * var(--u), 18px) / 1.3 var(--pixel);
   color: var(--dim);
 }
 .rows {
-  margin: clamp(40px, 5vw, 84px) var(--pad) 0;
+  margin: clamp(40px, 5 * var(--u), 84px) var(--pad) 0;
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--line);
 }
 .rows li {
   display: grid;
-  grid-template-columns: clamp(150px, 21vw, 380px) minmax(0, 1fr) 4.2em;
-  gap: clamp(12px, 2vw, 36px);
+  grid-template-columns: clamp(150px, 21 * var(--u), 380px) minmax(0, 1fr) 4.2em;
+  gap: clamp(12px, 2 * var(--u), 36px);
   align-items: center;
-  padding: clamp(18px, 1.9vw, 32px) 0;
+  padding: clamp(18px, 1.9 * var(--u), 32px) 0;
   border-bottom: 1px solid var(--line);
 }
 .rows strong {
   display: block;
-  font-size: clamp(20px, 2vw, 34px);
+  font-size: clamp(20px, 2 * var(--u), 34px);
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
 .rows small {
-  font: clamp(13px, 1.05vw, 17px) / 1.4 var(--pixel);
+  font: clamp(13px, 1.05 * var(--u), 17px) / 1.4 var(--pixel);
   color: var(--dim);
 }
 .rows .n {
-  font: clamp(15px, 1.3vw, 21px) / 1.4 var(--pixel);
+  font: clamp(15px, 1.3 * var(--u), 21px) / 1.4 var(--pixel);
   text-align: right;
 }
 .squares {
   display: grid;
   grid-template-columns: repeat(22, minmax(0, 1fr));
-  gap: clamp(3px, 0.42vw, 8px);
+  gap: clamp(3px, 0.42 * var(--u), 8px);
 }
 .squares i {
   aspect-ratio: 1;
-  border-radius: clamp(2px, 0.3vw, 5px);
+  border-radius: clamp(2px, 0.3 * var(--u), 5px);
   background: #171717;
 }
 .squares .y {
@@ -518,15 +524,15 @@ time {
 
 .how {
   display: grid;
-  grid-template-columns: clamp(220px, 27vw, 430px) minmax(0, 1fr);
-  gap: clamp(32px, 7vw, 130px);
+  grid-template-columns: clamp(220px, 27 * var(--u), 430px) minmax(0, 1fr);
+  gap: clamp(32px, 7 * var(--u), 130px);
   align-items: start;
   padding-right: var(--pad);
   padding-left: var(--pad);
 }
 .how picture {
   position: sticky;
-  top: max(24px, calc((100svh - 60vw) / 2));
+  top: max(24px, calc((100svh - 60 * var(--u)) / 2));
 }
 .how img {
   display: block;
@@ -535,10 +541,10 @@ time {
   margin-left: auto;
 }
 .how .text {
-  margin-top: clamp(22px, 2.4vw, 40px);
+  margin-top: clamp(22px, 2.4 * var(--u), 40px);
 }
 .steps {
-  margin: clamp(32px, 4vw, 68px) 0 0;
+  margin: clamp(32px, 4 * var(--u), 68px) 0 0;
   padding: 0;
   list-style: none;
   counter-reset: step;
@@ -546,10 +552,10 @@ time {
 .steps li {
   display: flex;
   align-items: baseline;
-  gap: clamp(16px, 2vw, 36px);
-  padding: clamp(13px, 1.35vw, 23px) 0;
+  gap: clamp(16px, 2 * var(--u), 36px);
+  padding: clamp(13px, 1.35 * var(--u), 23px) 0;
   border-top: 1px solid var(--line);
-  font-size: clamp(20px, 2.3vw, 40px);
+  font-size: clamp(20px, 2.3 * var(--u), 40px);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -557,25 +563,25 @@ time {
 .steps li::before {
   counter-increment: step;
   content: counter(step, decimal-leading-zero);
-  font: clamp(14px, 1.15vw, 19px) / 1 var(--pixel);
+  font: clamp(14px, 1.15 * var(--u), 19px) / 1 var(--pixel);
   letter-spacing: 0;
   color: var(--dim);
 }
 
 .download {
-  padding-bottom: clamp(90px, 10vw, 170px);
+  padding-bottom: clamp(90px, 10 * var(--u), 170px);
 }
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: clamp(16px, 2vw, 32px);
-  margin: clamp(40px, 5vw, 84px) var(--pad) 0;
+  gap: clamp(16px, 2 * var(--u), 32px);
+  margin: clamp(40px, 5 * var(--u), 84px) var(--pad) 0;
 }
 .pair .get {
   display: flex;
   justify-content: center;
-  height: clamp(84px, 9.4vw, 172px);
-  font-size: clamp(20px, 2.35vw, 44px);
+  height: clamp(84px, 9.4 * var(--u), 172px);
+  font-size: clamp(20px, 2.35 * var(--u), 44px);
   transition: transform 0.55s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 .motion .pair:not(.set) .windows {
@@ -586,7 +592,7 @@ time {
 }
 .pair p {
   max-width: 32em;
-  margin: clamp(30px, 2.7vw, 46px) 0 0;
+  margin: clamp(30px, 2.7 * var(--u), 46px) 0 0;
   color: var(--soft);
 }
 .pair b {
@@ -595,7 +601,7 @@ time {
   color: #fff;
 }
 .sync {
-  margin: clamp(40px, 4.4vw, 72px) var(--pad) 0;
+  margin: clamp(40px, 4.4 * var(--u), 72px) var(--pad) 0;
   padding-top: 24px;
   border-top: 1px solid var(--line);
   color: var(--soft);
@@ -604,7 +610,7 @@ time {
 /* Foot: the links start where the letters under them do, 18, 30 and 36 squares in, of 40.8 */
 footer {
   position: relative;
-  padding: clamp(40px, 5vw, 84px) var(--pad) clamp(36px, 4vw, 64px);
+  padding: clamp(40px, 5 * var(--u), 84px) var(--pad) clamp(36px, 4 * var(--u), 64px);
   border-top: 1px solid var(--line);
 }
 #name {
@@ -615,7 +621,7 @@ footer {
 }
 .foot {
   position: absolute;
-  top: clamp(40px, 5vw, 84px);
+  top: clamp(40px, 5 * var(--u), 84px);
   right: var(--pad);
   width: calc((100% - 2 * var(--pad)) * 0.5588);
   display: grid;
@@ -624,7 +630,7 @@ footer {
 .foot p {
   margin: 0;
   padding-right: 2em;
-  font-size: clamp(18px, 1.6vw, 27px);
+  font-size: clamp(18px, 1.6 * var(--u), 27px);
   font-weight: 600;
   line-height: 1.32;
   letter-spacing: -0.01em;
@@ -635,7 +641,7 @@ footer {
   margin: 0;
   padding: 0;
   list-style: none;
-  font: clamp(15px, 1.2vw, 20px) / 1.2 var(--pixel);
+  font: clamp(15px, 1.2 * var(--u), 20px) / 1.2 var(--pixel);
   color: var(--soft);
 }
 .foot a {
@@ -653,20 +659,20 @@ footer {
 .prose {
   max-width: calc(44em + 2 * var(--pad));
   min-height: 100svh; /* the foot starts below the window, where its name can form */
-  padding: clamp(120px, 12vw, 190px) var(--pad) clamp(80px, 9vw, 150px);
+  padding: clamp(120px, 12 * var(--u), 190px) var(--pad) clamp(80px, 9 * var(--u), 150px);
   color: #d0d0d0;
-  font-size: clamp(17px, 1.3vw, 20px);
+  font-size: clamp(17px, 1.3 * var(--u), 20px);
   line-height: 1.6;
 }
 .prose h1 {
   position: static;
   padding: 0;
-  font-size: clamp(42px, 6.4vw, 98px);
+  font-size: clamp(42px, 6.4 * var(--u), 98px);
   color: #f5f5f5;
 }
 .prose h2 {
   margin: 2em 0 0.5em;
-  font-size: clamp(23px, 2vw, 32px);
+  font-size: clamp(23px, 2 * var(--u), 32px);
   letter-spacing: -0.02em;
   line-height: 1.2;
   color: #f5f5f5;
@@ -695,27 +701,54 @@ footer {
 }
 
 @media (max-width: 1000px) {
-  .say {
-    width: 270px;
-  }
-  .pc {
-    left: 45%;
-    width: 620px;
-  }
-  .devices .phone {
-    right: 36px;
-    top: 430px;
-    width: 160px;
-  }
-  .week .phone {
-    right: auto;
-    top: 6vw;
-    width: 19vw;
-  }
   .foot {
     position: static;
     width: auto;
     margin-bottom: 56px;
+  }
+}
+
+/* A tablet, or a narrow window: the words over the app, the phone beside the buttons. */
+@media (min-width: 641px) and (max-width: 1000px) {
+  .hero {
+    min-height: 0;
+    padding-bottom: 0;
+  }
+  h1 {
+    font-size: 7.2vw;
+  }
+  .say {
+    width: auto;
+    max-width: 24em;
+    margin-top: 3.4vw;
+    font-size: 3.3vw;
+  }
+  .btns {
+    margin-top: 4.4vw;
+  }
+  .btns .get {
+    height: 9.6vw;
+    font-size: 2.9vw;
+  }
+  .hero .devices {
+    position: relative;
+    inset: auto;
+    height: 82vw;
+    margin-top: -21vw;
+  }
+  .hero .pc {
+    left: 6vw;
+    top: 32vw;
+    width: 84vw;
+  }
+  .hero .phone {
+    right: 7vw;
+    top: 1vw;
+    width: 25vw;
+    border-radius: 3.2vw;
+  }
+  .pair .get {
+    font-size: 2.45vw;
   }
 }
 
