@@ -1,0 +1,29 @@
+---
+import { REPO } from "../site";
+
+interface Props {
+  /** "/" on the other pages, "" on the home page. */
+  home: string;
+}
+const { home } = Astro.props;
+---
+
+<footer>
+  <div class="foot">
+    <p>Put your day in order, one thing at a time.</p>
+    <ul>
+      <li><a href={`${home}#day`}>How it works</a></li>
+      <li><a href={`${home}#routines`}>Routines</a></li>
+      <li><a href={`${home}#protocols`}>Protocols</a></li>
+    </ul>
+    <ul>
+      <li><a href={`${home}#download`}>Download</a></li>
+      <li><a href={REPO}>GitHub</a></li>
+      <li><a href="/privacy/">Privacy</a></li>
+    </ul>
+  </div>
+  <canvas id="name" role="img" aria-label="NeoPlanner"></canvas>
+</footer>
+<script>
+  import "../scripts/name";
+</script>

@@ -1,0 +1,7 @@
+---
+/** The logo: a P of 4px squares with 1px between them (design/brand/planner-logo.svg). */
+const rows = ["1111", "10001", "10001", "1111", "1", "1", "1"];
+const path = rows.flatMap((row, y) => [...row].map((on, x) => (on === "1" ? `M${x * 5} ${y * 5}h4v4h-4z` : ""))).join("");
+---
+
+<svg viewBox="0 0 24 34" aria-hidden="true"><path d={path}></path></svg>

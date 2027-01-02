@@ -16,6 +16,8 @@
 
 > **v13 (2026-12-29):** **Apple is off the plan**: it needs a paid account, and there's no Apple device to try it on. After the week of daily use comes **sound** (phase 9), then **History** (10) and **accounts for other people** (11).
 
+> **v14 (2027-01-01):** **Apple is back on the plan**: NeoPlanner is coming to the **Mac and the iPhone** (phase 12), once there are Apple devices to try it on. No date yet, and the order of the phases before it doesn't change.
+
 ## 1. Core idea
 **One kind of thing — the Task: a single real-life action that's done, not done, missed or cancelled.**
 
@@ -31,7 +33,7 @@ Views: **Todo**, **Calendar**, **Routines**, **Protocols**, **Settings** (see se
 
 The data layer is built **sync-ready** (section 7) so turning sync on needs no data migration.
 
-Not now: 2FA and data export (phase 11), Apple, Linux, a dashboard.
+Not now: 2FA and data export (phase 11), Mac and iPhone (phase 12), Linux, a dashboard.
 
 ---
 
@@ -44,8 +46,9 @@ Not now: 2FA and data export (phase 11), Apple, Linux, a dashboard.
 | Done ✅ (v0.3) | **Desktop (Windows)** | **Tauri 2** + React + TypeScript (+ a thin Rust shell) |
 | Done ✅ (phase 7) | Sync + login + reminders | **Self-hosted PowerSync** + Postgres + own write API + Better Auth, on our VPS (sections 7, 7a) |
 | Done ✅ (phase 8, first version) | Android | React Native (Expo), APK — same `core`, `data` and `app` packages |
-| Dropped (2026-12-29) | Mac, iPhone | Apple's paid account, and no device to try it on |
-| Later | Web | React — same `core` and `data` packages |
+| Planned (phase 12; dropped 2026-12-29, back 2027-01-01) | Mac, iPhone | The Mac from the Tauri app, the iPhone from the Expo one. Waits for Apple devices to try them on and Apple's paid account |
+| Later | Web (the planner in the browser) | React — same `core` and `data` packages |
+| Built 2027-01-01, not online yet | The website (`apps/web`: what NeoPlanner is, and its downloads) | Astro, static pages served by Caddy on our VPS ([WEB-SETUP.md](WEB-SETUP.md)) |
 
 ## 4. Desktop shell — Tauri 2
 
@@ -272,6 +275,7 @@ neos-own-planner/                 pnpm monorepo
                                   the PowerSync plugin, the account and the sync connector
     server/                       (phase 7) write API + Better Auth + reminder scheduler
     mobile/                       (phase 8) React Native (Expo), Android
+    web/                          the website: Astro, static, on its own (nothing from packages/)
   infra/                          (phase 7) docker-compose: postgres, powersync-service, server,
                                   deployed through Dokploy; sync streams config
 ```
@@ -370,6 +374,7 @@ Tag >──────────────────────< Task, R
 | **9. Sound** (added 2026-12-29) | Every action has its own satisfying sound, on the PC and the phone (below) | You leave it on after a week of use |
 | **10. History** (added 2026-12-29, not designed) | One screen for looking back: the year with a square per day, a day with what was done and a journal note, and a few statistics about routines. Todo stays the home; no dashboard | To settle when it's designed |
 | **11. Accounts for other people** (added 2026-12-29, not designed) | Password recovery, sign-in with Google and GitHub, 2FA, data export, a signed Windows installer | Someone else can sign up, get back in and take their data out |
+| **12. Mac and iPhone** (added 2027-01-01, not designed) | NeoPlanner on both, on the same `core`, `data`, `app`, server and sync. Needs a Mac, an iPhone and Apple's paid account; it can start as soon as they're here | A task ticked on the iPhone shows on the Mac, the PC and the Android phone |
 
 **Phase 7, step by step:**
 

@@ -152,6 +152,7 @@ The first `pnpm dev` compiles the Rust side and takes a few minutes; after that 
 | `pnpm build:desktop` | Windows installer (`.msi` / `.exe`) in `apps/desktop/src-tauri/target/release/bundle` |
 | `pnpm build:setup` | The same, inside our own setup window: the file to give people, in `apps/setup/dist` |
 | `pnpm --filter mobile release` | The signed Android app, installed on the phone plugged in by USB |
+| `pnpm --filter web dev` | The website: http://localhost:4321 |
 | `pnpm test` | Run every package's tests |
 | `pnpm check` | Build every app, type-check every package and run the tests |
 
@@ -202,6 +203,7 @@ neos-own-planner/
     setup/             the setup window around the Windows installer
     mobile/            the Android app: Expo + React Native
     server/            accounts, sync and reminders: Hono + Better Auth + Postgres
+    web/               the website: Astro, static pages
 ```
 
 ## Roadmap

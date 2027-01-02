@@ -1,0 +1,153 @@
+---
+import desktopCalendar from "../assets/desktop-calendar.png";
+import desktopTodo from "../assets/desktop-todo.png";
+import phoneCalendar from "../assets/phone-calendar.png";
+import phoneTask from "../assets/phone-task.png";
+import phoneTodo from "../assets/phone-todo.png";
+import Get from "../components/Get.astro";
+import Screen from "../components/Screen.astro";
+import { DAY } from "../day";
+import Base from "../layouts/Base.astro";
+import { ANDROID, WINDOWS } from "../site";
+
+/** The headline's words, each a little out of place: degrees, and em up or down. */
+const wrong = [
+  ["Just", -3, 0.02],
+  ["not", 3, -0.03],
+  ["what", -2.5, 0.05],
+  ["comes", 4, -0.04],
+  ["first.", -6, 0.05],
+] as const;
+
+/** "Get stronger" from the app's screenshots, day by day: 1 = done, 0 = missed. */
+const entries = [
+  { title: "Gym", when: "Tue, Thu, Sat", days: "111111111111111110" },
+  { title: "Run", when: "Mon, Fri", days: "0111111111111" },
+  { title: "Stretch", when: "Every day", days: "11101111011111101111101101110101111011111111" },
+];
+const doneIn = (days: string) => [...days].filter((d) => d === "1").length;
+const all = entries.map((e) => e.days).join("");
+const percent = Math.round((doneIn(all) / all.length) * 100);
+
+const steps = [
+  "5 min on the rowing machine, easy pace",
+  "Arm circles, 10 each way",
+  "Shoulder pass-throughs with a band, 12",
+  "Cat-cow, 8 slow reps",
+  "Hip openers, 6 per side",
+  "Bodyweight squats, 15",
+  "Push-ups, 10",
+  "Dead hang, 30 seconds",
+  "Empty bar set of the first lift, 10",
+  "Drink some water and start the timer",
+];
+---
+
+<Base description="A planner for Windows and Android that shows what to do now and what can wait. Free, and you don’t need an account.">
+  <section class="hero">
+    <canvas id="dots" aria-hidden="true"></canvas>
+    <h1>
+      <span>You know what to do.</span>
+      <span class="wrong">{wrong.map(([word, turn, up]) => <><i style={`rotate:${turn}deg;translate:0 ${up}em`}>{word}</i>{" "}</>)}</span>
+    </h1>
+    <p class="say">A planner that shows what to do now and what can wait. Free, and you don’t need an account.</p>
+    <div class="btns"><Get system="Windows" /><Get system="Android" /></div>
+    <div class="devices">
+      <Screen first kind="pc" src={desktopTodo} alt="NeoPlanner on Windows, showing one day of tasks" sizes="(max-width: 640px) 560px, (max-width: 1000px) 620px, 66vw" />
+      <Screen first kind="phone" src={phoneTodo} alt="The same day on Android" sizes="(max-width: 1000px) 172px, 19vw" />
+    </div>
+  </section>
+
+  <section class="day" id="day">
+    <div class="stage" id="stage">
+      <div class="top">
+        <h2>
+          <span class="before" id="before" aria-hidden="true"><span>Everything,</span><span class="in">all at once.</span></span>
+          <span id="after"><span>Same things,</span> <span class="in">in order.</span></span>
+        </h2>
+        <div class="clock" aria-hidden="true"><b id="clock">22:00</b><small id="count">7 of 7 done</small></div>
+      </div>
+      <ol id="board">
+        {
+          DAY.map((task) => (
+            <li class="done" style={`--tone:${task.tone}`}>
+              <time>{task.when}</time>
+              <div class="card">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5" /></svg>
+                <strong>{task.title}</strong>
+                {task.note && <em>{task.note}</em>}
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <section class="week">
+    <div class="head">
+      <h2><span>Then the</span> <span class="in">whole week.</span></h2>
+      <p class="text">Anything with a time sits at its hour, in its own color. Once it’s done, it fills in. Deadlines stay on top, where you can’t miss them.</p>
+    </div>
+    <div class="devices">
+      <Screen kind="pc" src={desktopCalendar} alt="A week in the NeoPlanner calendar on Windows, with tasks as colored blocks" sizes="(max-width: 640px) 600px, 72vw" />
+      <Screen kind="phone" src={phoneCalendar} alt="One day in the same calendar on Android" sizes="(max-width: 640px) 172px, 19vw" />
+    </div>
+  </section>
+
+  <section class="routines" id="routines">
+    <div class="head">
+      <div>
+        <h2><span>Set it up once.</span> <span class="in">It comes back.</span></h2>
+        <p class="text">The gym three days a week. A proper clean of the bedroom, the last Saturday of the month. A routine puts them in your day until the date you choose, and keeps count.</p>
+      </div>
+      <div class="score">
+        <span class="unseen">{percent}%, {doneIn(all)} of {all.length} done</span>
+        <b id="percent" aria-hidden="true">{percent}%</b><small id="days-done" aria-hidden="true">{doneIn(all)} of {all.length} done</small>
+      </div>
+    </div>
+    <ul class="rows" id="rows">
+      {
+        entries.map(({ title, when, days }) => (
+          <li>
+            <div><strong>{title}</strong><small>{when}</small></div>
+            <div class="squares" aria-hidden="true">{[...days].map((d) => <i class={d === "1" ? "y" : "x"} />)}</div>
+            <span class="n">{doneIn(days)}/{days.length}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="how" id="protocols">
+    <Screen kind="phone" src={phoneTask} alt="The task Gym on Android, with the steps of its warm-up under it" sizes="(max-width: 640px) 300px, 27vw" />
+    <div>
+      <h2><span>Not just when.</span> <span class="in">How, too.</span></h2>
+      <p class="text">Write the steps down once and they’re inside the task every time it comes round. NeoPlanner calls that a protocol. This one is a gym warm-up.</p>
+      <ol class="steps">{steps.map((step) => <li>{step}</li>)}</ol>
+    </div>
+  </section>
+
+  <section class="download" id="download">
+    <div class="head">
+      <h2><span>Now put yours</span> <span class="in">in order.</span></h2>
+      <p class="text">Free, with no account. Your tasks stay on your device, and everything works without internet.</p>
+    </div>
+    <div class="pair" id="pair">
+      <div>
+        <Get system="Windows" />
+        <p><b>Windows 10 and 11, version {WINDOWS.version}</b>The app isn’t signed yet, so Windows may warn you. Choose More info, then Run anyway.</p>
+      </div>
+      <div>
+        <Get system="Android" />
+        <p><b>Android 7 or newer, 64-bit ARM, version {ANDROID.version}</b>It isn’t on Google Play yet, so Android will ask you to allow the install.</p>
+      </div>
+    </div>
+    <p class="sync">Syncing your PC and your phone needs an account, and sign-up isn’t open yet.</p>
+  </section>
+</Base>
+<script>
+  import "../scripts/dots";
+  import "../scripts/day";
+  import "../scripts/sections";
+</script>

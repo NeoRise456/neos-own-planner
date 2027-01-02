@@ -1,0 +1,59 @@
+# Serves the built website (apps/web/dist, copied to /srv) inside its container.
+# Plain HTTP on 8080: Traefik, in front, does HTTPS and its certificate.
+{
+	auto_https off
+	admin off
+}
+
+:8080 {
+	root * {$SITE_ROOT:/srv}
+
+	log {
+		output stdout
+	}
+	# The container's own health check, every 30 seconds.
+	@health remote_ip 127.0.0.1
+	log_skip @health
+
+	# How long browsers keep each file. The first match wins.
+	map {path} {cache} {
+		# Astro puts a hash of the content in these names: a change is a new name.
+		~^/_astro/ "public, max-age=31536000, immutable"
+		# Pages: ask every time, a 304 if nothing changed.
+		~\.html$ "no-cache"
+		# Other files: favicon, social image, robots.txt.
+		~\.[^/]+$ "public, max-age=86400"
+		default "no-cache"
+	}
+
+	header {
+		Cache-Control {cache}
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
+
+	# Astro writes /privacy/index.html. /privacy/ is the address; /privacy redirects to it once.
+	try_files {path} {path}/ {path}.html
+	file_server {
+		precompressed br gzip
+	}
+
+	handle_errors {
+		# An error is never stored, not even under /_astro/. (With no-cache the browser would ask
+		# again with the ETag, and get the 404 without its page.)
+		header Cache-Control "no-store"
+		@missing expression {err.status_code} == 404
+		handle @missing {
+			rewrite * /404.html
+			file_server {
+				precompressed br gzip
+			}
+		}
+		handle {
+			respond "{err.status_code} {err.status_text}"
+		}
+	}
+}

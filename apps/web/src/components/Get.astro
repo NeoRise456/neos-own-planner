@@ -1,0 +1,22 @@
+---
+/** A download button. They look like two tasks thrown on the page, and straighten when you reach for them. */
+import { ANDROID, WINDOWS } from "../site";
+
+interface Props {
+  system: "Windows" | "Android";
+}
+const { system } = Astro.props;
+const { url } = system === "Windows" ? WINDOWS : ANDROID;
+---
+
+<a class:list={["get", system.toLowerCase()]} href={url}>
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    {
+      system === "Windows" ? (
+        <path d="M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.500h9.5V22H2zM12.500 12.500H22V22h-9.5z" />
+      ) : (
+        <path d="M17.523 15.341a1 1 0 1 1 0-2 1 1 0 0 1 0 2m-11.046 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2m11.405-6.02 1.997-3.459a.416.416 0 0 0-.72-.415l-2.022 3.503C15.59 8.244 13.853 7.851 12 7.851s-3.59.393-5.137 1.099L4.841 5.447a.416.416 0 0 0-.72.415l1.997 3.459C2.689 11.187.343 14.659 0 18.761h24c-.344-4.102-2.689-7.574-6.118-9.44" />
+      )
+    }
+  </svg>Download for {system}</a
+>

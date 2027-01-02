@@ -1,0 +1,30 @@
+---
+/** A screenshot of the app, in the sizes and formats each visitor needs. */
+import type { ImageMetadata } from "astro";
+import { Picture } from "astro:assets";
+
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+  kind: "pc" | "phone";
+  /** How wide it's drawn, as in the CSS. */
+  sizes: string;
+  /** On the cover: it's seen right away. */
+  first?: boolean;
+}
+const { src, alt, kind, sizes, first = false } = Astro.props;
+---
+
+<Picture
+  src={src}
+  alt={alt}
+  formats={["avif", "webp"]}
+  fallbackFormat="png"
+  quality={62}
+  widths={kind === "pc" ? [640, 960, 1280, 1600] : [240, 360, 540, 720]}
+  sizes={sizes}
+  class={kind}
+  loading={first ? "eager" : "lazy"}
+  fetchpriority={first && kind === "pc" ? "high" : undefined}
+  decoding="async"
+/>
